@@ -89,7 +89,13 @@ class RelayedGlpNetwork extends GlpNetwork {
     inner.onPeerDiscovered = (pk, u) => onPeerDiscovered?.call(pk, u);
     inner.onPeerLost = (pk, u) => onPeerLost?.call(pk, u);
     inner.onNetworkChanged = (a, b) => onNetworkChanged?.call(a, b);
-    inner.onPlaceEvent = (p, e) => onPlaceEvent?.call(p, e);
+    // A layer with no geofence backend refuses a place-event listener (the phone's has none): places then
+    // go unreported, as without the relay.
+    try {
+      inner.onPlaceEvent = (p, e) => onPlaceEvent?.call(p, e);
+    } on StateError {
+      // no places on this layer
+    }
   }
 
   /// Starts the long poll of this phone's inbox at the relay.
