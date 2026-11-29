@@ -381,9 +381,11 @@ class DescribedCore {
     final unless = items['unless'] as String?;
     bool hidden(GTerm a) =>
         unless != null && s.atoms.any((b) => pred(b) == unless && key(GList(args(b))) == key(GList(args(a))));
+    // Two facts the person reads alike are shown once (a program offered again, signed anew).
+    final shown = <String>{};
     return [
       for (final a in s.atoms)
-        if (pred(a) == p && (kept == null || names(a, kept)) && !hidden(a)) a
+        if (pred(a) == p && (kept == null || names(a, kept)) && !hidden(a) && shown.add(args(a).map(show).join('|'))) a
     ];
   }
 

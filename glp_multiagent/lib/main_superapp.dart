@@ -47,6 +47,7 @@ import 'phone_network.dart';
 import 'scripted_person.dart';
 import 'app_home.dart';
 import 'apps/chat_view.dart';
+import 'apps/mini_app.dart';
 import 'apps/chess_view.dart';
 import 'chess/chess_functions.dart';
 import 'relayed_network.dart';
@@ -342,6 +343,11 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
                       // (superapp_apps.dart).
                       child: SuperAppScreens(
                         host: host,
+                        badge: (app) => switch (app) {
+                          'groups' => (_chatLog..take(MiniApp(host, 'groups'))).unreadAll,
+                          'chess' => ChessView.waiting(host),
+                          _ => 0,
+                        },
                         appScreen: (app, title, surface) => switch (app) {
                           'groups' => ChatView(host: host, log: _chatLog),
                           'chess' => ChessView(host: host, fns: _chess),

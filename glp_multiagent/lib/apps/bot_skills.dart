@@ -59,6 +59,18 @@ class ChatReplier {
 
   void tick() {
     final me = chats.me;
+    // A new friend in Chats: the bot says hello first, once.
+    for (final f in chats.friends) {
+      final k = 'welcome $f';
+      if (answered.contains(k)) continue;
+      final hello = 'Hi ${nameOf(f)}, welcome! I am the Grassroots Bot. Write "chess" for a game, "joke" for a joke, '
+          'or just chat.';
+      if (chats.propose(GStruct('message', [GAtom(f), GAtom(me), speechOf(hello, me)]))) {
+        answered.add(k);
+        onAct?.call('welcomed ${f.substring(0, 8)}');
+      }
+      return;
+    }
     for (final m in chats.facts('message')) {
       if (m.length != 2) continue;
       final from = textOf(m[0]);

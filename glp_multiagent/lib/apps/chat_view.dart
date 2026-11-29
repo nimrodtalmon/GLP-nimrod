@@ -30,7 +30,17 @@ class ChatLog {
   final File? file;
   final List<ChatLine> lines = [];
   final Set<String> _seen = {};
+  /// How many lines of each conversation the person has seen.
+  final Map<String, int> _read = {};
+  File? get _readFile => file == null ? null : File('${file!.path}.read');
+
   ChatLog([this.file]) {
+    try {
+      final r = _readFile;
+      if (r != null && r.existsSync()) {
+        (jsonDecode(r.readAsStringSync()) as Map).forEach((k, v) => _read[k as String] = v as int);
+      }
+    } catch (_) {}
     try {
       if (file != null && file!.existsSync()) {
         for (final m in jsonDecode(file!.readAsStringSync()) as List) {
@@ -68,6 +78,27 @@ class ChatLog {
   }
 
   List<ChatLine> with_(String peer) => [for (final l in lines) if (l.peer == peer) l];
+
+  /// The messages of [peer] the person has not seen yet.
+  int unread(String peer) {
+    final ls = with_(peer);
+    var n = 0;
+    for (var i = _read[peer] ?? 0; i < ls.length; i++) {
+      if (!ls[i].mine) n++;
+    }
+    return n;
+  }
+
+  int get unreadAll => {for (final l in lines) l.peer}.fold(0, (a, p) => a + unread(p));
+
+  void seen(String peer) {
+    final n = with_(peer).length;
+    if (_read[peer] == n) return;
+    _read[peer] = n;
+    try {
+      _readFile?.writeAsStringSync(jsonEncode(_read));
+    } catch (_) {}
+  }
 }
 
 class ChatView extends StatefulWidget {
@@ -129,6 +160,9 @@ class _ChatViewState extends State<ChatView> {
                 title: Text(personName(f), style: const TextStyle(fontWeight: FontWeight.w600)),
                 subtitle: Text(last == null ? 'Say hello' : '${last.mine ? 'You: ' : ''}${last.text}',
                     maxLines: 1, overflow: TextOverflow.ellipsis),
+                trailing: widget.log.unread(f) == 0
+                    ? null
+                    : Badge(label: Text('${widget.log.unread(f)}'), backgroundColor: const Color(0xFF25A244)),
                 onTap: () => setState(() => _peer = f),
               );
             }),
@@ -136,6 +170,7 @@ class _ChatViewState extends State<ChatView> {
       );
     }
     final lines = widget.log.with_(p);
+    widget.log.seen(p);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scroll.hasClients) _scroll.jumpTo(_scroll.position.maxScrollExtent);
     });

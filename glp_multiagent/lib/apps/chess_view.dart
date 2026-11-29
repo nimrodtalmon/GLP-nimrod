@@ -20,6 +20,19 @@ class ChessView extends StatefulWidget {
   const ChessView({super.key, required this.host, required this.fns});
   @override
   State<ChessView> createState() => _ChessViewState();
+
+  /// The games waiting for the person's move, and the games they are asked to.
+  static int waiting(SuperAppHost host) {
+    final app = MiniApp(host, 'chess');
+    final colours = {for (final c in app.facts('colour')) if (c.length == 2 && c[1] is GInt) textOf(c[0]): (c[1] as GInt).value};
+    var n = app.questions.length;
+    for (final a in app.facts('at')) {
+      if (a.length != 4) continue;
+      final pos = ChessBoard.read(textOf(a[2]));
+      if (pos != null && pos.side == colours[textOf(a[0])]) n++;
+    }
+    return n;
+  }
 }
 
 class _Game {
