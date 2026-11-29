@@ -15,7 +15,10 @@ import 'ui_runtime/agent_surface.dart';
 
 /// The mini-apps the app carries, by the name home installs them under (home.vglp, Carried),
 /// and the name the person reads.
-const Map<String, String> carriedTitles = {'friendship': 'Friendship', 'groups': 'Groups', 'coins': 'Coins'};
+const Map<String, String> carriedTitles = {'app': 'Home', 'friendship': 'Friendship', 'groups': 'Groups', 'coins': 'Coins'};
+
+/// The tab of the super-app's own screen, home.vglp's, once App is home (app_home.dart): its system screen.
+const String systemTitle = 'System';
 
 /// How a mini-app's screen is drawn: its surface, which a host may wrap, as with a description of
 /// its screens; by default the surface as it is.
@@ -42,6 +45,9 @@ class _SuperAppScreensState extends State<SuperAppScreens> {
   /// The mini-apps the person opened here, begun once each.
   final Set<String> _begun = {};
 
+  /// Whether App was opened as home once.
+  bool _appShown = false;
+
   SuperAppHost get host => widget.host;
 
   @override
@@ -63,7 +69,21 @@ class _SuperAppScreensState extends State<SuperAppScreens> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final tabs = <(String?, String)>[(null, 'Home'), for (final n in host.apps.keys) (n, _title(n))];
+    // Where App is installed it is home, the first tab, and the super-app's own screen is the system
+    // screen, the last (app_home.dart, EShapiro2/GLP#189); otherwise home is the super-app's own.
+    final hasApp = host.apps.containsKey('app');
+    if (hasApp && !_appShown) {
+      _appShown = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _at == null) _open('app');
+      });
+    }
+    final tabs = <(String?, String)>[
+      if (hasApp) ('app', _title('app')) else (null, 'Home'),
+      for (final n in host.apps.keys)
+        if (n != 'app') (n, _title(n)),
+      if (hasApp) (null, systemTitle),
+    ];
     final at = _at, ui = at == null ? null : host.apps[at];
     return Column(children: [
       Material(

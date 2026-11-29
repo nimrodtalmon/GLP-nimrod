@@ -102,7 +102,8 @@ fi
                                    ../programs/currencies/sovereign/denominated \
                                    ../programs/currencies/bonds/dated \
                                    ../programs/apps/gsg \
-                                   ../programs/apps/gsn; do
+                                   ../programs/apps/gsn \
+                                   ../programs/apps/app; do
     printf ':artefact %s %s\n:quit\n' \
       "$prog" "../glp_multiagent/$DST/social/graph/core" | bin/glpc
   done ) | grep -E '(✓ Wrote|Artefact failed|Error:)' || true

@@ -45,6 +45,10 @@ import 'invitation_link.dart';
 import 'manifests/superapp_ui.dart';
 import 'phone_network.dart';
 import 'scripted_person.dart';
+import 'air_network.dart';
+import 'app_bot.dart';
+import 'app_home.dart';
+import 'package:glp_runtime/multiagent/simulation_network.dart' show generateKeyPair;
 import 'superapp_apps.dart';
 import 'superapp_described.dart';
 import 'superapp_host.dart';
@@ -55,6 +59,10 @@ import 'ui_runtime/plain_look.dart';
 /// The persona's name in the seed of the agent's key pair, made once at the
 /// first start (IGLP, Implementation Notes, "Boot").
 const String _persona = 'person';
+
+/// A build that runs the person with a bot on this phone, over a network in the app's process, with no
+/// radio and no Internet (app_bot.dart): `--dart-define=BOT=true`.
+const bool _withBot = bool.fromEnvironment('BOT');
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -127,6 +135,13 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
   /// The UI descriptions of the mini-apps the phone carries (superapp_described.dart).
   CarriedDescriptions _described = CarriedDescriptions.none;
 
+  /// Home as App's own app, and the acts of App the system carries out (app_home.dart).
+  AppHome? _appHome;
+
+  /// The bot of a BOT build, and its host.
+  AppBot? _bot;
+  SuperAppHost? _botHost;
+
   /// The app's own line, reported in a debuggable build.
   void _setStatus(String status) {
     _status = status;
@@ -156,6 +171,9 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
   @override
   void dispose() {
     _background?.dispose();
+    _appHome?.dispose();
+    _bot?.dispose();
+    _botHost?.dispose();
     _host?.dispose();
     _net?.dispose();
     if (debugLogOn) {
@@ -194,6 +212,10 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
         _described = CarriedDescriptions.read(File(glp.rootSelfGlp).parent.path);
       } catch (e, stack) {
         _caught(e, stack);
+      }
+      if (_withBot) {
+        await _startWithBot(glp);
+        return;
       }
       final reporter = debugLogOn ? _reporter : null;
       final net = await PhoneNetwork.open(
@@ -246,6 +268,7 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
           setState(() => _setStatus(line));
         }
       };
+      _appHome = AppHome(host)..start();
       setState(() {
         _host = host;
         _setStatus(net.transports
@@ -283,6 +306,45 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
       _caught(e, stack);
       if (mounted) setState(() => _setStatus('Error: $e'));
     }
+  }
+
+  /// The person and a bot on one network in the app's process (BOT build): no state kept across
+  /// launches, each a first start.
+  Future<void> _startWithBot(GlpPaths glp) async {
+    final air = Air();
+    final host = SuperAppHost(
+      agentId: _persona,
+      program: glp.coreDir,
+      rootSelfGlpPath: glp.rootSelfGlp,
+      network: AirNetwork(generateKeyPair(), air),
+      manifest: superappManifest,
+      services: readServices(glp.coreDir),
+    );
+    final bot = SuperAppHost(
+      agentId: 'bot',
+      program: glp.coreDir,
+      rootSelfGlpPath: glp.rootSelfGlp,
+      network: AirNetwork(generateKeyPair(), air),
+      manifest: superappManifest,
+      services: readServices(glp.coreDir),
+    );
+    host.ui.onChange = () {
+      if (mounted) setState(() {});
+      _screenChanged();
+    };
+    host.onOutput = (line) {
+      if (line.startsWith('[ERROR]') && mounted) setState(() => _setStatus(line));
+    };
+    _appHome = AppHome(host)..start();
+    setState(() {
+      _host = host;
+      _setStatus('Ready, with a bot on this phone');
+    });
+    await host.start();
+    _botHost = bot;
+    await bot.start();
+    _bot = AppBot(bot)..start();
+    if (mounted) setState(() {});
   }
 
   @override

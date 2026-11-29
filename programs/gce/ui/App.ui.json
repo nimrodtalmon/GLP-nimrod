@@ -908,13 +908,13 @@
      },
      "with": [],
      "opens": "App",
-     "look": "grid",
+     "look": null,
      "order": null,
      "told": false
     },
     {
      "kind": "list",
-     "title": "New apps",
+     "title": "Available apps",
      "items": {
       "facts": "program",
       "keep": null
@@ -932,6 +932,7 @@
       "everyone": true
      },
      "with": [
+      "nearby",
       "knows",
       "friend",
       "trusts_developer",
@@ -997,10 +998,7 @@
        "arity": 2,
        "places": {
         "2": {
-         "typed": true,
-         "look": {
-          "as": "scanned"
-         },
+         "from": "nearby",
          "name": "Bob"
         }
        },
@@ -1020,10 +1018,7 @@
        "arity": 2,
        "places": {
         "2": {
-         "typed": true,
-         "look": {
-          "as": "scanned"
-         },
+         "from": "nearby",
          "name": "Bob"
         }
        },
@@ -1039,10 +1034,7 @@
      "where": "primary",
      "places": {
       "2": {
-       "typed": true,
-       "look": {
-        "as": "scanned"
-       },
+       "from": "nearby",
        "name": "Bob"
       }
      }

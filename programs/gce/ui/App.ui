@@ -5,11 +5,11 @@ SCREEN Home ABOUT Alice:
     QUESTIONS
     SHOW Alice: identity, person, open_place, ward, retired, store, rendezvous_server, directory
     LIST Apps: "Alice has App of Carol installed" OPENS App
-    LIST New apps: "Alice holds Prog of Carol" OPENS Program
-    LIST People: PERSONS WITH knows, friend, trusts_developer, trusts_store, has_guardian, guardian, creator, address, holds_link, presented, registered, spent, lists_shown, lists_unshown, lists_program, listing_signed OPENS Person
+    LIST Available apps: "Alice holds Prog of Carol" OPENS Program
+    LIST People: PERSONS WITH nearby, knows, friend, trusts_developer, trusts_store, has_guardian, guardian, creator, address, holds_link, presented, registered, spent, lists_shown, lists_unshown, lists_program, listing_signed OPENS Person
     LIST Stores: FROM trusts_store OPENS Store
     Establish: Alice may establish an identity
-    Make friends: Acquaint AND Befriend, Bob TYPED
+    Make friends: Acquaint AND Befriend, Bob FROM nearby
 
 SCREEN More ABOUT Alice:
     Acquaint: Alice and Bob may jointly come to know each other, Bob TYPED

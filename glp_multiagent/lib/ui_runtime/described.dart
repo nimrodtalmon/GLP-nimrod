@@ -299,8 +299,20 @@ class DescribedCore {
   /// A person or a value as the person reads it: a key with its underscores as spaces, capitalized.
   String show(GTerm t) {
     if (same(t, s.me)) return 'you';
+    // A speech act, as a program is, by what it says: its utterance's text (App's programs).
+    final said = _said(t);
+    if (said != null) return said;
     final x = displayText(t).replaceAll('_', ' ');
     return x.isEmpty ? x : x[0].toUpperCase() + x.substring(1);
+  }
+
+  static String? _said(GTerm t) {
+    if (t is GStruct && t.functor == 'speech' && t.args.length == 2) return _said(t.args[0]);
+    if (t is GStruct && t.functor == 'utterance' && t.args.length == 1) {
+      final u = t.args.single;
+      return u is GString ? u.value : u is GAtom ? u.name : null;
+    }
+    return null;
   }
 
   /// What the person reads for a predicate: the name of the list the contract gives it, or the predicate.
