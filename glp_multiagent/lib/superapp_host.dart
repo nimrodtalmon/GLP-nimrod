@@ -201,7 +201,11 @@ class SuperAppHost {
           network: network,
           stateStore: stateStore,
           installedApp: installedApp,
-        );
+        ) {
+    // A Chess move is checked by the contract's functions in GLP (the legality of the position after, the
+    // automatic draw), a few million reductions: a run is let go on that long rather than stopped mid-check.
+    agent.maxQuiescenceCycles = 50000000;
+  }
 
   /// The agent's key, as 64 lowercase hex characters: its name, the layer's
   /// (GNA, decision 39: the layer holds the key pair; the host holds no

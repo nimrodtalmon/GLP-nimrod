@@ -3,7 +3,9 @@
 /// peer relay.json announces, befriends it, takes the Friendship it offers, and knows it there.  Prints
 /// each step, `OK <step>` or `FAIL <step>`.  For testing the relay path from a machine with only HTTPS.
 ///
-///   dart run tool/probe/relay_probe.dart --programs assets/glp/programs
+///   dart run tool/probe/relay_probe.dart --programs assets/glp/programs [--play]
+///
+/// --play: then Chats and Chess, as the phone's tabs: it writes the peer, which answers, asks for a game, and plays e2-e4.
 ///
 /// HTTPS_PROXY and SSL_CERT_FILE, where set, are used.
 library;
@@ -12,6 +14,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:glp_multiagent/app_home.dart';
+import 'package:glp_multiagent/apps/mini_app.dart';
+import 'package:glp_multiagent/chess/chess_functions.dart';
 import 'package:glp_multiagent/manifests/superapp_ui.dart';
 import 'package:glp_multiagent/relayed_network.dart';
 import 'package:glp_multiagent/superapp_host.dart';
@@ -134,6 +138,50 @@ Future<void> main(List<String> argv) async {
   ok = ok && await until('Friendship opened', () => menu('friendship') != null);
   ok = ok && await act('identity in Friendship', 'friendship', GStruct('establish', [GAtom(me)]), () => has('friendship', 'identity'));
   ok = ok && await act('know the peer in Friendship', 'friendship', GStruct('acquaint', [GAtom(me), GAtom(peer)]), () => has('friendship', 'knows', peer));
+  // Chats and Chess, as the phone's tabs do: install each the peer offers, write it, play it.
+  Future<bool> installOffered(String title, String app) async {
+    if (!await until('$title offered', () => has('app', 'program', title))) return false;
+    final prog = atoms('app').firstWhere((a) => a is GStruct && a.functor == 'program' && formatTerm(a).contains("'$title'")) as GStruct;
+    if (!await act('install $title', 'app', GStruct('install', [GAtom(me), prog.args[0], prog.args[1]]), () => host.apps[app] != null)) {
+      return false;
+    }
+    if (host.apps[app]!.bridge.constructs.isEmpty) host.activate(app);
+    return until('$title opened', () => menu(app) != null);
+  }
+
+  if (argv.contains('--play')) {
+    final chats = MiniApp(host, 'groups'), chess = MiniApp(host, 'chess');
+    ok = ok && await installOffered('Groups', 'groups');
+    ok = ok && await until('the peer a friend in Chats', () => chats.friends.contains(peer), seconds: 180);
+    int replies() => chats.facts('message').where((m) => m.length == 2 && textOf(m[0]) == peer).length;
+    Future<bool> say(String text) async {
+      final n = replies();
+      chats.propose(GStruct('message', [GAtom(peer), GAtom(me), speechOf(text, me)]));
+      final r = await until('the peer answers "$text"', () => replies() > n, seconds: 120);
+      if (r) stdout.writeln('REPLY ${saidOf(chats.facts('message').where((m) => textOf(m[0]) == peer).last[1])}');
+      return r;
+    }
+    ok = ok && await say('Hi bot!');
+    ok = ok && await installOffered('Chess', 'chess');
+    ok = ok && await until('the peer a friend in Chess', () => chess.friends.contains(peer), seconds: 180);
+    ok = ok && await say('chess');
+    ok = ok && await until('asked to a game', () => chess.questions.isNotEmpty, seconds: 120);
+    if (ok) {
+      final q = chess.questions.first;
+      chess.answer(q.c, q.path, true);
+    }
+    ok = ok && await until('the game started', () => chess.facts('at').isNotEmpty, seconds: 120);
+    if (ok) {
+      final fns = ChessFunctions.load(programs)!;
+      final a = chess.facts('at').first;
+      final next = fns.after(ChessFunctions.move(12, 28, 0), textOf(a[2]))!;
+      chess.propose(GStruct('move', [GAtom(me), a[1], a[0], a[2], a[3], GString(next), GInt(ChessFunctions.today())]));
+      ok = await until('e2-e4 and the peer answers', () {
+        final at = chess.facts('at');
+        return at.isNotEmpty && (ChessBoard.read(textOf(at.first[2]))?.plies ?? 0) >= 2;
+      }, seconds: 180);
+    }
+  }
   stdout.writeln(ok ? 'ALL OK' : 'STOPPED');
   // The last messages reach the relay before the probe goes, as a phone stays on.
   await Future<void>.delayed(const Duration(seconds: 15));

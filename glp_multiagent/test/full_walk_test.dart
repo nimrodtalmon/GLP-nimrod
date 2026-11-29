@@ -143,7 +143,6 @@ void main() {
         network: net,
         manifest: superappManifest,
       );
-      host.agent.maxQuiescenceCycles = 50000000;
       host.onOutput = (l) { if (l.contains('ERROR') || l.contains('quiesce')) print('$name OUT: $l'); };
       await host.start();
       final p = _Phone(name, host);
