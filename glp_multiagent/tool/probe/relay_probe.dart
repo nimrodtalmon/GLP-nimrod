@@ -63,6 +63,12 @@ Future<void> main(List<String> argv) async {
     while (!t()) {
       if (DateTime.now().isAfter(end)) {
         stdout.writeln('FAIL $step');
+        final v = formatTerm(host.apps['app']?.bridge.construct(0)?.view ?? const GList([]));
+        stdout.writeln('APP VIEW TAIL ${v.length > 3000 ? v.substring(v.length - 3000) : v}');
+        for (final c in host.apps['app']?.bridge.constructs ?? const <OpenConstruct>[]) {
+          final w = formatTerm(c.widget);
+          stdout.writeln('APP CONSTRUCT ${c.id} ${w.length > 200 ? w.substring(0, 200) : w}');
+        }
         return false;
       }
       await Future<void>.delayed(const Duration(milliseconds: 200));

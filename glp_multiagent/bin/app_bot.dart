@@ -106,6 +106,16 @@ Future<void> main(List<String> argv) async {
     }
   });
 
+  // App's last view, written where --view-file names a file, every 20 seconds: for looking at the bot.
+  final viewFile = opt('view-file');
+  final viewTimer = viewFile == null
+      ? null
+      : Timer.periodic(const Duration(seconds: 20), (_) {
+          final v = host.apps['app']?.bridge.construct(0)?.view;
+          final views = v is GList ? v.items.where((x) => x is GStruct && x.functor == 'view').toList() : const <GTerm>[];
+          File(viewFile).writeAsStringSync(views.isEmpty ? '' : formatTerm(views.last));
+        });
+
   final done = Completer<void>();
   void shutDown(ProcessSignal _) {
     if (!done.isCompleted) done.complete();
@@ -117,6 +127,7 @@ Future<void> main(List<String> argv) async {
   ];
   await done.future;
   linkTimer.cancel();
+  viewTimer?.cancel();
   for (final s in subs) {
     await s.cancel();
   }
