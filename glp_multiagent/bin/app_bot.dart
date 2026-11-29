@@ -122,7 +122,10 @@ Future<void> main(List<String> argv) async {
   var waiting = '';
   var waitingSince = DateTime.now();
   final watchdog = Timer.periodic(const Duration(seconds: 10), (_) async {
-    final p = AppHome.pendingOfView(host.apps['app']?.bridge.construct(0)?.view).map(formatTerm).join(';');
+    final p = [
+      for (final e in host.apps.entries)
+        for (final a in AppHome.pendingOfView(e.value.bridge.construct(0)?.view)) '${e.key}:${formatTerm(a)}'
+    ].join(';');
     if (p != waiting) {
       waiting = p;
       waitingSince = DateTime.now();

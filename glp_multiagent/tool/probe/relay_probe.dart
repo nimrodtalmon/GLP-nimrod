@@ -92,7 +92,7 @@ Future<void> main(List<String> argv) async {
         return false;
       }
       final m = menu(app);
-      if (m != null && DateTime.now().difference(last) > const Duration(seconds: 6)) {
+      if (m != null && DateTime.now().difference(last) > const Duration(seconds: 20)) {
         last = DateTime.now();
         host.apps[app]!.bridge.grant(m.id, questionAt(m.view) ?? const GList([]), GStruct('propose', [a]));
       }
