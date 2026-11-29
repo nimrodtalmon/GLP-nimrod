@@ -369,9 +369,14 @@ class DescribedCore {
     if (items['from'] != null) return valuesOf(items['from'] as String);
     final p = items['facts'] as String, keep = items['keep'] as int?;
     final kept = keep != null && subject != null && keep <= args(subject).length ? args(subject)[keep - 1] : null;
+    // `unless` (fork, the home's look): a fact of the list left out where the person holds a fact of the
+    // predicate named, with the same values (an app held and installed is under Apps, not Available apps).
+    final unless = items['unless'] as String?;
+    bool hidden(GTerm a) =>
+        unless != null && s.atoms.any((b) => pred(b) == unless && key(GList(args(b))) == key(GList(args(a))));
     return [
       for (final a in s.atoms)
-        if (pred(a) == p && (kept == null || names(a, kept))) a
+        if (pred(a) == p && (kept == null || names(a, kept)) && !hidden(a)) a
     ];
   }
 

@@ -280,12 +280,11 @@ void main() {
 
     await act(alice, 'app', GStruct('establish', [GAtom(alice.key)]), () => has(alice, (a) => fact(a, 'identity')));
     await act(alice, 'app', GStruct('open_place', [GAtom(alice.key)]), () => has(alice, (a) => fact(a, 'open_place')));
-    await wait(alice, () => alice.card('nearby', bob.key) != null);
+    await wait(alice, () => alice.notices().any((m) => m.contains('connected') && m.contains(bob.key)));
     await shot('Alice sets up her identity and opens her place in App; the system\'s Nearby opens with it');
 
     await tab(alice, 'home');
-    await shot('Alice\'s System screen: the bot nearby, befriend');
-    alice.answer(alice.card('nearby', bob.key)!, 'befriend');
+    await shot('Alice\'s System screen: the bot nearby; App connects with it by itself');
     await wait(alice, () => alice.notices().any((m) => m.contains('connected') && m.contains(bob.key)));
     await tab(alice, 'app');
     await wait(alice, () => has(alice, (a) => fact(a, 'nearby', bob.key)));

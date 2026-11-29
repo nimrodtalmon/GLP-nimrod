@@ -117,11 +117,6 @@ Future<void> main(List<String> argv) async {
   ok = ok && await until('App opened', () => menu('app') != null);
   ok = ok && await act('identity in App', 'app', GStruct('establish', [GAtom(me)]), () => has('app', 'identity'));
   ok = ok && await act('open place in App', 'app', GStruct('open_place', [GAtom(me)]), () => has('app', 'open_place'));
-  ok = ok && await until('the peer nearby (System)', () => card('nearby', peer) != null);
-  if (ok) {
-    final c = card('nearby', peer)!;
-    host.ui.bridge.grant(c.id, AppHome.questionIn(c.view)!, const GAtom('befriend'));
-  }
   ok = ok && await until('connected with the peer', () {
     final v = formatTerm(host.ui.bridge.construct(0)?.view ?? const GList([]));
     return v.contains('connected') && v.contains(peer);

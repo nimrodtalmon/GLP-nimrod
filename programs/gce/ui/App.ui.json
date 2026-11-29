@@ -929,7 +929,8 @@
      "title": "Available apps",
      "items": {
       "facts": "program",
-      "keep": null
+      "keep": null,
+      "unless": "installed"
      },
      "with": [],
      "opens": "Program",

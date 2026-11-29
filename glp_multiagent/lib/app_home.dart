@@ -7,7 +7,8 @@
 /// - App is installed at the first start, and connected with every friend: home's card inviting a
 ///   friend to App is answered invite, and a friend's invitation to App is answered yes.
 /// - installed(P, D) added to App installs the certified mini-app of that name, the phone carrying it.
-/// - open_place added to App opens the phone's place (Nearby), and its end closes it.
+/// - open_place added to App opens the phone's place (Nearby), and its end closes it; while it is open, each
+///   person found nearby is connected with (the system's befriend), so App reaches them.
 /// - Friends in App reach each other in the mini-apps each installed through App: home's card inviting
 ///   such a friend to such a mini-app is answered invite, and such a friend's invitation is answered yes.
 ///
@@ -32,6 +33,7 @@ class AppHome {
   final Set<String> _installing = {};
   bool _placeOpen = false;
   final Map<String, DateTime> _participantSince = {};
+  final Set<String> _connecting = {};
 
   /// Told whenever the policy acted, for a log.
   void Function(String what)? onAct;
@@ -164,6 +166,13 @@ class AppHome {
       if (a.functor == 'participant' && a.args.length == 3) {
         final app = carriedOf(a.args[0]);
         if (app != null) participants.add((app, _key(a.args[2])));
+      }
+    }
+    // While the place is open in App, each person the system finds nearby is connected with at the system's
+    // level (its befriend on the System screen), so that App reaches them and shows them under People.
+    if (open) {
+      for (final c in _cards('nearby')) {
+        if (_connecting.add(formatTerm(c.view))) _answer(c, 'befriend');
       }
     }
     if (open != _placeOpen) {
