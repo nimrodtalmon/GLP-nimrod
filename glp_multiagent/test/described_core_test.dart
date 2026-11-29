@@ -60,7 +60,8 @@ void main() {
   });
 
   test('landmarks: placed as the UI style says, on top where it says nothing', () {
-    expect(_read('App').look['landmarks'], isNull);
+    // App's style puts its landmark, More, in a menu (fork: the home's look).
+    expect(_read('App').look['landmarks'], 'menu');
     final ui = UiDescription.parse('{"start": "Home", "landmarks": ["More"], "look": {"landmarks": "bottom"}, '
         '"screens": {"Home": {"about": null, "components": []}, "More": {"about": null, "components": []}}}');
     expect(ui.look['landmarks'], 'bottom');
