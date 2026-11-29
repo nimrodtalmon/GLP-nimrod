@@ -15,6 +15,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:glp_multiagent/app_bot.dart';
+import 'package:glp_multiagent/app_home.dart';
 import 'package:glp_multiagent/manifests/superapp_ui.dart';
 import 'package:glp_multiagent/relayed_network.dart';
 import 'package:glp_multiagent/superapp_host.dart';
@@ -116,6 +117,22 @@ Future<void> main(List<String> argv) async {
           File(viewFile).writeAsStringSync(views.isEmpty ? '' : formatTerm(views.last));
         });
 
+  // An act that waits more than two minutes for a party's answer waits for one who left, and stops every
+  // act after it: the bot saves and ends with 3, and its runner starts it again.
+  var waiting = '';
+  var waitingSince = DateTime.now();
+  final watchdog = Timer.periodic(const Duration(seconds: 10), (_) async {
+    final p = AppHome.pendingOfView(host.apps['app']?.bridge.construct(0)?.view).map(formatTerm).join(';');
+    if (p != waiting) {
+      waiting = p;
+      waitingSince = DateTime.now();
+    } else if (p.isNotEmpty && DateTime.now().difference(waitingSince) > const Duration(minutes: 2)) {
+      stdout.writeln('BOT an act waits for one who left ($p): restarting');
+      await host.save();
+      exit(3);
+    }
+  });
+
   final done = Completer<void>();
   void shutDown(ProcessSignal _) {
     if (!done.isCompleted) done.complete();
@@ -128,6 +145,7 @@ Future<void> main(List<String> argv) async {
   await done.future;
   linkTimer.cancel();
   viewTimer?.cancel();
+  watchdog.cancel();
   for (final s in subs) {
     await s.cancel();
   }

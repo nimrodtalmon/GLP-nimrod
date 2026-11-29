@@ -96,6 +96,18 @@ class AppHome {
   /// App's machine state, its atoms; null before its first view.
   List<GTerm>? get appAtoms => atomsOfView(host.apps['app']?.bridge.construct(0)?.view);
 
+  /// The approvals pending in the last view a mini-app wrote on construct 0, `view(Me, S, K, A, Ts)`'s A.
+  static List<GTerm> pendingOfView(GTerm? output) {
+    if (output is! GList) return const [];
+    List<GTerm> pending = const [];
+    for (final e in output.items) {
+      if (e is GStruct && e.functor == 'view' && e.args.length == 5 && e.args[3] is GList) {
+        pending = (e.args[3] as GList).items;
+      }
+    }
+    return pending;
+  }
+
   /// The machine state of the last view a mini-app wrote on construct 0, `view(Me, S, K, A, Ts)`'s S
   /// (vGLP, Section 5.4, "The compilation"); null before the first.
   static List<GTerm>? atomsOfView(GTerm? output) {

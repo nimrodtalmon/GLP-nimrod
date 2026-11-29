@@ -20,6 +20,7 @@ class AppBot {
   final Map<String, DateTime> _done = {};
   final Set<String> _activated = {};
   final Map<String, int> _tries = {};
+  final Map<String, DateTime> _friendSince = {};
 
   /// The mini-apps it publishes, by the title App's program has.
   final List<String> publishes;
@@ -66,7 +67,7 @@ class AppBot {
     final limited = once.startsWith('offer') || once.startsWith('trust');
     final wait = limited ? const Duration(seconds: 12) : const Duration(seconds: 6);
     if (at != null && DateTime.now().difference(at) < wait) return false;
-    if (limited && (_tries[once] ?? 0) >= 4) return false;
+    if (limited && (_tries[once] ?? 0) >= (once.startsWith('offer') ? 1 : 4)) return false;
     _tries[once] = (_tries[once] ?? 0) + 1;
     final r = host.apps[app];
     final m = r == null ? null : _menu(r);
@@ -127,12 +128,19 @@ class AppBot {
         onAct?.call('yes to an invitation');
       }
     }
-    // Each friend in App: offered each program it published, and trusted as a developer.
+    // Each friend in App, a few seconds a friend: offered each program it published, one offer at a time and
+    // none while an act of its waits for an answer (an act waits for every party, and one who left stops the
+    // next; bin/app_bot.dart restarts the bot then).
+    final pending = AppHome.pendingOfView(host.apps['app']!.bridge.construct(0)?.view);
+    final now = DateTime.now();
     for (final a in _atoms) {
       if (a is GStruct && a.functor == 'friend' && a.args.length == 1) {
         final f = a.args.single;
-        for (final t in publishes) {
-          _propose('app', GStruct('offer', [f, GAtom(me), _speech(t), GAtom(me)]), 'offer $t ${formatTerm(f)}');
+        final since = _friendSince.putIfAbsent(formatTerm(f), () => now);
+        if (pending.isEmpty && now.difference(since) > const Duration(seconds: 3)) {
+          for (final t in publishes) {
+            if (_propose('app', GStruct('offer', [f, GAtom(me), _speech(t), GAtom(me)]), 'offer $t ${formatTerm(f)}')) break;
+          }
         }
       }
       if (a is GStruct && a.functor == 'knows' && a.args.length == 1 && !_has('trusts_developer', formatTerm(a.args.single))) {
