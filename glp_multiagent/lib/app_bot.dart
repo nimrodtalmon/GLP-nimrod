@@ -99,6 +99,13 @@ class AppBot {
         }
       }
     }
+    // Each mini-app it has, App among them: opened once (a phone's screen opens it; the bot has none).
+    for (final app in host.apps.keys.toList()) {
+      if (host.apps[app]!.bridge.constructs.isEmpty && _activated.add(app)) {
+        host.activate(app);
+        onAct?.call('opened $app');
+      }
+    }
     if (!host.apps.containsKey('app') || _menu(host.apps['app']!) == null) return;
     if (!_has('identity')) {
       _propose('app', GStruct('establish', [GAtom(me)]), 'establish');
@@ -132,12 +139,8 @@ class AppBot {
         _propose('app', GStruct('trust', [GAtom(me), a.args.single]), 'trust ${formatTerm(a.args.single)}');
       }
     }
-    // Each mini-app it has: opened once, and its identity set up there.
+    // Each mini-app it has: its identity set up there.
     for (final app in host.apps.keys.toList()) {
-      if (host.apps[app]!.bridge.constructs.isEmpty && _activated.add(app)) {
-        host.activate(app);
-        onAct?.call('opened $app');
-      }
       if (app == 'app') continue;
       final st = AppHome.atomsOfView(host.apps[app]!.bridge.construct(0)?.view);
       if (st != null && !st.any((a) => a is GAtom && a.name == 'identity')) _propose(app, GStruct('establish', [GAtom(me)]), 'establish in $app');
