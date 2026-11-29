@@ -106,8 +106,9 @@ Future<void> main(List<String> argv) async {
     return null;
   }
 
-  var ok = await until('App installed as home', () => host.apps['app'] != null && menu('app') != null);
-  if (host.apps['app']!.bridge.constructs.isEmpty) host.activate('app');
+  var ok = await until('App installed as home', () => host.apps['app'] != null);
+  if (ok && host.apps['app']!.bridge.constructs.isEmpty) host.activate('app');
+  ok = ok && await until('App opened', () => menu('app') != null);
   ok = ok && await act('identity in App', 'app', GStruct('establish', [GAtom(me)]), () => has('app', 'identity'));
   ok = ok && await act('open place in App', 'app', GStruct('open_place', [GAtom(me)]), () => has('app', 'open_place'));
   ok = ok && await until('the peer nearby (System)', () => card('nearby', peer) != null);
@@ -129,6 +130,7 @@ Future<void> main(List<String> argv) async {
     ok = await act('install Friendship', 'app', GStruct('install', [GAtom(me), prog.args[0], prog.args[1]]), () => host.apps['friendship'] != null);
   }
   if (ok && host.apps['friendship']!.bridge.constructs.isEmpty) host.activate('friendship');
+  ok = ok && await until('Friendship opened', () => menu('friendship') != null);
   ok = ok && await act('identity in Friendship', 'friendship', GStruct('establish', [GAtom(me)]), () => has('friendship', 'identity'));
   ok = ok && await act('know the peer in Friendship', 'friendship', GStruct('acquaint', [GAtom(me), GAtom(peer)]), () => has('friendship', 'knows', peer));
   stdout.writeln(ok ? 'ALL OK' : 'STOPPED');
