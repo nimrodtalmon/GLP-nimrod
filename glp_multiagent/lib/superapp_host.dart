@@ -132,7 +132,8 @@ class SuperAppHost {
   /// The screen of the mini-app [name], made on its first draw.
   UiRuntime appScreen(String name) => apps.putIfAbsent(name, () {
         final screen = UiRuntime(
-            manifest: Manifest(title: name, panels: [Panel(id: name, name: name, constructs: true)], activity: const []),
+            // App, home, under the Grassroots App's own name.
+            manifest: Manifest(title: name == 'app' ? 'Grassroots' : name, panels: [Panel(id: name, name: name == 'app' ? 'Grassroots' : name, constructs: true)], activity: const []),
             onSend: (cmd) => act(runtimeTermOf(GStruct('app', [GAtom(name), cmd]))));
         screen.onChange = () => onAppsChange?.call();
         onAppsChange?.call();

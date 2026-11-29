@@ -47,6 +47,7 @@ import 'phone_network.dart';
 import 'scripted_person.dart';
 import 'app_home.dart';
 import 'relayed_network.dart';
+import 'ui_runtime/described.dart' show PersonNames;
 import 'superapp_apps.dart';
 import 'superapp_described.dart';
 import 'superapp_host.dart';
@@ -226,6 +227,7 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
       final installed = await installedApp();
       // Phones not near each other meet through the relay relay.json names (relayed_network.dart).
       final relayConfig = RelayConfig.read(glp.coreDir);
+      if (relayConfig != null) PersonNames.names.addAll(relayConfig.names);
       final network = relayConfig == null
           ? net.network
           : (_relay = RelayedGlpNetwork(net.network, relayConfig));

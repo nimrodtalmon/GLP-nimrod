@@ -2,7 +2,8 @@
  "version": 1,
  "look": {
   "theme": "fresh",
-  "questions": "top"
+  "questions": "top",
+  "landmarks": "menu"
  },
  "effects": {
   "establish": {
@@ -897,7 +898,17 @@
       "store",
       "rendezvous_server",
       "directory"
-     ]
+     ],
+     "labels": {
+      "identity": "",
+      "person": "",
+      "open_place": "Visible to people nearby",
+      "ward": "Ward",
+      "retired": "Retired",
+      "store": "Store",
+      "rendezvous_server": "Meeting server",
+      "directory": "Directory"
+     }
     },
     {
      "kind": "list",
@@ -910,7 +921,8 @@
      "opens": "App",
      "look": null,
      "order": null,
-     "told": false
+     "told": false,
+     "empty": "No apps yet. Install one from Available apps."
     },
     {
      "kind": "list",
@@ -923,7 +935,8 @@
      "opens": "Program",
      "look": null,
      "order": null,
-     "told": false
+     "told": false,
+     "empty": "Apps your friends offer you appear here."
     },
     {
      "kind": "list",
@@ -953,7 +966,8 @@
      "opens": "Person",
      "look": null,
      "order": "alpha",
-     "told": false
+     "told": false,
+     "empty": "No one yet. Open your place (menu → More) and people nearby appear here."
     },
     {
      "kind": "list",
@@ -965,7 +979,8 @@
      "opens": "Store",
      "look": null,
      "order": null,
-     "told": false
+     "told": false,
+     "empty": "No stores yet."
     },
     {
      "kind": "action",

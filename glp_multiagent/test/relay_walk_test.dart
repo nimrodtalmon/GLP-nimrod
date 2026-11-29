@@ -29,6 +29,8 @@ import 'package:glp_runtime/multiagent/simulation_network.dart' show generateKey
 import 'helpers/air.dart';
 import 'helpers/gasrelay.dart';
 import 'package:glp_multiagent/relayed_network.dart';
+import 'package:glp_multiagent/ui_runtime/plain_look.dart';
+import 'package:glp_multiagent/ui_runtime/described.dart' show PersonNames;
 import 'programs_dir.dart';
 
 GList? _questionIn(GTerm v) {
@@ -115,9 +117,11 @@ void main() {
 
     // The relay is reached over real HTTP: the test binding's mock client is set aside.
     HttpOverrides.global = null;
+    plainLook.value = true;
     // Each phone in an air of its own: nothing passes between them but through the relay.
     final (relayServer, relayUrl) = (await tester.runAsync(startRelay))!;
     final botKeys = generateKeyPair();
+    PersonNames.names[botKeys.pub.hex] = 'Grassroots Bot';
     final nets = <RelayedGlpNetwork>[];
     final policies = <AppHome>[];
     final bots = <AppBot>[];

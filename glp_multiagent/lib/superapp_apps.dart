@@ -60,6 +60,15 @@ class _SuperAppScreensState extends State<SuperAppScreens> {
 
   String _title(String app) => carriedTitles[app] ?? app;
 
+  static IconData _icon(String? app) => switch (app) {
+        'app' => Icons.home_outlined,
+        'friendship' => Icons.people_outline,
+        'groups' => Icons.forum_outlined,
+        'coins' => Icons.payments_outlined,
+        null => Icons.settings_outlined,
+        _ => Icons.apps_outlined,
+      };
+
   void _open(String app) {
     setState(() => _at = app);
     final ui = host.apps[app];
@@ -85,6 +94,37 @@ class _SuperAppScreensState extends State<SuperAppScreens> {
       if (hasApp) (null, systemTitle),
     ];
     final at = _at, ui = at == null ? null : host.apps[at];
+    final body = Expanded(
+        child: at == null || ui == null
+            ? widget.home
+            : ui.bridge.constructs.isEmpty
+                ? Center(child: Text('Opening ${_title(at)}…', style: const TextStyle(color: Colors.grey)))
+                : (widget.appScreen ?? (a, t, surface) => surface)(at, _title(at), AgentSurface(agentId: host.agentId, runtime: ui)));
+    // With App as home, the places are a bar at the bottom: Home, each app, and System (app_home.dart).
+    if (hasApp) {
+      final selected = tabs.indexWhere((t) => t.$1 == _at);
+      return Column(children: [
+        body,
+        NavigationBar(
+          key: const ValueKey('superapp:where'),
+          height: 64,
+          selectedIndex: selected < 0 ? tabs.length - 1 : selected,
+          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+          onDestinationSelected: (i) {
+            final a = tabs[i].$1;
+            a == null ? setState(() => _at = null) : _open(a);
+          },
+          destinations: [
+            for (final (a, label) in tabs)
+              NavigationDestination(
+                key: ValueKey('superapp:tab:${a ?? 'home'}'),
+                icon: Icon(_icon(a)),
+                label: label,
+              ),
+          ],
+        ),
+      ]);
+    }
     return Column(children: [
       Material(
         color: theme.colorScheme.surface,

@@ -302,6 +302,8 @@ class DescribedCore {
     // A speech act, as a program is, by what it says: its utterance's text (App's programs).
     final said = _said(t);
     if (said != null) return said;
+    final named = PersonNames.of(t);
+    if (named != null) return named;
     final x = displayText(t).replaceAll('_', ' ');
     return x.isEmpty ? x : x[0].toUpperCase() + x.substring(1);
   }
@@ -1178,7 +1180,7 @@ class _DescribedScreenState extends State<DescribedScreen> {
   /// An avatar: a person's initial in a colour of its own, a value's in grey.
   Widget _avatar(GTerm t, {double r = 18}) {
     final mine = c0.same(t, s.me);
-    final name = mine ? displayText(t) : c0.show(t), person = mine || c0.everyone().any((x) => c0.same(x, t));
+    final name = mine ? (PersonNames.of(t) ?? displayText(t)) : c0.show(t), person = mine || c0.everyone().any((x) => c0.same(x, t));
     const colors = [Color(0xFFEF6F4F), Color(0xFF2A9D8F), Color(0xFF8E63CF), Color(0xFFE0A030), Color(0xFF3B82C4)];
     final color = person ? colors[c0.key(t).codeUnits.fold(0, (a, b) => a + b) % colors.length] : Colors.blueGrey.shade300;
     return CircleAvatar(
@@ -1331,7 +1333,14 @@ class _DescribedScreenState extends State<DescribedScreen> {
                           a
                     ];
           if (facts.isEmpty) break;
-          final labels = {for (final a in facts) () { final l = c.label(c.pred(a)); return l.isEmpty ? l : l[0].toUpperCase() + l.substring(1); }()};
+          // The UI style's words for a fact, where it gives them (`labels`); a fact given an empty word is not shown.
+          final given = comp.j['labels'] as Map<String, dynamic>?;
+          final labels = {
+            for (final a in facts)
+              if (given == null || (given[c.pred(a)] as String? ?? '').isNotEmpty)
+                given?[c.pred(a)] as String? ?? () { final l = c.label(c.pred(a)); return l.isEmpty ? l : l[0].toUpperCase() + l.substring(1); }()
+          };
+          if (labels.isEmpty) break;
           body.add(Padding(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
             child: Wrap(spacing: 6, runSpacing: 6, children: [
@@ -1392,7 +1401,7 @@ class _DescribedScreenState extends State<DescribedScreen> {
             body.add(Padding(
                 key: describedKey('empty:${comp.j['title']}'),
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-                child: Text('None yet.$fill', style: muted)));
+                child: Text(comp.j['empty'] is String ? comp.j['empty'] as String : 'None yet.$fill', style: muted)));
           }
           // The conversation a list item opens, whose new lines mark the item.
           final talk = opens == null ? null : ui.screens[opens];
@@ -1570,7 +1579,7 @@ class _DescribedScreenState extends State<DescribedScreen> {
           ));
     }
     final title = subject == null
-        ? c.show(s.me) == 'you' ? displayText(s.me) : c.show(s.me)
+        ? c.show(s.me) == 'you' ? (PersonNames.of(s.me) ?? displayText(s.me)) : c.show(s.me)
         : c.show(scr.fact != null && c.args(subject).isNotEmpty ? c.args(subject).first : subject);
     final shown = title.isEmpty ? title : title[0].toUpperCase() + title.substring(1);
     // The landmarks, with the start screen, placed as the UI style says: on top, at the bottom or in a menu.
@@ -1918,5 +1927,36 @@ class _SheetState extends State<_Sheet> {
         ),
       ]),
     );
+  }
+}
+
+
+/// What the person reads for a person's key (fork prototype, until a contract gives persons names, GLP #196):
+/// a name the phone was given for the key ([names], e.g. relay.json's peers), or else two words read off the
+/// key, the same on every phone, for a person to recognise and say.  The key itself stays whole wherever the
+/// person is asked about it.
+class PersonNames {
+  static final Map<String, String> names = {};
+
+  static const _adjectives = [
+    'Amber', 'Brave', 'Calm', 'Clever', 'Coral', 'Crimson', 'Dusty', 'Eager', 'Fair', 'Gentle', 'Golden', 'Green',
+    'Happy', 'Hazel', 'Indigo', 'Ivory', 'Jade', 'Jolly', 'Kind', 'Lively', 'Lucky', 'Maple', 'Merry', 'Misty',
+    'Noble', 'Olive', 'Proud', 'Quiet', 'Rosy', 'Ruby', 'Sandy', 'Silver', 'Sunny', 'Swift', 'Teal', 'Wise',
+  ];
+  static const _animals = [
+    'Badger', 'Bear', 'Beaver', 'Crane', 'Deer', 'Dolphin', 'Eagle', 'Falcon', 'Finch', 'Fox', 'Gazelle', 'Heron',
+    'Ibex', 'Koala', 'Lark', 'Lion', 'Lynx', 'Marten', 'Moose', 'Otter', 'Owl', 'Panda', 'Puffin', 'Rabbit',
+    'Raven', 'Robin', 'Seal', 'Sparrow', 'Stork', 'Swan', 'Tiger', 'Turtle', 'Whale', 'Wolf', 'Wren', 'Zebra',
+  ];
+
+  static final _hex = RegExp(r'^[0-9a-f]{64}$');
+
+  static String? of(GTerm t) {
+    final k = t is GAtom ? t.name : t is GString ? t.value : null;
+    if (k == null || !_hex.hasMatch(k)) return null;
+    final given = names[k];
+    if (given != null) return given;
+    final a = int.parse(k.substring(0, 4), radix: 16), b = int.parse(k.substring(4, 8), radix: 16);
+    return '${_adjectives[a % _adjectives.length]} ${_animals[b % _animals.length]}';
   }
 }

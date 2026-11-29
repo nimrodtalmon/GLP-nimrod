@@ -25,13 +25,25 @@ import 'package:glp_runtime/multiagent/glp_network.dart';
 class RelayConfig {
   final Uri relay;
   final List<String> peers;
-  const RelayConfig(this.relay, this.peers);
+
+  /// The names the peers are announced under, by key hex, where given: `{"key": hex, "name": text}`.
+  final Map<String, String> names;
+  const RelayConfig(this.relay, this.peers, [this.names = const {}]);
 
   static RelayConfig? read(String coreDir) {
     final f = File('$coreDir/relay.json');
     if (!f.existsSync()) return null;
     final j = jsonDecode(f.readAsStringSync()) as Map<String, dynamic>;
-    return RelayConfig(Uri.parse(j['relay'] as String), [for (final p in (j['peers'] as List? ?? const [])) '$p']);
+    final peers = <String>[], names = <String, String>{};
+    for (final p in (j['peers'] as List? ?? const [])) {
+      if (p is Map) {
+        peers.add(p['key'] as String);
+        if (p['name'] is String) names[p['key'] as String] = p['name'] as String;
+      } else {
+        peers.add('$p');
+      }
+    }
+    return RelayConfig(Uri.parse(j['relay'] as String), peers, names);
   }
 }
 
@@ -40,6 +52,11 @@ class RelayedGlpNetwork extends GlpNetwork {
   final RelayConfig config;
   final HttpClient _http;
   static const _app = 'glp';
+
+  /// The relay's second kind of message: "I am near you", sent to each peer the relay announces when this
+  /// phone's place opens, and answered once, so that each finds the other, as two radios do.
+  static const _near = 'near';
+  final Set<String> _toldNear = {};
 
   /// Peers reachable through the relay: those announced, and those who wrote here.
   final Set<String> _relayPeers = {};
@@ -57,6 +74,11 @@ class RelayedGlpNetwork extends GlpNetwork {
 
   /// Told each relay event, for a log.
   void Function(String line)? onLog;
+
+  /// The zone it was made in, where its reports are made, whoever calls it.
+  final Zone _zone = Zone.current;
+
+  void _later(void Function() f) => _zone.run(() => Timer.run(f));
 
   RelayedGlpNetwork(this.inner, this.config, {HttpClient? http})
       : _http = http ?? (HttpClient()..connectionTimeout = const Duration(seconds: 20)) {
@@ -104,9 +126,22 @@ class RelayedGlpNetwork extends GlpNetwork {
     var backoff = 1;
     while (_running) {
       try {
-        final j = await _post('/inbox', {'apps': [_app], 'after': _after, 'wait': 20});
+        final j = await _post('/inbox', {'apps': [_app, _near], 'after': _after, 'wait': 20});
         backoff = 1;
         for (final m in (j['msgs'] as List? ?? const [])) {
+          if (m['app'] == _near) {
+            final seq = m['seq'] as int;
+            if (seq > _after) _after = seq;
+            final from = m['from'] as String;
+            unawaited(_post('/ack', {
+              'acks': [
+                [_near, from, m['id']]
+              ]
+            }).catchError((Object _) => <String, dynamic>{}));
+            _met(from);
+            if (_lanOpen) _sayNear(from);
+            continue;
+          }
           // None is taken before the runtime listens: the relay holds it till then.
           if (onMessageReceived == null) break;
           final seq = m['seq'] as int;
@@ -115,15 +150,23 @@ class RelayedGlpNetwork extends GlpNetwork {
           final id = 'relay-${m['seq']}';
           _pendingAck[id] = [_app, from, m['id'] as String];
           final pk = PubKey.fromHex(from);
+          // A sender not met before is reported found first, and its message given a moment after, so that
+          // the program has taken in that it is near, as when a radio finds a peer before it hears it.
+          final fresh = !_discovered.contains(from);
           _met(from);
           // After the sender is reported found and connected, in the order a layer reports them.
           final first = _connected.add(from);
           final payload = base64Decode(m['box'] as String);
           final sid = m['id'] as String;
-          Timer.run(() {
+          void give() {
             if (first) onPeerConnected?.call(pk, Underlay.wan, null);
             onMessageReceived?.call(pk, payload, id, sid, Underlay.wan);
-          });
+          }
+          if (fresh && _lanOpen) {
+            _zone.run(() => Timer(const Duration(milliseconds: 800), give));
+          } else {
+            _later(give);
+          }
         }
       } catch (e) {
         onLog?.call('relay poll: $e');
@@ -139,8 +182,25 @@ class RelayedGlpNetwork extends GlpNetwork {
     // Reported in a later turn of the event loop, as a layer reports, not inside the program's own call.
     if (_lanOpen && _discovered.add(hex)) {
       onLog?.call('found ${hex.substring(0, 8)} on the relay');
-      Timer.run(() => onPeerDiscovered?.call(PubKey.fromHex(hex), ProximityUnderlay.lan));
+      _later(() {
+        onLog?.call('reporting ${hex.substring(0, 8)} found (${onPeerDiscovered == null ? 'no one listens' : 'told'})');
+        if (_lanOpen) onPeerDiscovered?.call(PubKey.fromHex(hex), ProximityUnderlay.lan);
+      });
     }
+  }
+
+  /// Tells [hex] through the relay that this phone is near it, once while the place is open.
+  void _sayNear(String hex) {
+    if (!_toldNear.add(hex)) return;
+    unawaited(_post('/send', {
+      'msgs': [
+        {'to': hex, 'app': _near, 'id': 'near-${DateTime.now().millisecondsSinceEpoch}', 'nonce': '-', 'box': ''}
+      ]
+    }).catchError((Object e) {
+      _toldNear.remove(hex);
+      onLog?.call('relay near: $e');
+      return <String, dynamic>{};
+    }));
   }
 
   @override
@@ -151,7 +211,7 @@ class RelayedGlpNetwork extends GlpNetwork {
     inner.putKnownPeer(pk);
     // A friend reached through the relay is reported connected over it.
     if (_relayPeers.contains(pk.hex) && !inner.isPeerReachable(pk) && _connected.add(pk.hex)) {
-      Timer.run(() => onPeerConnected?.call(pk, Underlay.wan, null));
+      _later(() => onPeerConnected?.call(pk, Underlay.wan, null));
     }
   }
 
@@ -178,7 +238,7 @@ class RelayedGlpNetwork extends GlpNetwork {
         {'to': pk.hex, 'app': _app, 'id': id, 'nonce': '-', 'box': base64Encode(payload)}
       ]
     });
-    if (_connected.add(pk.hex)) Timer.run(() => onPeerConnected?.call(pk, Underlay.wan, null));
+    if (_connected.add(pk.hex)) _later(() => onPeerConnected?.call(pk, Underlay.wan, null));
     return id;
   }
 
@@ -219,13 +279,16 @@ class RelayedGlpNetwork extends GlpNetwork {
     if (open == _lanOpen) return;
     _lanOpen = open;
     if (open) {
+      _toldNear.clear();
       for (final h in _relayPeers.toList()) {
-        if (h != _me) _met(h);
+        if (h == _me) continue;
+        _met(h);
+        _sayNear(h);
       }
     } else {
       final lost = _discovered.toList();
       _discovered.clear();
-      Timer.run(() {
+      _later(() {
         for (final h in lost) {
           onPeerLost?.call(PubKey.fromHex(h), ProximityUnderlay.lan);
         }
