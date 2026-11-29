@@ -16,10 +16,12 @@ import 'dart:io';
 
 import 'package:glp_multiagent/app_bot.dart';
 import 'package:glp_multiagent/manifests/superapp_ui.dart';
+import 'package:glp_multiagent/relayed_network.dart';
 import 'package:glp_multiagent/superapp_host.dart';
 import 'package:glp_multiagent/ui_runtime/bridge.dart';
 import 'package:glp_multiagent/ui_runtime/term.dart';
 import 'package:glp_runtime/multiagent/agent_state_store.dart';
+import 'package:glp_runtime/multiagent/glp_network.dart' show GlpNetwork;
 import 'package:grassroots_networking_core/grassroots_networking_core.dart';
 import 'package:grassroots_networking_core/src/headless/identity_file.dart';
 import 'package:grassroots_networking_glue/headless_glp_network.dart';
@@ -45,7 +47,12 @@ Future<void> main(List<String> argv) async {
     sodium: sodium,
     outboundQueueStore: FileOutboundQueueStore('${data.path}/queue.json'),
   );
-  final network = HeadlessGlpNetwork(layer);
+  final headless = HeadlessGlpNetwork(layer);
+  // Phones not near it reach it through the relay relay.json names (relayed_network.dart).
+  final relayConfig = RelayConfig.read(core);
+  final relay = relayConfig == null ? null : RelayedGlpNetwork(headless, relayConfig)
+    ?..onLog = ((l) => stdout.writeln('RELAY $l'));
+  final GlpNetwork network = relay ?? headless;
   final host = SuperAppHost(
     agentId: 'bot',
     program: core,
@@ -65,6 +72,7 @@ Future<void> main(List<String> argv) async {
     exit(1);
   }
   await host.start();
+  relay?.start();
   final key = network.getIdentity().hex;
   stdout.writeln('READY ${layer.boundPort} $key');
 
@@ -115,6 +123,7 @@ Future<void> main(List<String> argv) async {
   bot.dispose();
   await host.save();
   host.dispose();
+  relay?.dispose();
   await layer.dispose();
   exit(0);
 }

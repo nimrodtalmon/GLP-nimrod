@@ -1,5 +1,3 @@
-/// The in-process network of the tests (test/helpers/air.dart), for a build that runs the person with a bot
-/// on one phone (main_superapp.dart, BOT).
 /// A simulated layer for the phones of a test in one process
 /// (test/superapp_nearby_test.dart, test/scripted_build_test.dart): the
 /// network carries payloads between keys, and reports discovery as GNA's

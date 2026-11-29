@@ -1,0 +1,255 @@
+/// A layer-2 path between phones that are not near each other (fork prototype, not for the papers):
+/// the store-and-forward relay on talmonlab (talmonlab repo, server/gasrelay: POST /send, /inbox, /ack,
+/// each request signed with the sender's Ed25519 key), over HTTPS, so it passes any NAT and any network
+/// that lets a browser out.
+///
+/// [RelayedGlpNetwork] wraps the phone's own layer: everything is the inner layer's, but a message to a
+/// peer the inner layer cannot reach goes through the relay, and the relay's messages are delivered as
+/// the inner layer's are, over [Underlay.wan].  The peers the relay knows of ([RelayConfig.peers], and
+/// whoever writes to this phone through it) are reported to the program as found nearby on the LAN while
+/// the LAN's trust is open, so the super-app's Nearby shows them.
+///
+/// The relay sees who writes to whom and when; the payload is the inner layer's opaque bytes, base64,
+/// not encrypted end to end here (the relay is reached over TLS).
+library;
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:glp_runtime/multiagent/glp_network.dart';
+
+/// The relay and the peers announced through it: `relay.json` beside services.json, `{"relay": url,
+/// "peers": [key hex, ...]}`.
+class RelayConfig {
+  final Uri relay;
+  final List<String> peers;
+  const RelayConfig(this.relay, this.peers);
+
+  static RelayConfig? read(String coreDir) {
+    final f = File('$coreDir/relay.json');
+    if (!f.existsSync()) return null;
+    final j = jsonDecode(f.readAsStringSync()) as Map<String, dynamic>;
+    return RelayConfig(Uri.parse(j['relay'] as String), [for (final p in (j['peers'] as List? ?? const [])) '$p']);
+  }
+}
+
+class RelayedGlpNetwork extends GlpNetwork {
+  final GlpNetwork inner;
+  final RelayConfig config;
+  final HttpClient _http;
+  static const _app = 'glp';
+
+  /// Peers reachable through the relay: those announced, and those who wrote here.
+  final Set<String> _relayPeers = {};
+
+  /// Peers reported connected over the relay.
+  final Set<String> _connected = {};
+
+  /// Messages delivered and not yet acknowledged by the runtime: id → (app, from, relay id).
+  final Map<String, List<String>> _pendingAck = {};
+  int _after = 0;
+  int _seq = 0;
+  bool _running = false;
+  bool _lanOpen = false;
+  final Set<String> _discovered = {};
+
+  /// Told each relay event, for a log.
+  void Function(String line)? onLog;
+
+  RelayedGlpNetwork(this.inner, this.config, {HttpClient? http})
+      : _http = http ?? (HttpClient()..connectionTimeout = const Duration(seconds: 20)) {
+    _relayPeers.addAll(config.peers);
+    inner.onPeerConnected = (pk, u, app) => onPeerConnected?.call(pk, u, app);
+    inner.onPeerDisconnected = (pk, u) => onPeerDisconnected?.call(pk, u);
+    inner.onMessageReceived = (s, p, id, sid, u) => onMessageReceived?.call(s, p, id, sid, u);
+    inner.onPeerDiscovered = (pk, u) => onPeerDiscovered?.call(pk, u);
+    inner.onPeerLost = (pk, u) => onPeerLost?.call(pk, u);
+    inner.onNetworkChanged = (a, b) => onNetworkChanged?.call(a, b);
+    inner.onPlaceEvent = (p, e) => onPlaceEvent?.call(p, e);
+  }
+
+  /// Starts the long poll of this phone's inbox at the relay.
+  void start() {
+    if (_running) return;
+    _running = true;
+    unawaited(_poll());
+  }
+
+  void dispose() {
+    _running = false;
+    _http.close(force: true);
+  }
+
+  String get _me => inner.getIdentity().hex;
+
+  static String _hexOf(Uint8List b) => [for (final x in b) x.toRadixString(16).padLeft(2, '0')].join();
+
+  Future<Map<String, dynamic>> _post(String path, Map<String, Object?> body) async {
+    final b = jsonEncode(body);
+    final t = DateTime.now().millisecondsSinceEpoch;
+    final sig = inner.sign(Uint8List.fromList(utf8.encode('gasrelay1\n$path\n$_me\n$t\n$b')));
+    final req = await _http.postUrl(config.relay.resolve(path.substring(1)));
+    req.headers.contentType = ContentType.json;
+    req.write(jsonEncode({'key': _me, 't': t, 'b': b, 'sig': _hexOf(sig)}));
+    final res = await req.close().timeout(const Duration(seconds: 40));
+    final text = await res.transform(utf8.decoder).join();
+    final j = jsonDecode(text) as Map<String, dynamic>;
+    if (res.statusCode != 200) throw StateError('relay $path: ${j['error'] ?? res.statusCode}');
+    return j;
+  }
+
+  Future<void> _poll() async {
+    var backoff = 1;
+    while (_running) {
+      try {
+        final j = await _post('/inbox', {'apps': [_app], 'after': _after, 'wait': 20});
+        backoff = 1;
+        for (final m in (j['msgs'] as List? ?? const [])) {
+          // None is taken before the runtime listens: the relay holds it till then.
+          if (onMessageReceived == null) break;
+          final seq = m['seq'] as int;
+          if (seq > _after) _after = seq;
+          final from = m['from'] as String;
+          final id = 'relay-${m['seq']}';
+          _pendingAck[id] = [_app, from, m['id'] as String];
+          final pk = PubKey.fromHex(from);
+          _met(from);
+          // After the sender is reported found and connected, in the order a layer reports them.
+          final first = _connected.add(from);
+          final payload = base64Decode(m['box'] as String);
+          final sid = m['id'] as String;
+          Timer.run(() {
+            if (first) onPeerConnected?.call(pk, Underlay.wan, null);
+            onMessageReceived?.call(pk, payload, id, sid, Underlay.wan);
+          });
+        }
+      } catch (e) {
+        onLog?.call('relay poll: $e');
+        await Future<void>.delayed(Duration(seconds: backoff));
+        backoff = (backoff * 2).clamp(1, 30);
+      }
+    }
+  }
+
+  /// A peer reachable through the relay: found nearby on the LAN where its trust is open.
+  void _met(String hex) {
+    _relayPeers.add(hex);
+    // Reported in a later turn of the event loop, as a layer reports, not inside the program's own call.
+    if (_lanOpen && _discovered.add(hex)) {
+      onLog?.call('found ${hex.substring(0, 8)} on the relay');
+      Timer.run(() => onPeerDiscovered?.call(PubKey.fromHex(hex), ProximityUnderlay.lan));
+    }
+  }
+
+  @override
+  PubKey getIdentity() => inner.getIdentity();
+
+  @override
+  void putKnownPeer(PubKey pk) {
+    inner.putKnownPeer(pk);
+    // A friend reached through the relay is reported connected over it.
+    if (_relayPeers.contains(pk.hex) && !inner.isPeerReachable(pk) && _connected.add(pk.hex)) {
+      Timer.run(() => onPeerConnected?.call(pk, Underlay.wan, null));
+    }
+  }
+
+  @override
+  void removeKnownPeer(PubKey pk) => inner.removeKnownPeer(pk);
+
+  @override
+  bool isPeerReachable(PubKey pk) => inner.isPeerReachable(pk) || _relayPeers.contains(pk.hex);
+
+  @override
+  List<Underlay> peerUnderlays(PubKey pk) {
+    final u = inner.peerUnderlays(pk);
+    if (u.isNotEmpty || !_relayPeers.contains(pk.hex)) return u;
+    return const [Underlay.wan];
+  }
+
+  @override
+  Future<String> send(PubKey pk, Uint8List payload) async {
+    // Through the inner layer; a peer it cannot reach that the relay knows goes through the relay.
+    if (inner.isPeerReachable(pk) || !_relayPeers.contains(pk.hex)) return inner.send(pk, payload);
+    final id = '${DateTime.now().microsecondsSinceEpoch}-${_seq++}';
+    await _post('/send', {
+      'msgs': [
+        {'to': pk.hex, 'app': _app, 'id': id, 'nonce': '-', 'box': base64Encode(payload)}
+      ]
+    });
+    if (_connected.add(pk.hex)) Timer.run(() => onPeerConnected?.call(pk, Underlay.wan, null));
+    return id;
+  }
+
+  @override
+  void acknowledge(String messageId) {
+    final a = _pendingAck.remove(messageId);
+    if (a == null) {
+      inner.acknowledge(messageId);
+      return;
+    }
+    unawaited(_post('/ack', {
+      'acks': [a]
+    }).catchError((Object e) {
+      onLog?.call('relay ack: $e');
+      return <String, dynamic>{};
+    }));
+  }
+
+  @override
+  Uint8List sign(Uint8List message) => inner.sign(message);
+
+  @override
+  bool verify(PubKey signer, Uint8List message, Uint8List signature) => inner.verify(signer, message, signature);
+
+  @override
+  List<DiscoveredPeer> getPeers() => [
+        ...inner.getPeers(),
+        if (_lanOpen)
+          for (final h in _discovered) DiscoveredPeer(PubKey.fromHex(h), ProximityUnderlay.lan),
+      ];
+
+  @override
+  void setTrustLevel(ProximityUnderlay underlay, TrustLevel level) {
+    inner.setTrustLevel(underlay, level);
+    onLog?.call('trust ${underlay.name} ${level.name}');
+    if (underlay != ProximityUnderlay.lan) return;
+    final open = level == TrustLevel.open;
+    if (open == _lanOpen) return;
+    _lanOpen = open;
+    if (open) {
+      for (final h in _relayPeers.toList()) {
+        if (h != _me) _met(h);
+      }
+    } else {
+      final lost = _discovered.toList();
+      _discovered.clear();
+      Timer.run(() {
+        for (final h in lost) {
+          onPeerLost?.call(PubKey.fromHex(h), ProximityUnderlay.lan);
+        }
+      });
+    }
+  }
+
+  @override
+  String? getPublicAddress() => inner.getPublicAddress();
+  @override
+  String? networkIdentity() => inner.networkIdentity();
+  @override
+  void putPeerAddress(PubKey pk, String address) => inner.putPeerAddress(pk, address);
+  @override
+  void putRendezvousServer(PubKey pk, String address) => inner.putRendezvousServer(pk, address);
+  @override
+  void removeRendezvousServer(PubKey pk) => inner.removeRendezvousServer(pk);
+  @override
+  String? observedPeerAddress(PubKey pk) => inner.observedPeerAddress(pk);
+  @override
+  void punchUdp(String address) => inner.punchUdp(address);
+  @override
+  Future<PlaceCentre?> declarePlace(String place, PlaceCentre? centre, double radiusMetres) =>
+      inner.declarePlace(place, centre, radiusMetres);
+  @override
+  Future<void> removePlace(String place) => inner.removePlace(place);
+}

@@ -206,6 +206,16 @@ void main() {
       File('$shots/${n.toString().padLeft(2, '0')}.png').writeAsBytesSync(bytes!);
     }
 
+    // The persons' scripts are ticked here too, their timers being in the test's zone at times.
+    void tickAll() {
+      for (final p in policies) {
+        p.tick();
+      }
+      for (final b in bots) {
+        b.home.tick();
+        b.tick();
+      }
+    }
     // The agents' timers run in the real zone, the network's and the screens' in the test's: each
     // tenth of a second both are let run.
     Future<void> wait(_Phone p, bool Function() t) async {
@@ -214,6 +224,7 @@ void main() {
         if (DateTime.now().isAfter(end)) throw StateError('${p.name}: timed out');
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
         await tester.pump(const Duration(milliseconds: 100));
+        tickAll();
       }
     }
     Future<void> tab(_Phone p, String a) async {
@@ -242,6 +253,7 @@ void main() {
         }
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
         await tester.pump(const Duration(milliseconds: 100));
+        tickAll();
       }
     }
     OpenConstruct? asked(_Phone p, String miniapp) => p.app(miniapp)?.bridge.constructs

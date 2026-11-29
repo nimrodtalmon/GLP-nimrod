@@ -64,6 +64,9 @@ done
 # configuration is a file of the repository the app reads when it is built"),
 # beside the program; SuperAppHost reads it (readServices).
 stage social/graph/core/services.json
+# The relay to phones not near each other, and the peers announced through it (fork prototype,
+# lib/relayed_network.dart).
+stage social/graph/core/relay.json
 # The UI structures and styles of the mini-apps the phone carries (programs/gce/ui), compiled,
 # with their index by the name each is installed under (apps.json); the super-app draws an
 # installed mini-app from its description (superapp_described.dart).
