@@ -128,7 +128,7 @@ class AppBot {
           _propose('app', GStruct('offer', [f, GAtom(me), _speech(t), GAtom(me)]), 'offer $t ${formatTerm(f)}');
         }
       }
-      if (a is GStruct && a.functor == 'knows' && a.args.length == 1) {
+      if (a is GStruct && a.functor == 'knows' && a.args.length == 1 && !_has('trusts_developer', formatTerm(a.args.single))) {
         _propose('app', GStruct('trust', [GAtom(me), a.args.single]), 'trust ${formatTerm(a.args.single)}');
       }
     }
