@@ -2,7 +2,8 @@
 /// agent (`programs/social/graph/core`, superapp/5) in a SuperAppHost over the headless layer, its
 /// person the bot's script.  To everyone else it is a person like any other, by its key.  At its first
 /// start it makes an invitation link (home's invite_link, through the rendezvous server, GRV:2), prints
-/// it as `LINK <link>` and writes it to --link-file, for a phone to open (System, open_link).
+/// it as `LINK <link>` and writes it to --link-file, for a phone to open (System, open_link); a link
+/// expiring an hour after it is made, a new one is made every 45 minutes.
 ///
 ///   dart run bin/app_bot.dart --programs <programs> [--data app-bot-data] [--link-file link.txt]
 ///
@@ -71,19 +72,24 @@ Future<void> main(List<String> argv) async {
   bot.start();
 
   // The invitation link: asked for once home's form is up, read off home's notices.
+  // A link expires an hour after it is made: a new one every 45 minutes.
   var asked = false;
+  var askedAt = DateTime.now();
   String? link;
   final linkTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+    if (asked && DateTime.now().difference(askedAt) > const Duration(minutes: 45)) asked = false;
     for (final c in host.ui.bridge.constructs) {
       final w = formatTerm(c.widget);
       if (!asked && c.id != 0 && w.startsWith('input_box(menu(') && questionAt(c.view) != null) {
         asked = true;
+        askedAt = DateTime.now();
         host.ui.bridge.grant(c.id, questionAt(c.view)!, const GAtom('invite_link'));
         stdout.writeln('BOT asked for an invitation link');
       }
     }
     final v = formatTerm(host.ui.bridge.construct(0)?.view ?? const GList([]));
-    final m = RegExp(r'https://peoplesweb\.org/i#[^\s,)\x27"]+').firstMatch(v);
+    final ms = RegExp(r'https://peoplesweb\.org/i#[^\s,)\x27"]+').allMatches(v);
+    final m = ms.isEmpty ? null : ms.last;
     if (m != null && m.group(0) != link) {
       link = m.group(0);
       stdout.writeln('LINK $link');
