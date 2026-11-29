@@ -115,7 +115,7 @@ Request ::= trust(CompilerKey)
 
 %% A mini-app the app carries, its artefact beside this program
 %% (carried_artefact/2), installed under that name.
-Carried ::= friendship ; groups ; coins ; app.
+Carried ::= friendship ; groups ; coins ; app ; chess.
 
 %% The card of a friend and a mini-app the person installed: the two, which
 %% the program writes for the person to see, and the button invite, which the
@@ -525,6 +525,7 @@ carried_artefact(friendship, "gsg.glpw").
 carried_artefact(groups, "gsn.glpw").
 carried_artefact(coins, "currency.glpw").
 carried_artefact(app, "app.glpw").
+carried_artefact(chess, "chess.glpw").
 
 %% carried_act(Content, App, ...): the compiler's key the certificate carries
 %% trusted, and the artefact installed as install_act/7 installs it.

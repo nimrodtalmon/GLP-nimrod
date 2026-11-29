@@ -12,6 +12,14 @@
 /// - Friends in App reach each other in the mini-apps each installed through App: home's card inviting
 ///   such a friend to such a mini-app is answered invite, and such a friend's invitation is answered yes.
 ///
+/// And, so that a person reaches what they want in a few taps (the fork's demo; each is the person's own act,
+/// taken for them where the person would always take it):
+///
+/// - their identity is set up, in App and in each mini-app, when it is opened, and their place opens in App;
+/// - a friend who offers them an app is trusted as its developer;
+/// - in each mini-app two friends in App both have, they come to know each other and become friends there too:
+///   the one with the smaller key proposes it, and the other says yes.
+///
 /// In the proposal on #189 the same mapping is the operating system's part of App, in GLP; here it is
 /// a Dart policy beside the host, so the phone can be tried before the paper says it.
 library;
@@ -24,7 +32,7 @@ import 'ui_runtime/runtime.dart';
 import 'ui_runtime/term.dart';
 
 /// The mini-apps the phone carries, by the name App's program has (its utterance) and home installs.
-const Map<String, String> carriedByTitle = {'Friendship': 'friendship', 'Groups': 'groups', 'Coins': 'coins'};
+const Map<String, String> carriedByTitle = {'Friendship': 'friendship', 'Groups': 'groups', 'Coins': 'coins', 'Chess': 'chess'};
 
 class AppHome {
   final SuperAppHost host;
@@ -34,6 +42,9 @@ class AppHome {
   bool _placeOpen = false;
   final Map<String, DateTime> _participantSince = {};
   final Set<String> _connecting = {};
+  final Map<String, DateTime> _proposed = {};
+  final Set<String> _answered = {};
+  final Set<String> _activated = {};
 
   /// Told whenever the policy acted, for a log.
   void Function(String what)? onAct;
@@ -141,6 +152,89 @@ class AppHome {
 
   static String _key(GTerm t) => t is GAtom ? t.name : t is GString ? t.value : formatTerm(t);
 
+
+  // ---------- the person's acts in a mini-app ----------
+
+  String get me => host.key;
+
+  static OpenConstruct? menuOf(UiRuntime r) {
+    for (final c in r.bridge.constructs) {
+      if (c.id != 0 && formatTerm(c.widget).contains('social_menu')) return c;
+    }
+    return null;
+  }
+
+  /// Proposes [act] in the mini-app [app] once, and again after [again] where its effect has not come.
+  bool propose(String app, GTerm act, String once, {Duration again = const Duration(seconds: 15)}) {
+    final at = _proposed[once];
+    if (at != null && DateTime.now().difference(at) < again) return false;
+    final r = host.apps[app];
+    final m = r == null ? null : menuOf(r);
+    if (m == null) return false;
+    _proposed[once] = DateTime.now();
+    r!.bridge.grant(m.id, questionAt(m.view) ?? const GList([]), GStruct('propose', [act]));
+    onAct?.call('proposed in $app ${formatTerm(act)}');
+    return true;
+  }
+
+  static List<GTerm> atomsOf(SuperAppHost host, String app) =>
+      atomsOfView(host.apps[app]?.bridge.construct(0)?.view) ?? const [];
+
+  static bool holds(List<GTerm> atoms, String f, [String? arg]) => atoms.any((a) =>
+      (a is GAtom && a.name == f && arg == null) || (a is GStruct && a.functor == f && (arg == null || a.args.any((x) => _key(x) == arg))));
+
+  /// The mini-apps that are friends' apps: a friend in App and this phone both reach each other in them.
+  void _autopilot(List<GTerm> appAtoms, Set<String> friends) {
+    // Each mini-app opened once, so that its agent runs; its identity set up.
+    for (final app in host.apps.keys.toList()) {
+      final r = host.apps[app]!;
+      if (r.bridge.constructs.isEmpty && _activated.add(app)) host.activate(app);
+      final st = atomsOfView(r.bridge.construct(0)?.view);
+      if (st == null) continue;
+      if (!holds(st, 'identity')) {
+        propose(app, GStruct('establish', [GAtom(me)]), 'establish $app');
+        continue;
+      }
+      if (app == 'app') continue;
+      // Friends in App known and befriended here too: the smaller key proposes.
+      for (final f in friends) {
+        if (me.compareTo(f) > 0) continue;
+        if (!holds(st, 'knows', f)) {
+          propose(app, GStruct('acquaint', [GAtom(me), GAtom(f)]), 'acquaint $app $f');
+        } else if (!holds(st, 'friend', f)) {
+          propose(app, GStruct('befriend', [GAtom(me), GAtom(f)]), 'befriend $app $f');
+        }
+      }
+      // A friend in App asking to know or befriend: yes.
+      for (final c in r.bridge.constructs) {
+        if (c.id == 0 || formatTerm(c.widget).contains('social_menu')) continue;
+        final q = questionIn(c.view);
+        if (q == null) continue;
+        final v = formatTerm(c.view);
+        if (!(v.contains('acquaint') || v.contains('befriend'))) continue;
+        if (!friends.any(v.contains)) continue;
+        if (_answered.add('$app ${c.id} ${formatTerm(q)}')) {
+          r.bridge.grant(c.id, q, const GAtom('yes'));
+          onAct?.call('yes in $app to a friend');
+        }
+      }
+    }
+    if (!holds(appAtoms, 'identity')) return;
+    if (!holds(appAtoms, 'open_place')) propose('app', GStruct('open_place', [GAtom(me)]), 'open_place');
+    // A friend offering an app: trusted as its developer.
+    for (final a in appAtoms) {
+      if (a is GStruct && a.functor == 'program' && a.args.length == 2) {
+        final d = _key(a.args[1]);
+        if (d != me && friends.contains(d) && !holds(appAtoms, 'trusts_developer', d)) {
+          propose('app', GStruct('trust', [GAtom(me), GAtom(d)]), 'trust $d');
+        }
+      }
+    }
+  }
+
+  /// Whether the person's acts are taken for them as above (on a phone; a test of the acts themselves sets it off).
+  bool autopilot = true;
+
   void tick() {
     if (_form == null) return;
     // App installed at the first start.
@@ -194,6 +288,7 @@ class AppHome {
         participants.add((app, f));
       }
     }
+    if (autopilot) _autopilot(atoms, friends);
     final now = DateTime.now();
     for (final p in participants) {
       _participantSince.putIfAbsent('${p.$1} ${p.$2}', () => now);

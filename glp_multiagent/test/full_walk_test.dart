@@ -1,0 +1,416 @@
+/// A walk of the Grassroots App with home as App's own app (app_home.dart, EShapiro2/GLP#189), as the demo walk on two phones in one process (as superapp_apps_test.dart),
+/// drawn as each person sees it: home, and a tab for each installed mini-app (SuperAppScreens),
+/// each phone's home in the look of the App contract.  At each step both phones are written as
+/// one PNG where DEMO_SHOTS names a directory.  The persons' answers are given on the cards'
+/// questions as superapp_apps_test.dart gives them; the tabs are tapped.
+library;
+
+import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:glp_multiagent/manifests/superapp_ui.dart';
+import 'package:glp_multiagent/app_bot.dart';
+import 'package:glp_multiagent/app_home.dart';
+import 'package:glp_multiagent/superapp_apps.dart';
+import 'package:glp_multiagent/superapp_described.dart';
+import 'package:glp_multiagent/superapp_host.dart';
+import 'package:glp_multiagent/ui_runtime/agent_surface.dart';
+import 'package:glp_multiagent/ui_runtime/bridge.dart';
+import 'package:glp_multiagent/ui_runtime/look.dart';
+import 'package:glp_multiagent/ui_runtime/runtime.dart';
+import 'package:glp_multiagent/ui_runtime/term.dart';
+import 'package:glp_runtime/multiagent/simulation_network.dart' show generateKeyPair;
+
+import 'helpers/air.dart';
+import 'helpers/gasrelay.dart';
+import 'package:glp_multiagent/relayed_network.dart';
+import 'package:glp_multiagent/apps/chat_view.dart';
+import 'package:glp_multiagent/apps/chess_view.dart';
+import 'package:glp_multiagent/apps/mini_app.dart';
+import 'package:glp_multiagent/chess/chess_functions.dart';
+import 'package:glp_multiagent/ui_runtime/plain_look.dart';
+import 'package:glp_multiagent/ui_runtime/described.dart' show PersonNames;
+import 'programs_dir.dart';
+
+GList? _questionIn(GTerm v) {
+  final p = questionAt(v);
+  if (p != null) return p;
+  final kids = v is GStruct ? v.args : v is GList ? v.items : const <GTerm>[];
+  for (final a in kids) {
+    final q = _questionIn(a);
+    if (q != null) return q;
+  }
+  return null;
+}
+
+class _Phone {
+  final String name;
+  final SuperAppHost host;
+  _Phone(this.name, this.host);
+  UiRuntime get ui => host.ui;
+  String get key => host.key;
+
+  Future<void> until(bool Function() test, {int seconds = 120}) async {
+    final end = DateTime.now().add(Duration(seconds: seconds));
+    while (!test()) {
+      if (DateTime.now().isAfter(end)) throw StateError('$name: timed out');
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+  }
+
+  OpenConstruct? _find(UiRuntime r, bool Function(OpenConstruct c) p) {
+    for (final c in r.bridge.constructs) {
+      if (c.id != 0 && p(c)) return c;
+    }
+    return null;
+  }
+
+  OpenConstruct? form() => _find(ui, (c) => formatTerm(c.widget).startsWith('input_box(menu('));
+  void request(GTerm r) => ui.bridge.grant(form()!.id, questionAt(form()!.view)!, r);
+  OpenConstruct? card(String kind, [String? has]) => _find(
+      ui,
+      (c) =>
+          formatTerm(c.widget).startsWith('form($kind,') &&
+          _questionIn(c.view) != null &&
+          (has == null || formatTerm(c.view).contains(has)));
+  void answer(OpenConstruct c, String a) => ui.bridge.grant(c.id, _questionIn(c.view)!, GAtom(a));
+  List<String> notices() {
+    final v = ui.bridge.construct(0)?.view;
+    return [if (v is GList) for (final m in v.items) formatTerm(m)];
+  }
+
+  UiRuntime? app(String a) => host.apps[a];
+}
+
+Future<void> _fonts() async {
+  Future<ByteData> b(String p) async => ByteData.view(File(p).readAsBytesSync().buffer);
+  final mat = '${Platform.environment['FLUTTER_ROOT'] ?? '/home/claude/flutter'}/bin/cache/artifacts/material_fonts';
+  final r = FontLoader('Roboto')
+    ..addFont(b('$mat/Roboto-Regular.ttf'))
+    ..addFont(b('$mat/Roboto-Bold.ttf'))
+    ..addFont(b('$mat/Roboto-Medium.ttf'));
+  await r.load();
+  final a = FontLoader('AppFont')
+    ..addFont(b('$mat/Roboto-Regular.ttf'))
+    ..addFont(b('$mat/Roboto-Bold.ttf'));
+  await a.load();
+  await (FontLoader('MaterialIcons')..addFont(b('$mat/MaterialIcons-Regular.otf'))).load();
+  await (FontLoader('ChessGlyphs')..addFont(b('assets/fonts/ChessGlyphs.ttf'))).load();
+}
+
+void main() {
+  final programs = programsDir();
+  final shots = Platform.environment['DEMO_SHOTS'];
+
+  testWidgets('full walk: through the relay, Alice befriends the bot, chats with it and plays chess', (tester) async {
+    await _fonts();
+    tester.view.physicalSize = const Size(820, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.runAsync(() async {
+      final out = await Process.run(
+          'bash', ['-c', "printf ':artefact ../programs/apps/gsg ../programs/social/graph/core\\n:artefact ../programs/apps/app ../programs/social/graph/core\\n:artefact ../programs/apps/gsn ../programs/social/graph/core\\n:artefact ../programs/apps/chess ../programs/social/graph/core\\n:quit\\n' | bin/glpc"],
+          workingDirectory: Directory('$programs/../glp_runtime').absolute.path);
+      expect('${out.stdout}${out.stderr}', contains('gsg.glpw'));
+    });
+
+    // The relay is reached over real HTTP: the test binding's mock client is set aside.
+    HttpOverrides.global = null;
+    plainLook.value = true;
+    // Each phone in an air of its own: nothing passes between them but through the relay.
+    final (relayServer, relayUrl) = (await tester.runAsync(startRelay))!;
+    final botKeys = generateKeyPair();
+    PersonNames.names[botKeys.pub.hex] = 'Grassroots Bot';
+    final nets = <RelayedGlpNetwork>[];
+    final policies = <AppHome>[];
+    final bots = <AppBot>[];
+    Future<_Phone> phone(String name, {bool bot = false}) async {
+      final net = RelayedGlpNetwork(AirNetwork(bot ? botKeys : generateKeyPair(), Air()),
+          RelayConfig(relayUrl, bot ? const [] : [botKeys.pub.hex]))
+        ..onLog = ((l) => print('$name RELAY: $l'))
+        ..start();
+      nets.add(net);
+      final host = SuperAppHost(
+        agentId: name,
+        program: '$programs/social/graph/core',
+        rootSelfGlpPath: '$programs/self.glp',
+        network: net,
+        manifest: superappManifest,
+      );
+      host.agent.maxQuiescenceCycles = 50000000;
+      host.onOutput = (l) { if (l.contains('ERROR') || l.contains('quiesce')) print('$name OUT: $l'); };
+      await host.start();
+      final p = _Phone(name, host);
+      if (bot) {
+        final b = AppBot(host, chessFunctions: ChessFunctions.load(programs))..onAct = (w) => print('$name BOT: $w');
+        bots.add(b);
+        b.start();
+      } else {
+        final policy = AppHome(host)..onAct = (w) => print('$name POLICY: $w');
+        policies.add(policy);
+        policy.start();
+      }
+      await p.until(() => p.form() != null);
+      return p;
+    }
+
+    final alice = (await tester.runAsync(() => phone('alice')))!;
+    final bob = (await tester.runAsync(() => phone('bob', bot: true)))!;
+    final look = Looks.readSync('$programs/self.glp').of(superappContract);
+    final described = CarriedDescriptions.read(programs);
+    final fns = ChessFunctions.load(programs);
+    final logs = <String, ChatLog>{};
+    expect(described.byApp.keys, contains('friendship'));
+
+    Widget frame(_Phone p) => Column(children: [
+          Padding(
+              padding: const EdgeInsets.all(6),
+              child: Text(p.name == 'alice' ? 'Alice\'s phone' : 'Bot\'s phone (a bot)',
+                  style: const TextStyle(color: Colors.white, fontSize: 14, fontFamily: 'Roboto'))),
+          Container(
+            width: 380,
+            height: 740,
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(color: Colors.black, borderRadius: BorderRadius.circular(34)),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(26),
+              child: MaterialApp(
+                debugShowCheckedModeBanner: false,
+                theme: ThemeData(useMaterial3: true, fontFamily: 'Roboto'),
+                home: Scaffold(
+                  body: SuperAppScreens(
+                    key: ValueKey('screens:${p.name}'),
+                    host: p.host,
+                    appScreen: (a, t, surface) => switch (a) {
+                      'groups' => ChatView(host: p.host, log: logs.putIfAbsent(p.name, ChatLog.new)),
+                      'chess' => ChessView(host: p.host, fns: fns),
+                      _ => described.wrap(a, surface),
+                    },
+                    home: Theme(
+                        data: look.theme(fontFamily: 'AppFont'),
+                        child: AgentSurface(agentId: p.name, runtime: p.ui, icon: look.icon)),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ]);
+
+    final board = GlobalKey();
+    await tester.pumpWidget(Directionality(
+      textDirection: TextDirection.ltr,
+      child: RepaintBoundary(
+        key: board,
+        child: Container(
+          color: const Color(0xFF2B2B33),
+          padding: const EdgeInsets.all(10),
+          child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [frame(alice), frame(bob)]),
+        ),
+      ),
+    ));
+
+    var n = 0;
+    Future<void> shot(String what) async {
+      for (var i = 0; i < 5; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 150)));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      n++;
+      // ignore: avoid_print
+      print('STEP $n: $what');
+      if (shots == null) return;
+      final boundary = board.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      final bytes = await tester.runAsync(() async {
+        final img = await boundary.toImage(pixelRatio: 2.0);
+        final d = await img.toByteData(format: ui.ImageByteFormat.png);
+        return d!.buffer.asUint8List();
+      });
+      Directory(shots).createSync(recursive: true);
+      File('$shots/${n.toString().padLeft(2, '0')}.png').writeAsBytesSync(bytes!);
+    }
+
+    // The persons' scripts are ticked here too, their timers being in the test's zone at times.
+    void tickAll() {
+      for (final p in policies) {
+        p.tick();
+      }
+      for (final b in bots) {
+        b.home.tick();
+        b.tick();
+      }
+    }
+    // The agents' timers run in the real zone, the network's and the screens' in the test's: each
+    // tenth of a second both are let run.
+    Future<void> wait(_Phone p, bool Function() t) async {
+      final end = DateTime.now().add(const Duration(seconds: 120));
+      while (!t()) {
+        if (DateTime.now().isAfter(end)) throw StateError('${p.name}: timed out');
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+        await tester.pump(const Duration(milliseconds: 100));
+        tickAll();
+      }
+    }
+    Future<void> tab(_Phone p, String a) async {
+      await tester.tap(find.descendant(
+          of: find.byKey(ValueKey('screens:${p.name}')), matching: find.byKey(ValueKey('superapp:tab:$a'))));
+      await tester.pump();
+    }
+
+
+    // App's screen of a phone: its request form, its questions, its state.
+    UiRuntime appUi(_Phone p) => p.app('app')!;
+    String appView(_Phone p) => formatTerm(p.app('app')?.bridge.construct(0)?.view ?? const GList([]));
+    List<GTerm> atoms(_Phone p) => AppHomeAtoms.of(p.host);
+    void propose(_Phone p, String miniapp, GTerm act) {
+      final r = p.app(miniapp)!.bridge.constructs.firstWhere((c) => c.id != 0 && formatTerm(c.widget).contains('social_menu'));
+      p.app(miniapp)!.bridge.grant(r.id, questionAt(r.view) ?? const GList([]), GStruct('propose', [act]));
+    }
+    Future<void> act(_Phone p, String miniapp, GTerm a, bool Function() done) async {
+      final end = DateTime.now().add(const Duration(seconds: 120));
+      var last = DateTime(2000);
+      while (!done()) {
+        if (DateTime.now().isAfter(end)) throw StateError('${p.name}: ${formatTerm(a)} timed out');
+        if (DateTime.now().difference(last) > const Duration(seconds: 5)) {
+          last = DateTime.now();
+          propose(p, miniapp, a);
+        }
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+        await tester.pump(const Duration(milliseconds: 100));
+        tickAll();
+      }
+    }
+    OpenConstruct? asked(_Phone p, String miniapp) => p.app(miniapp)?.bridge.constructs
+        .where((c) => c.id != 0 && AppHome.questionIn(c.view) != null && !formatTerm(c.widget).contains('social_menu'))
+        .firstOrNull;
+    Future<void> yesAll(_Phone p, String miniapp, bool Function() done) async {
+      final end = DateTime.now().add(const Duration(seconds: 120));
+      while (!done()) {
+        if (DateTime.now().isAfter(end)) throw StateError('${p.name}: timed out');
+        final q = asked(p, miniapp);
+        if (q != null) p.app(miniapp)!.bridge.grant(q.id, AppHome.questionIn(q.view)!, const GAtom('yes'));
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 150)));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+    bool has(_Phone p, bool Function(GTerm a) t) => atoms(p).any(t);
+    bool fact(GTerm a, String f, [String? arg]) =>
+        (a is GAtom && a.name == f && arg == null) ||
+        (a is GStruct && a.functor == f && (arg == null || formatTerm(a).contains(arg)));
+
+
+    await wait(alice, () => alice.app('app') != null && appView(alice).contains('view('));
+    await shot('Alice\'s phone starts: home is App, drawn from App.ui; the super-app\'s own screen is System. Right: the bot');
+
+    await act(alice, 'app', GStruct('establish', [GAtom(alice.key)]), () => has(alice, (a) => fact(a, 'identity')));
+    await act(alice, 'app', GStruct('open_place', [GAtom(alice.key)]), () => has(alice, (a) => fact(a, 'open_place')));
+    await wait(alice, () => alice.notices().any((m) => m.contains('connected') && m.contains(bob.key)));
+    await shot('Alice sets up her identity and opens her place in App; the system\'s Nearby opens with it');
+
+    await tab(alice, 'home');
+    await shot('Alice\'s System screen: the bot nearby; App connects with it by itself');
+    await wait(alice, () => alice.notices().any((m) => m.contains('connected') && m.contains(bob.key)));
+    await tab(alice, 'app');
+    await wait(alice, () => has(alice, (a) => fact(a, 'nearby', bob.key)));
+    await shot('connected: App sees the bot nearby (People)');
+
+    await act(alice, 'app', GStruct('acquaint', [GAtom(alice.key), GAtom(bob.key)]), () => has(alice, (a) => fact(a, 'knows', bob.key)));
+    await wait(bob, () => has(bob, (a) => fact(a, 'knows', alice.key)));
+    await act(alice, 'app', GStruct('befriend', [GAtom(alice.key), GAtom(bob.key)]), () => has(alice, (a) => fact(a, 'friend', bob.key)));
+    await wait(alice, () => has(alice, (a) => fact(a, 'program', 'Chess')));
+    await shot('Make friends with the bot; it offers its apps: Available apps');
+
+    // Alice installs Chess and Chats from Available apps (the bot, offering them, is trusted for her).
+    for (final t in ['Chess', 'Groups']) {
+      await wait(alice, () => has(alice, (a) => fact(a, 'program', t)));
+      await wait(alice, () => has(alice, (a) => fact(a, 'trusts_developer', bob.key)));
+      final prog = atoms(alice).firstWhere((a) => a is GStruct && a.functor == 'program' && formatTerm(a).contains(t)) as GStruct;
+      await act(alice, 'app', GStruct('install', [GAtom(alice.key), prog.args[0], prog.args[1]]),
+          () => atoms(alice).any((a) => a is GStruct && a.functor == 'installed' && formatTerm(a).contains(t)));
+    }
+    await wait(alice, () => alice.app('chess') != null && alice.app('groups') != null);
+    await shot('Alice installs Chess and Chats: two tabs');
+
+    // Chats: friends there too by themselves; Alice writes, the bot answers.
+    final aChats = MiniApp(alice.host, 'groups'), aChess = MiniApp(alice.host, 'chess');
+    await tab(alice, 'groups');
+    await wait(alice, () => aChats.friends.contains(bob.key));
+    await shot('Chats: the bot is there, a friend in Chats too');
+    await tester.tap(find.descendant(of: find.byKey(const ValueKey('screens:alice')), matching: find.text('Grassroots Bot')));
+    await tester.pump();
+    Future<void> say(String text) async {
+      await tester.enterText(find.descendant(of: find.byKey(const ValueKey('screens:alice')), matching: find.byKey(const ValueKey('chat:box'))), text);
+      await tester.tap(find.descendant(of: find.byKey(const ValueKey('screens:alice')), matching: find.byKey(const ValueKey('chat:send'))));
+      await tester.pump();
+    }
+    await say('Hi bot!');
+    final bChats = MiniApp(bob.host, 'groups');
+    try {
+      await wait(alice, () => aChats.facts('message').any((m) => (saidOf(m[1]) ?? '').startsWith('Hi ')));
+    } catch (_) {
+      String tail(String v) => v.length > 2500 ? v.substring(v.length - 2500) : v;
+      File('/home/claude/chat_dbg.txt').writeAsStringSync('ALICE ${tail(formatTerm(aChats.ui!.bridge.construct(0)!.view))}\n\nBOB ${tail(formatTerm(bChats.ui!.bridge.construct(0)!.view))}\nlog ${logs['alice']!.lines.map((l) => l.text).join('|')}');
+      rethrow;
+    }
+    await shot('Alice writes "Hi bot!"; the bot answers');
+    await say('Tell me a joke');
+    await wait(alice, () => aChats.facts('message').length >= 2);
+    await say('chess');
+    await wait(alice, () => aChats.facts('message').length >= 3);
+    await shot('A joke, and "chess": the bot asks Alice to a game');
+
+    // Chess: friends there by themselves; the bot's invitation answered yes; Alice moves e2-e4; the bot answers.
+    await tab(alice, 'chess');
+    await wait(alice, () => aChess.questions.isNotEmpty);
+    await shot('Chess: the bot asks Alice to play, Alice as white');
+    final q = aChess.questions.first;
+    aChess.answer(q.c, q.path, true);
+    await wait(alice, () => aChess.facts('at').isNotEmpty);
+    await tester.tap(find.descendant(of: find.byKey(const ValueKey('screens:alice')), matching: find.textContaining('vs Grassroots Bot')).first);
+    await tester.pump();
+    await shot('The game: Alice is white, her move');
+    Future<void> sq(int n) async {
+      await tester.tap(find.descendant(of: find.byKey(const ValueKey('screens:alice')), matching: find.byKey(ValueKey('chess:sq:$n'))));
+      await tester.pump();
+    }
+    await sq(12);
+    await shot('Alice taps her e-pawn: its moves are shown');
+    await sq(28);
+    String position() => textOf(aChess.facts('at').first[2]);
+    try {
+      await wait(alice, () => ChessBoard.read(position())?.plies == 2);
+    } catch (_) {
+      String tail(String v) => v.length > 3000 ? v.substring(v.length - 3000) : v;
+      File('/home/claude/chess_dbg.txt').writeAsStringSync('ALICE ${tail(formatTerm(aChess.ui!.bridge.construct(0)!.view))}\n\nBOB ${tail(formatTerm(MiniApp(bob.host, 'chess').ui!.bridge.construct(0)!.view))}');
+      rethrow;
+    }
+    await shot('e2-e4, and the bot answers with its move: Alice to move again');
+    await sq(6);
+    await sq(21);
+    await wait(alice, () => ChessBoard.read(position())?.plies == 4);
+    await shot('Nf3, and the bot again');
+
+    await tab(alice, 'app');
+    await shot('Home: Chess and Chats under Apps');
+
+    await tester.pumpWidget(const SizedBox());
+    for (final p in policies) {
+      p.dispose();
+    }
+    for (final b in bots) {
+      b.dispose();
+    }
+    alice.host.dispose();
+    bob.host.dispose();
+    for (final n in nets) {
+      n.dispose();
+    }
+    await tester.runAsync(() => relayServer.close(force: true));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+  }, timeout: const Timeout(Duration(minutes: 12)));
+}

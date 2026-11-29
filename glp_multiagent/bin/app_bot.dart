@@ -12,10 +12,12 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:glp_multiagent/app_bot.dart';
 import 'package:glp_multiagent/app_home.dart';
+import 'package:glp_multiagent/chess/chess_functions.dart';
 import 'package:glp_multiagent/manifests/superapp_ui.dart';
 import 'package:glp_multiagent/relayed_network.dart';
 import 'package:glp_multiagent/superapp_host.dart';
@@ -77,8 +79,23 @@ Future<void> main(List<String> argv) async {
   final key = network.getIdentity().hex;
   stdout.writeln('READY ${layer.boundPort} $key');
 
-  final bot = AppBot(host)..onAct = (w) => stdout.writeln('BOT $w');
+  // The messages it answered, kept across its restarts, so that it answers each once.
+  final answeredFile = File('${data.path}/answered.json');
+  final answered = <String>{};
+  try {
+    if (answeredFile.existsSync()) answered.addAll((jsonDecode(answeredFile.readAsStringSync()) as List).cast<String>());
+  } catch (_) {}
+  var answeredSaved = answered.length;
+  final bot = AppBot(host, chessFunctions: ChessFunctions.load(programs), answered: answered)
+    ..onAct = (w) => stdout.writeln('BOT $w');
   bot.start();
+  final answeredTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+    if (answered.length == answeredSaved) return;
+    answeredSaved = answered.length;
+    try {
+      answeredFile.writeAsStringSync(jsonEncode(answered.toList()));
+    } catch (_) {}
+  });
 
   // The invitation link: asked for once home's form is up, read off home's notices.
   // A link expires an hour after it is made: a new one every 45 minutes.
@@ -149,6 +166,7 @@ Future<void> main(List<String> argv) async {
   linkTimer.cancel();
   viewTimer?.cancel();
   watchdog.cancel();
+  answeredTimer.cancel();
   for (final s in subs) {
     await s.cancel();
   }

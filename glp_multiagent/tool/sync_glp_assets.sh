@@ -67,6 +67,8 @@ stage social/graph/core/services.json
 # The relay to phones not near each other, and the peers announced through it (fork prototype,
 # lib/relayed_network.dart).
 stage social/graph/core/relay.json
+# Chess's declared functions, which the phone computes as the platform does (lib/chess/).
+stage gce/chess/Chess-functions.glp
 # The UI structures and styles of the mini-apps the phone carries (programs/gce/ui), compiled,
 # with their index by the name each is installed under (apps.json); the super-app draws an
 # installed mini-app from its description (superapp_described.dart).
@@ -106,7 +108,8 @@ fi
                                    ../programs/currencies/bonds/dated \
                                    ../programs/apps/gsg \
                                    ../programs/apps/gsn \
-                                   ../programs/apps/app; do
+                                   ../programs/apps/app \
+                                   ../programs/apps/chess; do
     printf ':artefact %s %s\n:quit\n' \
       "$prog" "../glp_multiagent/$DST/social/graph/core" | bin/glpc
   done ) | grep -E '(✓ Wrote|Artefact failed|Error:)' || true

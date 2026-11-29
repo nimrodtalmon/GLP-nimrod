@@ -8,6 +8,10 @@ library;
 import 'dart:async';
 
 import 'app_home.dart';
+import 'apps/bot_skills.dart';
+import 'apps/mini_app.dart';
+import 'chess/chess_functions.dart';
+import 'ui_runtime/described_names.dart';
 import 'superapp_host.dart';
 import 'ui_runtime/bridge.dart';
 import 'ui_runtime/runtime.dart';
@@ -22,13 +26,29 @@ class AppBot {
   final Map<String, int> _tries = {};
   final Map<String, DateTime> _friendSince = {};
   final Set<String> _answered = {};
+  DateTime _lastOffer = DateTime(2000);
 
   /// The mini-apps it publishes, by the title App's program has.
   final List<String> publishes;
 
   void Function(String what)? onAct;
 
-  AppBot(this.host, {this.publishes = const ['Friendship', 'Groups']}) : home = AppHome(host);
+  /// The chess functions, where the bot plays chess; null, and it does not.
+  final ChessFunctions? chessFunctions;
+
+  /// Messages it answered, kept across its restarts by whoever runs it.
+  final Set<String> answered;
+
+  late final ChatReplier chat = ChatReplier(MiniApp(host, 'groups'), personName, answered)
+    ..onAct = ((w) => onAct?.call(w))
+    ..onChessAsked = ((f) => chessPlayer?.invite(f));
+  late final ChessPlayer? chessPlayer = chessFunctions == null
+      ? null
+      : (ChessPlayer(MiniApp(host, 'chess'), chessFunctions!)..onAct = ((w) => onAct?.call(w)));
+
+  AppBot(this.host, {this.publishes = const ['Chess', 'Groups', 'Friendship'], this.chessFunctions, Set<String>? answered})
+      : home = AppHome(host),
+        answered = answered ?? {};
 
   void start() {
     home.onAct = (w) => onAct?.call(w);
@@ -66,9 +86,12 @@ class AppBot {
     // Offers and trusts, whose effect is the friend's or not seen here, are proposed again a few times.
     final at = _done[once];
     final limited = once.startsWith('offer') || once.startsWith('trust');
-    final wait = limited ? const Duration(seconds: 12) : const Duration(seconds: 6);
+    final wait = limited ? const Duration(seconds: 40) : const Duration(seconds: 6);
     if (at != null && DateTime.now().difference(at) < wait) return false;
-    if (limited && (_tries[once] ?? 0) >= (once.startsWith('offer') ? 1 : 4)) return false;
+    if (limited && (_tries[once] ?? 0) >= (once.startsWith('offer') ? 3 : 4)) return false;
+    // Offers one at a time, ten seconds apart: the machine takes one act at a time and refuses the next.
+    if (once.startsWith('offer') && DateTime.now().difference(_lastOffer) < const Duration(seconds: 10)) return false;
+    if (once.startsWith('offer')) _lastOffer = DateTime.now();
     _tries[once] = (_tries[once] ?? 0) + 1;
     final r = host.apps[app];
     final m = r == null ? null : _menu(r);
@@ -149,6 +172,9 @@ class AppBot {
         _propose('app', GStruct('trust', [GAtom(me), a.args.single]), 'trust ${formatTerm(a.args.single)}');
       }
     }
+    // Its chats answered, its games played.
+    if (host.apps.containsKey('groups')) chat.tick();
+    if (host.apps.containsKey('chess')) chessPlayer?.tick();
     // Each mini-app it has: its identity set up there.
     for (final app in host.apps.keys.toList()) {
       if (app == 'app') continue;

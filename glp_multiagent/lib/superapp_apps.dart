@@ -15,7 +15,7 @@ import 'ui_runtime/agent_surface.dart';
 
 /// The mini-apps the app carries, by the name home installs them under (home.vglp, Carried),
 /// and the name the person reads.
-const Map<String, String> carriedTitles = {'app': 'Home', 'friendship': 'Friendship', 'groups': 'Groups', 'coins': 'Coins'};
+const Map<String, String> carriedTitles = {'app': 'Home', 'friendship': 'Friendship', 'groups': 'Chats', 'coins': 'Coins', 'chess': 'Chess'};
 
 /// The tab of the super-app's own screen, home.vglp's, once App is home (app_home.dart): its system screen.
 const String systemTitle = 'System';
@@ -63,7 +63,8 @@ class _SuperAppScreensState extends State<SuperAppScreens> {
   static IconData _icon(String? app) => switch (app) {
         'app' => Icons.home_outlined,
         'friendship' => Icons.people_outline,
-        'groups' => Icons.forum_outlined,
+        'groups' => Icons.chat_bubble_outline,
+        'chess' => Icons.grid_on,
         'coins' => Icons.payments_outlined,
         null => Icons.settings_outlined,
         _ => Icons.apps_outlined,

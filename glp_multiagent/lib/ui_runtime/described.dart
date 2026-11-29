@@ -23,7 +23,10 @@ import 'package:glp_runtime/vglp/canonical.dart' show ActCondition, DeclaredAct,
 
 import 'named_widgets.dart';
 import 'qr_code.dart';
+import 'described_names.dart';
 import 'term.dart';
+
+export 'described_names.dart';
 
 /// A source of a place: the subject of the screen, whole or the argument at [pos]; a list to pick from, of
 /// everyone or of the values of a predicate's facts; or a field the person fills.
@@ -312,10 +315,14 @@ class DescribedCore {
     if (t is GStruct && t.functor == 'speech' && t.args.length == 2) return _said(t.args[0]);
     if (t is GStruct && t.functor == 'utterance' && t.args.length == 1) {
       final u = t.args.single;
-      return u is GString ? u.value : u is GAtom ? u.name : null;
+      final w = u is GString ? u.value : u is GAtom ? u.name : null;
+      return programTitles[w] ?? w;
     }
     return null;
   }
+
+  /// The names the phone's tabs give programs, where they differ from the contract's: Groups is Chats.
+  static const programTitles = {'Groups': 'Chats'};
 
   /// What the person reads for a predicate: the name of the list the contract gives it, or the predicate.
   String label(String p) {
@@ -1932,36 +1939,5 @@ class _SheetState extends State<_Sheet> {
         ),
       ]),
     );
-  }
-}
-
-
-/// What the person reads for a person's key (fork prototype, until a contract gives persons names, GLP #196):
-/// a name the phone was given for the key ([names], e.g. relay.json's peers), or else two words read off the
-/// key, the same on every phone, for a person to recognise and say.  The key itself stays whole wherever the
-/// person is asked about it.
-class PersonNames {
-  static final Map<String, String> names = {};
-
-  static const _adjectives = [
-    'Amber', 'Brave', 'Calm', 'Clever', 'Coral', 'Crimson', 'Dusty', 'Eager', 'Fair', 'Gentle', 'Golden', 'Green',
-    'Happy', 'Hazel', 'Indigo', 'Ivory', 'Jade', 'Jolly', 'Kind', 'Lively', 'Lucky', 'Maple', 'Merry', 'Misty',
-    'Noble', 'Olive', 'Proud', 'Quiet', 'Rosy', 'Ruby', 'Sandy', 'Silver', 'Sunny', 'Swift', 'Teal', 'Wise',
-  ];
-  static const _animals = [
-    'Badger', 'Bear', 'Beaver', 'Crane', 'Deer', 'Dolphin', 'Eagle', 'Falcon', 'Finch', 'Fox', 'Gazelle', 'Heron',
-    'Ibex', 'Koala', 'Lark', 'Lion', 'Lynx', 'Marten', 'Moose', 'Otter', 'Owl', 'Panda', 'Puffin', 'Rabbit',
-    'Raven', 'Robin', 'Seal', 'Sparrow', 'Stork', 'Swan', 'Tiger', 'Turtle', 'Whale', 'Wolf', 'Wren', 'Zebra',
-  ];
-
-  static final _hex = RegExp(r'^[0-9a-f]{64}$');
-
-  static String? of(GTerm t) {
-    final k = t is GAtom ? t.name : t is GString ? t.value : null;
-    if (k == null || !_hex.hasMatch(k)) return null;
-    final given = names[k];
-    if (given != null) return given;
-    final a = int.parse(k.substring(0, 4), radix: 16), b = int.parse(k.substring(4, 8), radix: 16);
-    return '${_adjectives[a % _adjectives.length]} ${_animals[b % _animals.length]}';
   }
 }
