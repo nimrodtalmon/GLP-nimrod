@@ -15,6 +15,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glp_multiagent/manifests/superapp_ui.dart';
 import 'package:glp_multiagent/superapp_apps.dart';
+import 'package:glp_multiagent/superapp_described.dart';
 import 'package:glp_multiagent/superapp_host.dart';
 import 'package:glp_multiagent/ui_runtime/agent_surface.dart';
 import 'package:glp_multiagent/ui_runtime/bridge.dart';
@@ -126,6 +127,8 @@ void main() {
     final alice = (await tester.runAsync(() => phone('alice')))!;
     final bob = (await tester.runAsync(() => phone('bob')))!;
     final look = Looks.readSync('$programs/self.glp').of(superappContract);
+    final described = CarriedDescriptions.read(programs);
+    expect(described.byApp.keys, contains('friendship'));
 
     Widget frame(_Phone p) => Column(children: [
           Padding(
@@ -146,6 +149,7 @@ void main() {
                   body: SuperAppScreens(
                     key: ValueKey('screens:${p.name}'),
                     host: p.host,
+                    appScreen: (a, t, surface) => described.wrap(a, surface),
                     home: Theme(
                         data: look.theme(fontFamily: 'AppFont'),
                         child: AgentSurface(agentId: p.name, runtime: p.ui, icon: look.icon)),

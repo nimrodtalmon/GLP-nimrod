@@ -1597,7 +1597,9 @@ class _DescribedScreenState extends State<DescribedScreen> {
         Material(
           color: Colors.white,
           child: Container(
-            height: crumbs.length > 1 ? 64 : 56,
+            // At least the bar's height, and taller where the subject's line wraps (a key is shown whole).
+            constraints: BoxConstraints(minHeight: crumbs.length > 1 ? 64 : 56),
+            padding: const EdgeInsets.symmetric(vertical: 6),
             decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Colors.grey.shade200))),
             child: Row(children: [
               if (_stack.length > 1)

@@ -32,6 +32,8 @@
 /// `main_superapp_ui.dart`.
 library;
 
+import 'dart:io';
+
 import 'app_identity.dart' show installedApp;
 import 'package:flutter/material.dart';
 import 'package:glp_runtime/multiagent/agent_state_store.dart';
@@ -44,6 +46,7 @@ import 'manifests/superapp_ui.dart';
 import 'phone_network.dart';
 import 'scripted_person.dart';
 import 'superapp_apps.dart';
+import 'superapp_described.dart';
 import 'superapp_host.dart';
 import 'ui_runtime/agent_surface.dart';
 import 'ui_runtime/look.dart';
@@ -121,6 +124,9 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
   /// The look of the Grassroots App's contract, once read; null until then.
   ContractLook? _look;
 
+  /// The UI descriptions of the mini-apps the phone carries (superapp_described.dart).
+  CarriedDescriptions _described = CarriedDescriptions.none;
+
   /// The app's own line, reported in a debuggable build.
   void _setStatus(String status) {
     _status = status;
@@ -181,6 +187,11 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
       // plain theme and is reported, and the agent starts all the same.
       try {
         _look = (await Looks.read(glp.rootSelfGlp)).of(superappContract);
+      } catch (e, stack) {
+        _caught(e, stack);
+      }
+      try {
+        _described = CarriedDescriptions.read(File(glp.rootSelfGlp).parent.path);
       } catch (e, stack) {
         _caught(e, stack);
       }
@@ -303,6 +314,7 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
                       // (superapp_apps.dart).
                       child: SuperAppScreens(
                         host: host,
+                        appScreen: (app, title, surface) => _described.wrap(app, surface),
                         home: _look == null
                             ? AgentSurface(agentId: _persona, runtime: host.ui)
                             : Theme(
