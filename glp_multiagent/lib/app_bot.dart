@@ -10,7 +10,6 @@ import 'dart:async';
 import 'app_home.dart';
 import 'superapp_host.dart';
 import 'ui_runtime/bridge.dart';
-import 'ui_runtime/named_widgets.dart' show SocialState;
 import 'ui_runtime/runtime.dart';
 import 'ui_runtime/term.dart';
 
@@ -140,8 +139,8 @@ class AppBot {
         onAct?.call('opened $app');
       }
       if (app == 'app') continue;
-      final (_, st) = SocialState.read(host.apps[app]!.bridge.construct(0)?.view);
-      if (st != null && !st.atoms.any((a) => a is GAtom && a.name == 'identity')) _propose(app, GStruct('establish', [GAtom(me)]), 'establish in $app');
+      final st = AppHome.atomsOfView(host.apps[app]!.bridge.construct(0)?.view);
+      if (st != null && !st.any((a) => a is GAtom && a.name == 'identity')) _propose(app, GStruct('establish', [GAtom(me)]), 'establish in $app');
     }
   }
 }

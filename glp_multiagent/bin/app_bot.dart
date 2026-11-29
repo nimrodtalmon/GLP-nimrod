@@ -1,0 +1,114 @@
+/// A bot on the real Grassroots network, with home as App (lib/app_bot.dart): the Grassroots App's
+/// agent (`programs/social/graph/core`, superapp/5) in a SuperAppHost over the headless layer, its
+/// person the bot's script.  To everyone else it is a person like any other, by its key.  At its first
+/// start it makes an invitation link (home's invite_link, through the rendezvous server, GRV:2), prints
+/// it as `LINK <link>` and writes it to --link-file, for a phone to open (System, open_link).
+///
+///   dart run bin/app_bot.dart --programs <programs> [--data app-bot-data] [--link-file link.txt]
+///
+/// --programs: the programs tree, holding app.glpw, gsg.glpw and gsn.glpw in social/graph/core
+/// (tool/sync_glp_assets.sh builds them into the bundle, assets/glp/programs).
+library;
+
+import 'dart:async';
+import 'dart:io';
+
+import 'package:glp_multiagent/app_bot.dart';
+import 'package:glp_multiagent/manifests/superapp_ui.dart';
+import 'package:glp_multiagent/superapp_host.dart';
+import 'package:glp_multiagent/ui_runtime/bridge.dart';
+import 'package:glp_multiagent/ui_runtime/term.dart';
+import 'package:glp_runtime/multiagent/agent_state_store.dart';
+import 'package:grassroots_networking_core/grassroots_networking_core.dart';
+import 'package:grassroots_networking_core/src/headless/identity_file.dart';
+import 'package:grassroots_networking_glue/headless_glp_network.dart';
+
+Future<void> main(List<String> argv) async {
+  String? opt(String name) {
+    final i = argv.indexOf('--$name');
+    return i >= 0 && i + 1 < argv.length ? argv[i + 1] : null;
+  }
+
+  if (opt('programs') == null) {
+    stdout.writeln('dart run bin/app_bot.dart --programs <programs> [--data app-bot-data] [--link-file link.txt]');
+    return;
+  }
+  final programs = Directory(opt('programs')!).absolute.path;
+  final data = Directory(opt('data') ?? 'app-bot-data')..createSync(recursive: true);
+  final core = '$programs/social/graph/core';
+
+  final sodium = await initHeadlessSodium();
+  final identity = await loadOrCreateIdentity('${data.path}/identity.json');
+  final layer = HeadlessGrassrootsNetwork(
+    identity: identity,
+    sodium: sodium,
+    outboundQueueStore: FileOutboundQueueStore('${data.path}/queue.json'),
+  );
+  final network = HeadlessGlpNetwork(layer);
+  final host = SuperAppHost(
+    agentId: 'bot',
+    program: core,
+    rootSelfGlpPath: '$programs/self.glp',
+    network: network,
+    manifest: superappManifest,
+    services: readServices(core),
+    stateStore: FileAgentStateStore('${data.path}/state.bin'),
+  );
+  host.onOutput = (line) {
+    if (line.startsWith('[ERROR]')) stderr.writeln(line);
+  };
+  host.agent.onPeerConnected = (pk, underlay, _) => stdout.writeln('CONNECTED ${pk.hex} ${underlay.name}');
+
+  if (!await layer.start()) {
+    stderr.writeln('could not bind the UDP port');
+    exit(1);
+  }
+  await host.start();
+  final key = network.getIdentity().hex;
+  stdout.writeln('READY ${layer.boundPort} $key');
+
+  final bot = AppBot(host)..onAct = (w) => stdout.writeln('BOT $w');
+  bot.start();
+
+  // The invitation link: asked for once home's form is up, read off home's notices.
+  var asked = false;
+  String? link;
+  final linkTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+    for (final c in host.ui.bridge.constructs) {
+      final w = formatTerm(c.widget);
+      if (!asked && c.id != 0 && w.startsWith('input_box(menu(') && questionAt(c.view) != null) {
+        asked = true;
+        host.ui.bridge.grant(c.id, questionAt(c.view)!, const GAtom('invite_link'));
+        stdout.writeln('BOT asked for an invitation link');
+      }
+    }
+    final v = formatTerm(host.ui.bridge.construct(0)?.view ?? const GList([]));
+    final m = RegExp(r'https://peoplesweb\.org/i#[^\s,)\x27"]+').firstMatch(v);
+    if (m != null && m.group(0) != link) {
+      link = m.group(0);
+      stdout.writeln('LINK $link');
+      final f = opt('link-file');
+      if (f != null) File(f).writeAsStringSync('$link\n');
+    }
+  });
+
+  final done = Completer<void>();
+  void shutDown(ProcessSignal _) {
+    if (!done.isCompleted) done.complete();
+  }
+
+  final subs = [
+    ProcessSignal.sigint.watch().listen(shutDown),
+    if (!Platform.isWindows) ProcessSignal.sigterm.watch().listen(shutDown)
+  ];
+  await done.future;
+  linkTimer.cancel();
+  for (final s in subs) {
+    await s.cancel();
+  }
+  bot.dispose();
+  await host.save();
+  host.dispose();
+  await layer.dispose();
+  exit(0);
+}

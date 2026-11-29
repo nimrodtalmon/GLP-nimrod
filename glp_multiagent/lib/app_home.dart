@@ -19,7 +19,6 @@ import 'dart:async';
 
 import 'superapp_host.dart';
 import 'ui_runtime/bridge.dart';
-import 'ui_runtime/named_widgets.dart' show SocialState;
 import 'ui_runtime/runtime.dart';
 import 'ui_runtime/term.dart';
 
@@ -95,10 +94,19 @@ class AppHome {
   // ---------- App's state ----------
 
   /// App's machine state, its atoms; null before its first view.
-  List<GTerm>? get appAtoms {
-    final v = host.apps['app']?.bridge.construct(0)?.view;
-    final (_, s) = SocialState.read(v);
-    return s?.atoms;
+  List<GTerm>? get appAtoms => atomsOfView(host.apps['app']?.bridge.construct(0)?.view);
+
+  /// The machine state of the last view a mini-app wrote on construct 0, `view(Me, S, K, A, Ts)`'s S
+  /// (vGLP, Section 5.4, "The compilation"); null before the first.
+  static List<GTerm>? atomsOfView(GTerm? output) {
+    if (output is! GList) return null;
+    List<GTerm>? atoms;
+    for (final e in output.items) {
+      if (e is GStruct && e.functor == 'view' && e.args.length == 5 && e.args[1] is GList) {
+        atoms = (e.args[1] as GList).items;
+      }
+    }
+    return atoms;
   }
 
   /// The carried mini-app a program term names: the utterance inside it, by title.
@@ -204,8 +212,5 @@ class AppHome {
 
 /// App's atoms of a host, for tests and tools.
 class AppHomeAtoms {
-  static List<GTerm> of(SuperAppHost host) {
-    final (_, s) = SocialState.read(host.apps['app']?.bridge.construct(0)?.view);
-    return s?.atoms ?? const [];
-  }
+  static List<GTerm> of(SuperAppHost host) => AppHome.atomsOfView(host.apps['app']?.bridge.construct(0)?.view) ?? const [];
 }
