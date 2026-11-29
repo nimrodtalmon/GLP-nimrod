@@ -140,6 +140,8 @@ Future<void> main(List<String> argv) async {
   ok = ok && await act('identity in Friendship', 'friendship', GStruct('establish', [GAtom(me)]), () => has('friendship', 'identity'));
   ok = ok && await act('know the peer in Friendship', 'friendship', GStruct('acquaint', [GAtom(me), GAtom(peer)]), () => has('friendship', 'knows', peer));
   stdout.writeln(ok ? 'ALL OK' : 'STOPPED');
+  // The last messages reach the relay before the probe goes, as a phone stays on.
+  await Future<void>.delayed(const Duration(seconds: 15));
   home.dispose();
   net.dispose();
   host.dispose();

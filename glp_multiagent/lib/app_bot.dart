@@ -21,6 +21,7 @@ class AppBot {
   final Set<String> _activated = {};
   final Map<String, int> _tries = {};
   final Map<String, DateTime> _friendSince = {};
+  final Set<String> _answered = {};
 
   /// The mini-apps it publishes, by the title App's program has.
   final List<String> publishes;
@@ -94,7 +95,8 @@ class AppBot {
       for (final c in e.value.bridge.constructs) {
         if (c.id == 0 || formatTerm(c.widget).contains('social_menu')) continue;
         final q = AppHome.questionIn(c.view);
-        if (q != null) {
+        // Each question once: a yes waits for the act's commit, and the question may show till then.
+        if (q != null && _answered.add('${e.key} ${c.id} ${formatTerm(q)}')) {
           e.value.bridge.grant(c.id, q, const GAtom('yes'));
           onAct?.call('yes in ${e.key}');
         }
