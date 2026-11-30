@@ -11,6 +11,7 @@ library;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:js_interop';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -32,13 +33,19 @@ import 'ui_runtime/term.dart' show keyName;
 import 'web/web_files.dart';
 import 'web/web_network.dart';
 
+/// Whether the page was asked to start over (`?new`): the agent's state in the database is forgotten too.
+bool _fresh = false;
+
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   plainLook.value = true;
   keyName = personName;
   final q = Uri.base.queryParameters;
   WebKept.scope = (q['as'] ?? '').replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '');
-  if (q.containsKey('new')) WebKept.clear();
+  if (q.containsKey('new')) {
+    WebKept.clear();
+    _fresh = true;
+  }
   useMemoryFiles();
   runApp(const WebApp());
   // The page's own line, which said the app was opening, goes.
@@ -156,6 +163,8 @@ class _WebScreenState extends State<WebScreen> {
       final config = read == null ? null : RelayConfig(Uri.base.resolve(read.relay.path), [...read.peers, ...more], read.names);
       if (config != null) PersonNames.names.addAll(config.names);
       final inner = WebNetwork(kp.pub, kp.priv);
+      if (_fresh) await WebStateStore.forget();
+      final store = await WebStateStore.open();
       final relay = config == null ? null : RelayedGlpNetwork(inner, config, relayAll: true);
       _relay = relay;
       // The relay's events in the browser's console, for whoever looks.
@@ -167,7 +176,7 @@ class _WebScreenState extends State<WebScreen> {
         network: relay ?? inner,
         manifest: superappManifest,
         services: readServices(core),
-        stateStore: WebStateStore(),
+        stateStore: store,
       );
       // What the agent says, and what home does for the person, in the browser's console.
       host.onOutput = (l) => debugPrint('AGENT $l');
@@ -186,11 +195,27 @@ class _WebScreenState extends State<WebScreen> {
       final home = AppHome(host)..onAct = (w) => debugPrint('HOME $w');
       home.start();
       _appHome = home;
-      // The agent's state is kept when the page is hidden, and every minute: a browser may close a tab without a word.
-      _life = AppLifecycleListener(onStateChange: (s) {
-        if (s == AppLifecycleState.hidden || s == AppLifecycleState.paused) unawaited(host.save().then((_) => host.resume()));
+      // The agent's state is kept when the page is hidden or left, as a phone keeps it when the app goes to the
+      // background (the running mark cleared, so that the next start is not taken for a crash, which retires every
+      // link); it takes events again when the page is seen again.  And every minute, in case the browser ends the
+      // page with no word.
+      var hidden = false;
+      void hide() {
+        if (hidden) return;
+        hidden = true;
+        unawaited(host.save());
+      }
+      void show() {
+        if (!hidden) return;
+        hidden = false;
+        unawaited(host.resume());
+      }
+      web.document.addEventListener(
+          'visibilitychange', ((web.Event _) => web.document.visibilityState == 'hidden' ? hide() : show()).toJS);
+      web.window.addEventListener('pagehide', ((web.Event _) => hide()).toJS);
+      _saver = Timer.periodic(const Duration(minutes: 1), (_) {
+        if (!hidden) unawaited(host.save().then((_) => host.resume()));
       });
-      _saver = Timer.periodic(const Duration(minutes: 1), (_) => unawaited(host.save().then((_) => host.resume())));
       setState(() => _host = host);
     } catch (e, st) {
       _say('Could not start: $e\n${st.toString().split('\n').take(4).join('\n')}');

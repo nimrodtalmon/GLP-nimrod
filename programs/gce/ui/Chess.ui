@@ -2,7 +2,6 @@
 
 SCREEN Games ABOUT Alice:
     QUESTIONS
-    SHOW Alice: identity, person
     LIST Games: "Alice plays Game against Bob at Board since Day" OPENS Game
     LIST Friends: PERSONS WITH knows, friend, won, drawn OPENS Person
     Establish: Alice may establish an identity

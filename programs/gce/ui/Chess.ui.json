@@ -392,15 +392,6 @@
      "kind": "questions"
     },
     {
-     "kind": "show",
-     "of": "me",
-     "pos": null,
-     "preds": [
-      "identity",
-      "person"
-     ]
-    },
-    {
      "kind": "list",
      "title": "Games",
      "items": {

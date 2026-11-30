@@ -2,7 +2,6 @@
 
 SCREEN Chats ABOUT Alice:
     QUESTIONS
-    SHOW Alice: identity, person
     LIST Groups: "Alice is a member of the group Hikers of Bob" OPENS Group
     LIST Contacts: PERSONS WITH knows, friend OPENS Chat
     Establish: Alice may establish an identity

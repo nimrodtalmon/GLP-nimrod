@@ -135,9 +135,12 @@ Future<void> _run(List<String> argv) async {
   var answeredSaved = answered.length;
   final bot = AppBot(host, mind: BotMind.load(programs), answered: answered)
     ..onAct = (w) => stdout.writeln('BOT $w');
+  // Here now: heard through the relay since its last greeting (every 90 s), or connected in the last two minutes.  A
+  // joint act put to one who has left waits until they are back and holds the bot's acts meanwhile (vGLP's lock), so
+  // the window is kept short: a browser tab closed is gone at once.
   bot.present = (k) =>
-      (relay?.heardWithin(k, const Duration(minutes: 4)) ?? false) ||
-      (connectedAt[k] != null && DateTime.now().difference(connectedAt[k]!) < const Duration(minutes: 4));
+      (relay?.heardWithin(k, const Duration(seconds: 100)) ?? false) ||
+      (connectedAt[k] != null && DateTime.now().difference(connectedAt[k]!) < const Duration(minutes: 2));
   bot.start();
   final answeredTimer = Timer.periodic(const Duration(seconds: 5), (_) {
     if (answered.length == answeredSaved) return;
