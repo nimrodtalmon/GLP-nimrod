@@ -35,7 +35,39 @@ import '../lib/ui_runtime/bridge.dart';
 import '../lib/ui_runtime/described_names.dart';
 import '../lib/ui_runtime/term.dart';
 
+/// What the page tells before the bot is up, and after a fault that stops it.
+String _state = 'starting';
+
+/// The page's view of the bot once it runs; null before.
+Map<String, Object?> Function()? _view;
+
 Future<void> main(List<String> argv) async {
+  // The page first, so that a fault at the start is seen from afar too (--port).
+  final i = argv.indexOf('--port');
+  final port = i >= 0 && i + 1 < argv.length ? int.tryParse(argv[i + 1]) : null;
+  final started = DateTime.now().toUtc();
+  final page = port == null ? null : await HttpServer.bind(InternetAddress.loopbackIPv4, port);
+  page?.listen((req) {
+    req.response.headers.contentType = ContentType.json;
+    req.response.write(const JsonEncoder.withIndent(' ').convert({
+      'state': _state,
+      'since': started.toIso8601String(),
+      ...?_view?.call(),
+    }));
+    req.response.close();
+  });
+  try {
+    await _run(argv);
+  } catch (e, st) {
+    _state = 'stopped: $e\n${st.toString().split('\n').take(8).join('\n')}';
+    stderr.writeln(_state);
+    // The page stays a minute, for the fault to be read, and the bot ends; its runner starts it again.
+    await Future<void>.delayed(const Duration(minutes: 1));
+    exit(2);
+  }
+}
+
+Future<void> _run(List<String> argv) async {
   String? opt(String name) {
     final i = argv.indexOf('--$name');
     return i >= 0 && i + 1 < argv.length ? argv[i + 1] : null;
@@ -49,7 +81,9 @@ Future<void> main(List<String> argv) async {
   final data = Directory(opt('data') ?? 'app-bot-data')..createSync(recursive: true);
   final core = '$programs/social/graph/core';
 
+  _state = 'loading libsodium';
   final sodium = await initHeadlessSodium();
+  _state = 'starting the network layer';
   final identity = await loadOrCreateIdentity('${data.path}/identity.json');
   final layer = HeadlessGrassrootsNetwork(
     identity: identity,
@@ -77,9 +111,9 @@ Future<void> main(List<String> argv) async {
   host.agent.onPeerConnected = (pk, underlay, _) => stdout.writeln('CONNECTED ${pk.hex} ${underlay.name}');
 
   if (!await layer.start()) {
-    stderr.writeln('could not bind the UDP port');
-    exit(1);
+    throw StateError('could not bind the UDP port');
   }
+  _state = 'starting the agent';
   await host.start();
   relay?.start();
   final key = network.getIdentity().hex;
@@ -159,29 +193,20 @@ Future<void> main(List<String> argv) async {
     }
   });
 
-  // How the bot is, on a page of its own where --port names a port: for looking at it from afar.
-  final port = int.tryParse(opt('port') ?? '');
-  final started = DateTime.now().toUtc();
-  final page = port == null ? null : await HttpServer.bind(InternetAddress.loopbackIPv4, port);
-  page?.listen((req) {
+  _state = 'running';
+  _view = () {
     final atoms = AppHome.atomsOfView(host.apps['app']?.bridge.construct(0)?.view) ?? const <GTerm>[];
-    List<String> keys(String f) => [
-          for (final a in atoms)
-            if (a is GStruct && a.functor == f && a.args.length == 1) formatTerm(a.args.single).replaceAll("'", '')
-        ];
-    req.response.headers.contentType = ContentType.json;
-    req.response.write(const JsonEncoder.withIndent(' ').convert({
+    int count(String f) => atoms.where((a) => a is GStruct && a.functor == f && a.args.length == 1).length;
+    return {
       'bot': key,
       'name': PersonNames.names[key] ?? personName(key),
-      'since': started.toIso8601String(),
       'link': link,
       'apps': host.apps.keys.toList(),
-      'friends': keys('friend').length,
-      'knows': keys('knows').length,
-      'nearby': keys('nearby').length,
-    }));
-    req.response.close();
-  });
+      'friends': count('friend'),
+      'knows': count('knows'),
+      'nearby': count('nearby'),
+    };
+  };
 
   final done = Completer<void>();
   void shutDown(ProcessSignal _) {
@@ -200,7 +225,6 @@ Future<void> main(List<String> argv) async {
   for (final s in subs) {
     await s.cancel();
   }
-  await page?.close(force: true);
   bot.dispose();
   await host.save();
   host.dispose();
