@@ -126,6 +126,9 @@ class SuperAppHost {
   /// person's grants on it, which go to the agent under that name, `app(App, Input)`.
   final Map<String, UiRuntime> apps = {};
 
+  /// The mini-apps home carries (home.vglp, Carried), each granted refresh at a restart.
+  static const carriedApps = ['app', 'friendship', 'groups', 'coins', 'chess'];
+
   /// Told when a mini-app's screen is made, on its install, and when it changes.
   void Function()? onAppsChange;
 
@@ -242,6 +245,14 @@ class SuperAppHost {
     final log = onLog;
     if (log != null) agent.onLog = log;
     await agent.initialize();
+    if (!agent.firstStart) {
+      // At a restart the runtime grants refresh to home alone: each mini-app home carries is granted it too,
+      // under its name, so that it draws its screen again from the restored state (Input(T)'s refresh,
+      // programs/self.glp); one not installed takes none.
+      for (final a in carriedApps) {
+        await act(runtimeTermOf(GStruct('app', [GAtom(a), const GAtom('refresh')])));
+      }
+    }
     if (agent.firstStart) {
       await act(firstAct?.call(key) ??
           rt.StructTerm(entry, [
