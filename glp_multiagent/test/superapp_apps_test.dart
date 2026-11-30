@@ -22,6 +22,7 @@ import 'package:glp_multiagent/ui_runtime/runtime.dart';
 import 'package:glp_multiagent/ui_runtime/term.dart';
 import 'package:glp_runtime/multiagent/simulation_network.dart'
     show generateKeyPair;
+import 'package:glp_runtime/wire/artefact.dart' show Artefact;
 
 import 'helpers/air.dart';
 import 'programs_dir.dart';
@@ -123,10 +124,17 @@ class _Phone {
   }
 
   /// The card home draws of a friend's invitation to a mini-app installed here, where one is open:
-  /// `form(invited, ...)`, the friend, the mini-app and the answer (home.vglp, respond_invite/4).
+  /// `approval(invited(Friend, MiniApp), Words, Decision?)`, drawn by the widget approval_sentence,
+  /// `named(approval_sentence, form(approval, ...))`, in Programs:5's words (home.vglp, InviteRequest,
+  /// respond_invite/4).
   OpenConstruct? inviteCard() {
     for (final c in ui.bridge.constructs) {
-      if (c.id != 0 && formatTerm(c.widget).startsWith('form(invited,') && _questionIn(c.view) != null) return c;
+      if (c.id != 0 &&
+          formatTerm(c.widget).startsWith('named(approval_sentence,') &&
+          formatTerm(c.view).startsWith('approval(invited(') &&
+          _questionIn(c.view) != null) {
+        return c;
+      }
     }
     return null;
   }
@@ -261,10 +269,17 @@ void main() {
 
   test('each installs Friendship and Alice invites Bob: his home asks him on a card of its own, he says '
       'yes, and each phone shows the mini-app\'s screen, under its name, its view its person\'s own', () async {
-    // Each installs it by home's request, picking it among the apps the phone carries: no key typed
-    // and no file named (home.vglp, install_carried).
+    // Each installs it by home's requests, as the SG plays do: trust the compiler's key its
+    // certificate carries, then install the artefact under the name friendship (GSG Programs:4;
+    // home.vglp, trust and install).
+    final compiler = Artefact.certifiedFromBytes(
+            File('$programs/social/graph/core/gsg.glpw').readAsBytesSync())!
+        .certificate
+        .compilerKey!
+        .hex;
     for (final p in [alice, bob]) {
-      p.request(const GStruct('install_carried', [GAtom('friendship')]));
+      p.request(GStruct('trust', [GAtom(compiler)]));
+      p.request(const GStruct('install', [GAtom('friendship'), GString('gsg.glpw')]));
     }
     await alice.until(() => alice.host.apps.containsKey('friendship'));
     await bob.until(() => bob.host.apps.containsKey('friendship'));

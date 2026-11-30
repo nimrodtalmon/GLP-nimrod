@@ -13,10 +13,6 @@ import 'package:flutter/material.dart';
 import 'superapp_host.dart';
 import 'ui_runtime/agent_surface.dart';
 
-/// The mini-apps the app carries, by the name home installs them under (home.vglp, Carried),
-/// and the name the person reads.
-const Map<String, String> carriedTitles = {'app': 'Home', 'friendship': 'Friendship', 'groups': 'Groups', 'coins': 'Coins', 'chess': 'Chess', 'chat': 'Chat'};
-
 /// The tab of the super-app's own screen, home.vglp's, once App is home (app_home.dart): its system screen.
 const String systemTitle = 'System';
 
@@ -32,7 +28,11 @@ class SuperAppScreens extends StatefulWidget {
 
   /// The mini-app's screen, its surface wrapped.
   final AppScreenBuilder? appScreen;
-  const SuperAppScreens({super.key, required this.host, required this.home, this.appScreen});
+  /// The title the person reads of the mini-app installed under a name (programs/gce/app/os.glp, carries/1); by
+  /// default the name.
+  final String Function(String app)? titleOf;
+
+  const SuperAppScreens({super.key, required this.host, required this.home, this.appScreen, this.titleOf});
 
   @override
   State<SuperAppScreens> createState() => _SuperAppScreensState();
@@ -58,17 +58,13 @@ class _SuperAppScreensState extends State<SuperAppScreens> {
     };
   }
 
-  String _title(String app) => carriedTitles[app] ?? app;
+  String _title(String app) => widget.titleOf?.call(app) ?? app;
 
-  static IconData _icon(String? app) => switch (app) {
-        'app' => Icons.home_outlined,
-        'friendship' => Icons.people_outline,
-        'groups' => Icons.forum_outlined,
-        'chat' => Icons.chat_bubble_outline,
-        'chess' => Icons.grid_on,
-        'coins' => Icons.payments_outlined,
-        null => Icons.settings_outlined,
-        _ => Icons.apps_outlined,
+  /// A place's mark in the bar: home's, the system's, or the first letter of the app's title, the same for every app.
+  Widget _icon(String? app, String label) => switch (app) {
+        'app' => const Icon(Icons.home_outlined),
+        null => const Icon(Icons.settings_outlined),
+        _ => CircleAvatar(radius: 12, child: Text(label.isEmpty ? '?' : label[0], style: const TextStyle(fontSize: 13))),
       };
 
   void _open(String app) {
@@ -120,7 +116,7 @@ class _SuperAppScreensState extends State<SuperAppScreens> {
             for (final (a, label) in tabs)
               NavigationDestination(
                 key: ValueKey('superapp:tab:${a ?? 'home'}'),
-                icon: Icon(_icon(a)),
+                icon: _icon(a, label),
                 label: label,
               ),
           ],

@@ -11,6 +11,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:glp_runtime/runtime/terms.dart' as rt;
+import 'package:glp_runtime/wire/artefact.dart' show Artefact;
 
 import 'superapp_host.dart';
 import 'ui_runtime/glp_program.dart';
@@ -18,8 +19,32 @@ import 'ui_runtime/bridge.dart';
 import 'ui_runtime/runtime.dart';
 import 'ui_runtime/term.dart';
 
-/// The mini-apps the phone carries, by the name App's program has (its utterance) and home installs.
-const Map<String, String> carriedByTitle = {'Friendship': 'friendship', 'Groups': 'groups', 'Coins': 'coins', 'Chess': 'chess', 'Chat': 'chat'};
+/// A mini-app the phone carries, as os.glp's carries/1 has it: the name home installs it under, its title (its
+/// contract's name, by which App's programs name it), and its artefact beside the super-app's program.
+typedef Carry = ({String name, String title, String artefact});
+
+/// The mini-apps the phone carries, read from os.glp (carries/1); empty where it does not load.
+class Carried {
+  final List<Carry> all;
+  const Carried(this.all);
+  static const none = Carried([]);
+
+  static Carried read(String rootSelfGlp) {
+    final os = GlpProgram.load('${File(rootSelfGlp).parent.path}/gce/app/os.glp', rootSelfGlp);
+    if (os == null) return none;
+    return Carried([
+      for (final t in GlpProgram.list(os.run('carries(C)', 'C')))
+        if (t is rt.StructTerm && t.functor == 'carry' && t.args.length == 3)
+          (name: GlpProgram.text(t.args[0]), title: GlpProgram.text(t.args[1]), artefact: GlpProgram.text(t.args[2]))
+    ]);
+  }
+
+  /// The name of the mini-app titled [title]; null where the phone carries none.
+  String? nameOf(String title) => all.where((c) => c.title == title).firstOrNull?.name;
+
+  /// The title of the mini-app named [name]; the name itself where the phone carries none.
+  String titleOf(String name) => all.where((c) => c.name == name).firstOrNull?.title ?? name;
+}
 
 class AppHome {
   final SuperAppHost host;
@@ -33,7 +58,13 @@ class AppHome {
   /// Told whenever the policy acted, for a log.
   void Function(String what)? onAct;
 
-  AppHome(this.host);
+  /// The mini-apps the phone carries (os.glp).
+  final Carried carried;
+
+  AppHome(this.host, {Carried? carried}) : carried = carried ?? Carried.read(host.rootSelfGlpPath);
+
+  /// The compiler keys home was told to trust, each once.
+  final Set<String> _trusted = {};
 
   void start() {
     _timer ??= Timer.periodic(const Duration(milliseconds: 300), (_) {
@@ -119,12 +150,12 @@ class AppHome {
   }
 
   /// The carried mini-app a program term names: the utterance inside it, by title.
-  static String? carriedOf(GTerm prog) {
+  String? carriedOf(GTerm prog) {
     if (prog is GStruct) {
       if (prog.functor == 'utterance' && prog.args.length == 1) {
         final t = prog.args.single;
         final title = t is GString ? t.value : t is GAtom ? t.name : null;
-        return title == null ? null : carriedByTitle[title];
+        return title == null ? null : carried.nameOf(title);
       }
       for (final a in prog.args) {
         final c = carriedOf(a);
@@ -187,8 +218,8 @@ class AppHome {
       RegExp(r'[0-9a-f]{64}').allMatches(text).map((m) => m[0]!).where((k) => k != me).firstOrNull ?? '';
 
   /// The carried mini-app a card's view names; 'none' where none.
-  static String _appIn(String text) {
-    for (final a in {...carriedByTitle.values, 'app'}) {
+  String _appIn(String text) {
+    for (final a in carried.all.map((c) => c.name)) {
       if (RegExp('[(,\\s\']$a[)\',\\s]').hasMatch(text)) return a;
     }
     return 'none';
@@ -273,6 +304,16 @@ class AppHome {
     return GAtom('$t');
   }
 
+  /// The compiler's key the certificate of the artefact [file] beside the super-app's program carries.
+  String? _compilerKey(String file) {
+    try {
+      final f = File('${host.program}/$file');
+      return Artefact.certifiedFromBytes(f.readAsBytesSync())?.certificate.compilerKey?.hex;
+    } catch (_) {
+      return null;
+    }
+  }
+
   void tick() {
     if (_form == null) return;
     if (!_osTried) {
@@ -296,8 +337,19 @@ class AppHome {
       if (a is! GStruct) continue;
       switch (a.functor) {
         case 'install':
-          final n = _key(a.args[0]);
-          if (_installing.add(n)) _request(GStruct('install_carried', [GAtom(n)]));
+          // Home's two requests (home.vglp, trust and install): the compiler's key the artefact's certificate
+          // carries trusted, then the artefact installed under its name (GSG Programs:4).
+          final n = _key(a.args[0]), file = _key(a.args[1]);
+          if (_installing.contains(n)) break;
+          final key = _compilerKey(file);
+          if (key == null) {
+            onAct?.call('ERROR $file carries no certified compiler key');
+            _installing.add(n);
+            break;
+          }
+          if (_trusted.add(key)) _request(GStruct('trust', [GAtom(key)]));
+          _installing.add(n);
+          _request(GStruct('install', [GAtom(n), GString(file)]));
         case 'place':
           final open = _key(a.args[0]) == 'open';
           if (open != _placeOpen) {

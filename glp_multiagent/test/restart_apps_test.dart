@@ -15,6 +15,7 @@ import 'package:glp_multiagent/ui_runtime/term.dart';
 import 'package:glp_runtime/multiagent/agent_state_store.dart';
 import 'package:glp_runtime/multiagent/simulation_network.dart' show generateKeyPair;
 
+import 'helpers/carried.dart';
 import 'helpers/air.dart';
 import 'programs_dir.dart';
 
@@ -47,7 +48,9 @@ void main() {
     OpenConstruct? form() => h.ui.bridge.constructs.where((c) => c.id != 0 && formatTerm(c.widget).startsWith('input_box(menu(')).firstOrNull;
     for (final a in ['chess', 'groups']) {
       await until('form', () => form() != null);
-      h.ui.bridge.grant(form()!.id, questionAt(form()!.view)!, GStruct('install_carried', [GAtom(a)]));
+      for (final r in installCarried(programsDir(), a)) {
+        h.ui.bridge.grant(form()!.id, questionAt(form()!.view)!, r);
+      }
       await until('$a installed', () => h.apps[a] != null);
       await until('$a identity', () => MiniApp(h, a).holds('identity'));
     }

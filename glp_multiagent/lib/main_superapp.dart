@@ -336,6 +336,7 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
                       child: SuperAppScreens(
                         host: host,
                         appScreen: (app, title, surface) => _described.wrap(app, surface),
+                        titleOf: _appHome?.carried.titleOf,
                         home: _look == null
                             ? AgentSurface(agentId: _persona, runtime: host.ui)
                             : Theme(

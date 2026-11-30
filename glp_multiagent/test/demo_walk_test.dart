@@ -24,6 +24,7 @@ import 'package:glp_multiagent/ui_runtime/runtime.dart';
 import 'package:glp_multiagent/ui_runtime/term.dart';
 import 'package:glp_runtime/multiagent/simulation_network.dart' show generateKeyPair;
 
+import 'helpers/carried.dart';
 import 'helpers/air.dart';
 import 'programs_dir.dart';
 
@@ -226,7 +227,7 @@ void main() {
     await shot('Bob says yes: they are friends');
 
     for (final p in [alice, bob]) {
-      p.request(const GStruct('install_carried', [GAtom('friendship')]));
+      installCarried(programs, 'friendship').forEach(p.request);
     }
     await wait(alice, () => alice.app('friendship') != null);
     await wait(bob, () => bob.app('friendship') != null);

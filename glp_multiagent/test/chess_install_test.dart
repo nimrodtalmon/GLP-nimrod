@@ -7,6 +7,7 @@ import 'package:glp_multiagent/ui_runtime/bridge.dart';
 import 'package:glp_multiagent/ui_runtime/term.dart';
 import 'package:glp_runtime/multiagent/simulation_network.dart' show generateKeyPair;
 
+import 'helpers/carried.dart';
 import 'helpers/air.dart';
 import 'programs_dir.dart';
 
@@ -26,7 +27,10 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 100));
     }
     final f = form()!;
-    host.ui.bridge.grant(f.id, questionAt(f.view)!, const GStruct('install_carried', [GAtom('chess')]));
+    for (final r in installCarried(programs, 'chess')) {
+      host.ui.bridge.grant(form()!.id, questionAt(form()!.view)!, r);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    }
     for (var i = 0; i < 200 && host.apps['chess'] == null; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 100));
     }
