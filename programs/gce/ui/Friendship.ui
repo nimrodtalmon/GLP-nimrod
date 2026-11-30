@@ -2,7 +2,6 @@
 
 SCREEN Home ABOUT Alice:
     QUESTIONS
-    SHOW Alice: identity, person
     LIST Contacts: PERSONS WITH knows, friend OPENS Person
     Establish: Alice may establish an identity
     Make friends: Acquaint AND Befriend, Bob TYPED

@@ -4,7 +4,9 @@
 /// agent's state, is kept in the browser's storage ([WebKept]).
 library;
 
+import 'dart:async';
 import 'dart:convert';
+import 'dart:js_interop';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -121,8 +123,55 @@ class WebKept {
   }
 }
 
+/// The browser's database, for what is too large for its storage (the agent's state and program, megabytes): one
+/// table of bytes by name.
+class WebBlobs {
+  static web.IDBDatabase? _db;
+
+  static Future<web.IDBDatabase> _open() async {
+    final d = _db;
+    if (d != null) return d;
+    final done = Completer<web.IDBDatabase>();
+    final req = web.window.indexedDB.open('grassroots', 1);
+    req.onupgradeneeded = ((web.Event _) {
+      final db = req.result as web.IDBDatabase;
+      if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv');
+    }).toJS;
+    req.onsuccess = ((web.Event _) => done.complete(req.result as web.IDBDatabase)).toJS;
+    req.onerror = ((web.Event _) => done.completeError(StateError('the browser refused its database'))).toJS;
+    return _db = await done.future;
+  }
+
+  static Future<T> _request<T>(web.IDBRequest req, T Function(JSAny?) read) {
+    final done = Completer<T>();
+    req.onsuccess = ((web.Event _) => done.complete(read(req.result))).toJS;
+    req.onerror = ((web.Event _) => done.completeError(StateError('the browser refused a read or write'))).toJS;
+    return done.future;
+  }
+
+  static Future<Uint8List?> get(String name) async {
+    final store = (await _open()).transaction('kv'.toJS, 'readonly').objectStore('kv');
+    return _request(store.get(name.toJS), (r) => r == null || r.isUndefinedOrNull ? null : (r as JSUint8Array).toDart);
+  }
+
+  static Future<void> put(String name, Uint8List? bytes) async {
+    final store = (await _open()).transaction('kv'.toJS, 'readwrite').objectStore('kv');
+    await _request(bytes == null ? store.delete(name.toJS) : store.put(bytes.toJS, name.toJS), (_) => null);
+  }
+
+  /// Forget every name that starts with [prefix].
+  static Future<void> clear(String prefix) async {
+    final store = (await _open()).transaction('kv'.toJS, 'readwrite').objectStore('kv');
+    final keys = await _request(store.getAllKeys(), (r) => (r as JSArray<JSAny?>).toDart);
+    for (final k in keys) {
+      final name = (k as JSString).toDart;
+      if (name.startsWith(prefix)) await _request(store.delete(k), (_) => null);
+    }
+  }
+}
+
 /// The agent's store in a browser: a [FileAgentStateStore] in memory, each file it writes copied to the browser's
-/// storage, and copied back at the next start.
+/// database, and copied back at the next start ([open]).
 class WebStateStore implements AgentStateStore {
   final FileAgentStateStore _files;
   static const _path = '/state/agent';
@@ -130,10 +179,15 @@ class WebStateStore implements AgentStateStore {
 
   WebStateStore._(this._files);
 
+  static String get _scope => WebKept._prefix;
+
   /// The store, with what the browser kept laid out again.
-  factory WebStateStore() {
+  static Future<WebStateStore> open() async {
     for (final s in _suffixes) {
-      final b = WebKept.bytes('state$s');
+      Uint8List? b;
+      try {
+        b = await WebBlobs.get('${_scope}state$s');
+      } catch (_) {}
       if (b == null) continue;
       final f = File('$_path$s');
       f.parent.createSync(recursive: true);
@@ -142,9 +196,12 @@ class WebStateStore implements AgentStateStore {
     return WebStateStore._(FileAgentStateStore(_path));
   }
 
-  void _keep(String s) {
+  /// Forget the agent's state: a new person at the next start.
+  static Future<void> forget() => WebBlobs.clear(_scope);
+
+  Future<void> _keep(String s) async {
     final f = File('$_path$s');
-    WebKept.setBytes('state$s', f.existsSync() ? f.readAsBytesSync() : null);
+    await WebBlobs.put('${_scope}state$s', f.existsSync() ? f.readAsBytesSync() : null);
   }
 
   @override
@@ -152,7 +209,7 @@ class WebStateStore implements AgentStateStore {
   @override
   Future<void> save(Uint8List state) async {
     await _files.save(state);
-    _keep('');
+    await _keep('');
   }
 
   @override
@@ -160,7 +217,7 @@ class WebStateStore implements AgentStateStore {
   @override
   Future<void> saveKeyPair(AgentKeyPair keyPair) async {
     await _files.saveKeyPair(keyPair);
-    _keep('.key');
+    await _keep('.key');
   }
 
   @override
@@ -168,7 +225,7 @@ class WebStateStore implements AgentStateStore {
   @override
   Future<void> saveProgram(Uint8List program) async {
     await _files.saveProgram(program);
-    _keep('.program');
+    await _keep('.program');
   }
 
   @override
@@ -176,6 +233,6 @@ class WebStateStore implements AgentStateStore {
   @override
   Future<void> saveRunning(bool running) async {
     await _files.saveRunning(running);
-    _keep('.running');
+    await _keep('.running');
   }
 }
