@@ -94,6 +94,11 @@ Future<void> main(List<String> argv) async {
     while (!done()) {
       if (DateTime.now().isAfter(end)) {
         stdout.writeln('FAIL $step');
+        final v = formatTerm(host.apps[app]?.bridge.construct(0)?.view ?? const GList([]));
+        stdout.writeln('${app.toUpperCase()} VIEW TAIL ${v.length > 3000 ? v.substring(v.length - 3000) : v}');
+        for (final c in host.ui.bridge.constructs) {
+          stdout.writeln('HOME CONSTRUCT ${c.id} ${formatTerm(c.view)}');
+        }
         return false;
       }
       final m = menu(app);

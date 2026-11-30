@@ -40,6 +40,10 @@ class AppHome {
   /// The compiler keys home was told to trust, each once.
   final Set<String> _trusted = {};
 
+  /// When the first install may be carried out: at once at a first start; at a restart, once the mini-apps restored
+  /// with the agent's state have drawn again (self.glp, refreshes/3), so that one installed is not installed twice.
+  DateTime? _installFrom;
+
   void start() {
     _timer ??= Timer.periodic(const Duration(milliseconds: 300), (_) {
       try {
@@ -321,6 +325,7 @@ class AppHome {
     }
     final os = _os;
     if (os == null) return;
+    _installFrom ??= host.agent.firstStart ? DateTime(2000) : DateTime.now().add(const Duration(seconds: 20));
     final obs = 'decide(${_q(me)}, ${_keys(host.apps.keys)}, ${_appSeen()}, ${_flag(_placeOpen)}, ${_minis()}, '
         '${_cardsSeen()}, ${_flag(autopilot)}, Acts)';
     final now = DateTime.now();
@@ -333,6 +338,8 @@ class AppHome {
       final a = _g(t);
       if (a is! GStruct) continue;
       switch (a.functor) {
+        case 'install' when now.isBefore(_installFrom!) && host.apps.length < host.carried.all.length:
+          break;
         case 'install':
           // Home's two requests (home.vglp, trust and install): the compiler's key the artefact's certificate
           // carries trusted, then the artefact installed under its name (GSG Programs:4).
