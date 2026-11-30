@@ -110,7 +110,12 @@ Future<void> _run(List<String> argv) async {
   host.onOutput = (line) {
     if (line.startsWith('[ERROR]')) stderr.writeln(line);
   };
-  host.agent.onPeerConnected = (pk, underlay, _) => stdout.writeln('CONNECTED ${pk.hex} ${underlay.name}');
+  // When each peer was last connected with directly, for whether it is here now (with the relay's lastHeard).
+  final connectedAt = <String, DateTime>{};
+  host.agent.onPeerConnected = (pk, underlay, _) {
+    connectedAt[pk.hex] = DateTime.now();
+    stdout.writeln('CONNECTED ${pk.hex} ${underlay.name}');
+  };
 
   if (!await layer.start()) {
     throw StateError('could not bind the UDP port');
@@ -130,6 +135,9 @@ Future<void> _run(List<String> argv) async {
   var answeredSaved = answered.length;
   final bot = AppBot(host, mind: BotMind.load(programs), answered: answered)
     ..onAct = (w) => stdout.writeln('BOT $w');
+  bot.present = (k) =>
+      (relay?.heardWithin(k, const Duration(minutes: 4)) ?? false) ||
+      (connectedAt[k] != null && DateTime.now().difference(connectedAt[k]!) < const Duration(minutes: 4));
   bot.start();
   final answeredTimer = Timer.periodic(const Duration(seconds: 5), (_) {
     if (answered.length == answeredSaved) return;
@@ -176,10 +184,11 @@ Future<void> _run(List<String> argv) async {
           File(viewFile).writeAsStringSync(views.isEmpty ? '' : formatTerm(views.last));
         });
 
-  // An act that waits more than two minutes for a party's answer waits for one who left, and stops every
-  // act after it: the bot saves and ends with 3, and its runner starts it again.
+  // An act that waits more than two minutes waits for one who left: said once, and the bot goes on (its other
+  // apps and acts are not held by it; the act ends when that person is back).  A restart would not end it.
   var waiting = '';
   var waitingSince = DateTime.now();
+  var told = '';
   final watchdog = Timer.periodic(const Duration(seconds: 10), (_) async {
     final p = [
       for (final e in host.apps.entries)
@@ -188,10 +197,10 @@ Future<void> _run(List<String> argv) async {
     if (p != waiting) {
       waiting = p;
       waitingSince = DateTime.now();
-    } else if (p.isNotEmpty && DateTime.now().difference(waitingSince) > const Duration(minutes: 2)) {
-      stdout.writeln('BOT an act waits for one who left ($p): restarting');
+    } else if (p.isNotEmpty && p != told && DateTime.now().difference(waitingSince) > const Duration(minutes: 2)) {
+      told = p;
+      stdout.writeln('BOT acts wait for ones who left: $p');
       await host.save();
-      exit(3);
     }
   });
 

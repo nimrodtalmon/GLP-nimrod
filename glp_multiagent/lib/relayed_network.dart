@@ -106,10 +106,31 @@ class RelayedGlpNetwork extends GlpNetwork {
     if (_running) return;
     _running = true;
     unawaited(_poll());
+    // While the place is open, each peer the relay knows is greeted again now and then, so that each knows the
+    // other is still there (lastHeard).
+    _heartbeat = Timer.periodic(const Duration(seconds: 90), (_) {
+      if (!_lanOpen) return;
+      // Only peers heard in the last half hour: one long gone is greeted again when it greets.
+      for (final h in _relayPeers.toList()) {
+        if (h != _me && heardWithin(h, const Duration(minutes: 30))) _sayNear(h, again: true);
+      }
+    });
+  }
+
+  Timer? _heartbeat;
+
+  /// When each peer was last heard through the relay: a greeting, an answer or a message.
+  final Map<String, DateTime> lastHeard = {};
+
+  /// Whether [hex] was heard through the relay within [within].
+  bool heardWithin(String hex, Duration within) {
+    final t = lastHeard[hex];
+    return t != null && DateTime.now().difference(t) < within;
   }
 
   void dispose() {
     _running = false;
+    _heartbeat?.cancel();
     _http.close(force: true);
   }
 
@@ -142,6 +163,7 @@ class RelayedGlpNetwork extends GlpNetwork {
             final seq = m['seq'] as int;
             if (seq > _after) _after = seq;
             final from = m['from'] as String;
+            lastHeard[from] = DateTime.now();
             unawaited(_post('/ack', {
               'acks': [
                 [_near, from, m['id']]
@@ -161,6 +183,7 @@ class RelayedGlpNetwork extends GlpNetwork {
           final seq = m['seq'] as int;
           if (seq > _after) _after = seq;
           final from = m['from'] as String;
+          lastHeard[from] = DateTime.now();
           final id = 'relay-${m['seq']}';
           _pendingAck[id] = [_app, from, m['id'] as String];
           final pk = PubKey.fromHex(from);
@@ -205,14 +228,14 @@ class RelayedGlpNetwork extends GlpNetwork {
 
   /// Tells [hex] through the relay that this phone is near it: a greeting once while the place is open, or an
   /// answer to its greeting.
-  void _sayNear(String hex, {bool reply = false}) {
-    if (!reply && !_toldNear.add(hex)) return;
+  void _sayNear(String hex, {bool reply = false, bool again = false}) {
+    if (!reply && !_toldNear.add(hex) && !again) return;
     unawaited(_post('/send', {
       'msgs': [
         {'to': hex, 'app': _near, 'id': 'near-${DateTime.now().microsecondsSinceEpoch}', 'nonce': '-', 'box': reply ? 'reply' : 'hello'}
       ]
     }).catchError((Object e) {
-      if (!reply) _toldNear.remove(hex);
+      if (!reply && !again) _toldNear.remove(hex);
       onLog?.call('relay near: $e');
       return <String, dynamic>{};
     }));
