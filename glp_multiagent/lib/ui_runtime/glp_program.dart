@@ -16,6 +16,9 @@ class GlpProgram {
 
   /// The program at [path], with what it uses, its root self.glp [rootSelf]; null where it does not load.
   static GlpProgram? load(String path, String rootSelf) {
+    // Each path in the platform's own form, as the runtime keys its modules (one separator throughout on Windows).
+    path = native(path);
+    rootSelf = native(rootSelf);
     try {
       final f = File(path);
       if (!f.existsSync()) return null;
@@ -32,6 +35,9 @@ class GlpProgram {
       return null;
     }
   }
+
+  /// [path] absolute and normalised, in the platform's own form.
+  static String native(String path) => File(path).absolute.uri.normalizePath().toFilePath();
 
   /// A constant of GLP's term syntax: a quoted atom or string.
   static String quoted(String s) => "'${s.replaceAll(r'\', r'\\').replaceAll("'", r"\'")}'";

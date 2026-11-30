@@ -79,7 +79,9 @@ Future<void> _run(List<String> argv) async {
   }
   final programs = Directory(opt('programs')!).absolute.path;
   final data = Directory(opt('data') ?? 'app-bot-data')..createSync(recursive: true);
-  final core = '$programs/social/graph/core';
+  // Paths in the platform's own form, one separator throughout (on Windows the runtime keys its modules by them).
+  final sep = Platform.pathSeparator;
+  final core = [programs, 'social', 'graph', 'core'].join(sep);
 
   _state = 'loading libsodium';
   final sodium = await initHeadlessSodium();
@@ -99,7 +101,7 @@ Future<void> _run(List<String> argv) async {
   final host = SuperAppHost(
     agentId: 'bot',
     program: core,
-    rootSelfGlpPath: '$programs/self.glp',
+    rootSelfGlpPath: '$programs${sep}self.glp',
     network: network,
     manifest: superappManifest,
     services: readServices(core),
