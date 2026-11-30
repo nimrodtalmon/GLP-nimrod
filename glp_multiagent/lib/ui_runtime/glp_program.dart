@@ -8,6 +8,8 @@ import 'dart:io';
 import 'package:glp_runtime/engine/glp_engine.dart';
 import 'package:glp_runtime/runtime/terms.dart' as rt;
 
+import 'term.dart';
+
 class GlpProgram {
   final GlpEngine _engine;
   GlpProgram._(this._engine);
@@ -58,6 +60,19 @@ class GlpProgram {
       t = t.args[1];
     }
     return out;
+  }
+
+  /// A term of the runtime as the screens' terms: a structure, a list, a number, an atom.
+  static GTerm term(rt.Term t) {
+    if (t is rt.StructTerm && t.functor == '.' && t.args.length == 2) return GList([for (final x in list(t)) term(x)]);
+    if (t is rt.StructTerm) return GStruct(t.functor, [for (final a in t.args) term(a)]);
+    if (t is rt.ConstTerm) {
+      final v = t.value;
+      if (v is int) return GInt(v);
+      if (v is rt.Nil) return const GList([]);
+      return GAtom('$v');
+    }
+    return GAtom('$t');
   }
 
   static String text(rt.Term? t) => t is rt.ConstTerm ? '${t.value}' : '';

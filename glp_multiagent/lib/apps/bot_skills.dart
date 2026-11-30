@@ -25,6 +25,19 @@ class BotMind {
   int side(String board) => GlpProgram.integer(_p.run('side(${GlpProgram.quoted(board)}, S)', 'S'));
   bool mate(String board) => GlpProgram.integer(_p.run('mate(${GlpProgram.quoted(board)}, V)', 'V')) == 1;
   bool autodraw(String board) => GlpProgram.integer(_p.run('autodraw(${GlpProgram.quoted(board)}, V)', 'V')) == 1;
+
+  static String _names(List<String> xs) => '[${xs.map(GlpProgram.quoted).join(', ')}]';
+
+  /// What it does in App (bot.glp, policy/8): yes_all, publish(T), install_own(T), offer(F, T), trust(K).
+  List<GTerm> policy(String me, List<String> titles, List<String> published, List<String> installed, List<String> friends,
+          List<String> knows, List<String> trusted) =>
+      [
+        for (final t in GlpProgram.list(_p.run(
+            'policy(${GlpProgram.quoted(me)}, ${_names(titles)}, ${_names(published)}, ${_names(installed)}, '
+                '${_names(friends)}, ${_names(knows)}, ${_names(trusted)}, A)',
+            'A')))
+          GlpProgram.term(t)
+      ];
 }
 
 /// Today, as the compiled agents read it: the date in UTC, in whole days since 1970.

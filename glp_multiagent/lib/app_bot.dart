@@ -6,6 +6,7 @@
 library;
 
 import 'dart:async';
+import 'dart:io';
 
 import 'app_home.dart';
 import 'apps/bot_skills.dart';
@@ -32,8 +33,9 @@ class AppBot {
 
   void Function(String what)? onAct;
 
-  /// What it says and how it plays (programs/gce/bot/bot.glp); null, and it only says yes.
-  final BotMind? mind;
+  /// What it does, says and plays (programs/gce/bot/bot.glp), loaded from the host's programs unless given.
+  late final BotMind? mind = _mind ?? BotMind.load(File(host.rootSelfGlpPath).parent.path);
+  final BotMind? _mind;
 
   /// Messages it answered, kept across its restarts by whoever runs it.
   final Set<String> answered;
@@ -42,8 +44,9 @@ class AppBot {
       mind == null ? null : (ChatReplier(MiniApp(host, 'chat'), mind!, personName, answered)..onAct = ((w) => onAct?.call(w)));
   late final ChessPlayer? chessPlayer = mind == null ? null : (ChessPlayer(MiniApp(host, 'chess'), mind!)..onAct = ((w) => onAct?.call(w)));
 
-  AppBot(this.host, {this.publishes = const ['Chat', 'Chess', 'Friendship'], this.mind, Set<String>? answered})
-      : home = AppHome(host),
+  AppBot(this.host, {this.publishes = const ['Chat', 'Chess', 'Friendship'], BotMind? mind, Set<String>? answered})
+      : _mind = mind,
+        home = AppHome(host),
         answered = answered ?? {};
 
   void start() {
@@ -100,16 +103,80 @@ class AppBot {
 
   GTerm _speech(String title) => GStruct('speech', [GStruct('utterance', [GString(title)]), GAtom(me)]);
 
+  /// The program titles of App's facts of [f] that name one (program, installed), and the keys of those that
+  /// name a person (friend, knows, trusts_developer).
+  List<String> _titles(String f) => [
+        for (final a in _atoms)
+          if (a is GStruct && a.functor == f && a.args.isNotEmpty)
+            if (RegExp(r"utterance\('([^']*)'\)").firstMatch(formatTerm(a.args.first)) case final m?) m[1]!
+      ];
+  List<String> _persons(String f) => [
+        for (final a in _atoms)
+          if (a is GStruct && a.functor == f && a.args.length == 1) formatTerm(a.args.single).replaceAll("'", '')
+      ];
+
+  List<GTerm> _policy = const [];
+  String _lastPolicy = '';
+
   void tick() {
-    // Home's cards: yes to whoever asks to connect.
-    for (final c in host.ui.bridge.constructs) {
-      final w = formatTerm(c.widget);
-      if (c.id != 0 && w.startsWith('form(from,') && AppHome.questionIn(c.view) != null) {
-        host.ui.bridge.grant(c.id, AppHome.questionIn(c.view)!, const GAtom('yes'));
-        onAct?.call('yes to a friend request');
+    // Each mini-app it has, App among them: opened once (a phone's screen opens it; the bot has none).
+    for (final app in host.apps.keys.toList()) {
+      if (host.apps[app]!.bridge.constructs.isEmpty && _activated.add(app)) {
+        host.activate(app);
+        onAct?.call('opened $app');
       }
     }
-    // Every question of every app: yes.
+    final m = mind;
+    if (m == null || !host.apps.containsKey('app') || _menu(host.apps['app']!) == null || !_has('identity')) return;
+    // What it does, its program's (bot.glp, policy/8).
+    final key = [publishes, _titles('program'), _titles('installed'), _persons('friend'), _persons('knows'), _persons('trusts_developer')]
+        .map((x) => x.join(','))
+        .join('|');
+    if (key != _lastPolicy) {
+      _lastPolicy = key;
+      _policy = m.policy(me, publishes, _titles('program'), _titles('installed'), _persons('friend'), _persons('knows'),
+          _persons('trusts_developer'));
+    }
+    final pending = AppHome.pendingOfView(host.apps['app']!.bridge.construct(0)?.view);
+    final now = DateTime.now();
+    var offered = false;
+    for (final a in _policy) {
+      if (a is GAtom && a.name == 'yes_all') {
+        _yesAll();
+        continue;
+      }
+      if (a is! GStruct || a.args.isEmpty) continue;
+      String arg(int i) => a.args[i] is GString ? (a.args[i] as GString).value : (a.args[i] as GAtom).name;
+      switch (a.functor) {
+        case 'publish':
+          _propose('app', GStruct('publish', [GAtom(me), _speech(arg(0))]), 'publish ${arg(0)}');
+        case 'install_own':
+          _propose('app', GStruct('install_own', [GAtom(me), _speech(arg(0))]), 'install_own ${arg(0)}');
+        case 'trust':
+          _propose('app', GStruct('trust', [GAtom(me), GAtom(arg(0))]), 'trust ${arg(0)}');
+        case 'offer':
+          // One offer at a time, a few seconds after the friendship, none while an act of its waits for an answer
+          // (an act waits for every party, and one who left stops the next; bin/app_bot.dart restarts the bot then).
+          final f = arg(0), since = _friendSince.putIfAbsent(f, () => now);
+          if (offered || pending.isNotEmpty || now.difference(since) < const Duration(seconds: 3)) continue;
+          offered = _propose('app', GStruct('offer', [GAtom(f), GAtom(me), _speech(arg(1)), GAtom(me)]), 'offer ${arg(1)} $f');
+      }
+    }
+    // Its chats answered, its games played.
+    if (host.apps.containsKey('chat')) chat?.tick();
+    if (host.apps.containsKey('chess')) chessPlayer?.tick();
+  }
+
+  /// Yes to whoever asks to connect, to every invitation and to every question of every app, each once.
+  void _yesAll() {
+    for (final c in host.ui.bridge.constructs) {
+      final w = formatTerm(c.widget), q = c.id == 0 ? null : AppHome.questionIn(c.view);
+      if (q == null || !(w.startsWith('form(from,') || w.startsWith('form(invited,'))) continue;
+      if (_answered.add('home ${c.id} ${formatTerm(q)}')) {
+        host.ui.bridge.grant(c.id, q, const GAtom('yes'));
+        onAct?.call('yes on home');
+      }
+    }
     for (final e in host.apps.entries) {
       for (final c in e.value.bridge.constructs) {
         if (c.id == 0 || formatTerm(c.widget).contains('social_menu')) continue;
@@ -120,62 +187,6 @@ class AppBot {
           onAct?.call('yes in ${e.key}');
         }
       }
-    }
-    // Each mini-app it has, App among them: opened once (a phone's screen opens it; the bot has none).
-    for (final app in host.apps.keys.toList()) {
-      if (host.apps[app]!.bridge.constructs.isEmpty && _activated.add(app)) {
-        host.activate(app);
-        onAct?.call('opened $app');
-      }
-    }
-    if (!host.apps.containsKey('app') || _menu(host.apps['app']!) == null) return;
-    if (!_has('identity')) {
-      _propose('app', GStruct('establish', [GAtom(me)]), 'establish');
-      return;
-    }
-    if (!_has('open_place')) _propose('app', GStruct('open_place', [GAtom(me)]), 'open_place');
-    for (final t in publishes) {
-      if (!_has('program', t)) _propose('app', GStruct('publish', [GAtom(me), _speech(t)]), 'publish $t');
-    }
-    for (final t in publishes) {
-      if (_has('program', t) && !_has('installed', t)) {
-        _propose('app', GStruct('install_own', [GAtom(me), _speech(t)]), 'install_own $t');
-      }
-    }
-    // Home's invitations to a mini-app: yes.
-    for (final c in host.ui.bridge.constructs) {
-      if (c.id != 0 && formatTerm(c.widget).startsWith('form(invited,') && AppHome.questionIn(c.view) != null) {
-        host.ui.bridge.grant(c.id, AppHome.questionIn(c.view)!, const GAtom('yes'));
-        onAct?.call('yes to an invitation');
-      }
-    }
-    // Each friend in App, a few seconds a friend: offered each program it published, one offer at a time and
-    // none while an act of its waits for an answer (an act waits for every party, and one who left stops the
-    // next; bin/app_bot.dart restarts the bot then).
-    final pending = AppHome.pendingOfView(host.apps['app']!.bridge.construct(0)?.view);
-    final now = DateTime.now();
-    for (final a in _atoms) {
-      if (a is GStruct && a.functor == 'friend' && a.args.length == 1) {
-        final f = a.args.single;
-        final since = _friendSince.putIfAbsent(formatTerm(f), () => now);
-        if (pending.isEmpty && now.difference(since) > const Duration(seconds: 3)) {
-          for (final t in publishes) {
-            if (_propose('app', GStruct('offer', [f, GAtom(me), _speech(t), GAtom(me)]), 'offer $t ${formatTerm(f)}')) break;
-          }
-        }
-      }
-      if (a is GStruct && a.functor == 'knows' && a.args.length == 1 && !_has('trusts_developer', formatTerm(a.args.single))) {
-        _propose('app', GStruct('trust', [GAtom(me), a.args.single]), 'trust ${formatTerm(a.args.single)}');
-      }
-    }
-    // Its chats answered, its games played.
-    if (host.apps.containsKey('chat')) chat?.tick();
-    if (host.apps.containsKey('chess')) chessPlayer?.tick();
-    // Each mini-app it has: its identity set up there.
-    for (final app in host.apps.keys.toList()) {
-      if (app == 'app') continue;
-      final st = AppHome.atomsOfView(host.apps[app]!.bridge.construct(0)?.view);
-      if (st != null && !st.any((a) => a is GAtom && a.name == 'identity')) _propose(app, GStruct('establish', [GAtom(me)]), 'establish in $app');
     }
   }
 }

@@ -5,9 +5,62 @@
 %%   reply(Name?, Text?, Reply)   its answer, Reply, to Text, written to it in Chat by the person named Name
 %%   hello(Name?, Text)           what it writes first to a new friend in Chat
 %%   choose(Board?, Next)         its move in a game of Chess at Board, the position after it, or "" with none
+%%   policy(Me?, Titles?, Published?, Installed?, Friends?, Knows?, Trusted?, Acts)
+%%                                what it does in App: says yes to every question and to whoever asks to connect;
+%%                                publishes each app it offers (Titles) and installs it itself; offers each to each
+%%                                friend; trusts as a developer everyone it knows
 %% A position is the text Chess-functions.glp reads and writes.  It answers a few words as they are written, and
 %% everything else in general; it plays a mate where it sees one, else the move that wins the most and leaves the
 %% piece it moves least exposed, the rest a little at random.
+
+%% ---------------------------------------------------------------- App
+
+Names ::= [] ; [Constant | Names].
+BAct ::= yes_all ; publish(Constant) ; install_own(Constant) ; offer(Constant, Constant) ; trust(Constant).
+BActs ::= [] ; [BAct | BActs].
+Flag ::= yes ; no.
+
+exported procedure policy(Constant?, Names?, Names?, Names?, Names?, Names?, Names?, BActs).
+policy(_, Ts, Ps, Is, Fs, Ks, Tr, [yes_all | Acts?]) :- ground(Ts?), ground(Ps?), ground(Is?), ground(Fs?), ground(Ks?), ground(Tr?) |
+    publishing(Ts?, Ps?, Is?, A1), offering(Fs?, Ts?, A2), trusting(Ks?, Tr?, A3), cat(A2?, A3?, A23), cat(A1?, A23?, Acts).
+
+%% Each app it offers: published, then installed by itself.
+procedure publishing(Names?, Names?, Names?, BActs).
+publishing([], _, _, []).
+publishing([T | Ts], Ps, Is, Acts?) :- constant(T?), ground(Ps?), ground(Is?) |
+    in(T?, Ps?, P), in(T?, Is?, I), publish1(P?, I?, T?, A1), publishing(Ts?, Ps?, Is?, A2), cat(A1?, A2?, Acts).
+
+procedure publish1(Flag?, Flag?, Constant?, BActs).
+publish1(no, _, T, [publish(T?)]).
+publish1(yes, no, T, [install_own(T?)]).
+publish1(yes, yes, _, []).
+
+%% Each app it offers, to each friend.
+procedure offering(Names?, Names?, BActs).
+offering([], _, []).
+offering([F | Fs], Ts, Acts?) :- constant(F?), ground(Ts?) | offer_to(Ts?, F?, A1), offering(Fs?, Ts?, A2), cat(A1?, A2?, Acts).
+
+procedure offer_to(Names?, Constant?, BActs).
+offer_to([], _, []).
+offer_to([T | Ts], F, [offer(F?, T?) | Acts?]) :- constant(F?) | offer_to(Ts?, F?, Acts).
+
+%% Everyone it knows, trusted as a developer.
+procedure trusting(Names?, Names?, BActs).
+trusting([], _, []).
+trusting([K | Ks], Tr, Acts?) :- constant(K?), ground(Tr?) | in(K?, Tr?, Y), trust1(Y?, K?, A1), trusting(Ks?, Tr?, A2), cat(A1?, A2?, Acts).
+
+procedure trust1(Flag?, Constant?, BActs).
+trust1(no, K, [trust(K?)]).
+trust1(yes, _, []).
+
+procedure in(Constant?, Names?, Flag).
+in(_, [], no).
+in(X, [Y | _], yes) :- X? =?= Y? | true.
+in(X, [Y | Ys], R?) :- constant(X?), X? =?\= Y? | in(X?, Ys?, R).
+
+procedure cat(BActs?, BActs?, BActs).
+cat([], Ys, Ys?).
+cat([X | Xs], Ys, [X? | Zs?]) :- cat(Xs?, Ys?, Zs).
 
 %% ---------------------------------------------------------------- Chat
 
