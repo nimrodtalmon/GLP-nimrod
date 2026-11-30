@@ -20,6 +20,8 @@ import 'dart:typed_data';
 
 import 'package:glp_runtime/multiagent/glp_network.dart';
 
+import 'relay_post.dart';
+
 /// The relay and the peers announced through it: `relay.json` beside services.json, `{"relay": url,
 /// "peers": [key hex, ...]}`.
 class RelayConfig {
@@ -50,8 +52,11 @@ class RelayConfig {
 class RelayedGlpNetwork extends GlpNetwork {
   final GlpNetwork inner;
   final RelayConfig config;
-  final HttpClient _http;
+  final RelayPoster _http = RelayPoster();
   static const _app = 'glp';
+
+  /// Every peer through the relay, the inner layer reaching no one (a browser's, web/web_network.dart).
+  final bool relayAll;
 
   /// The relay's second kind of message: "I am near you", a greeting sent to each peer the relay knows when this
   /// phone's place opens, and answered by a peer whose place is open, so that each finds the other, as two radios
@@ -83,8 +88,7 @@ class RelayedGlpNetwork extends GlpNetwork {
 
   void _later(void Function() f) => _zone.run(() => Timer.run(f));
 
-  RelayedGlpNetwork(this.inner, this.config, {HttpClient? http})
-      : _http = http ?? (HttpClient()..connectionTimeout = const Duration(seconds: 20)) {
+  RelayedGlpNetwork(this.inner, this.config, {this.relayAll = false}) {
     _relayPeers.addAll(config.peers);
     inner.onPeerConnected = (pk, u, app) => onPeerConnected?.call(pk, u, app);
     inner.onPeerDisconnected = (pk, u) => onPeerDisconnected?.call(pk, u);
@@ -131,7 +135,7 @@ class RelayedGlpNetwork extends GlpNetwork {
   void dispose() {
     _running = false;
     _heartbeat?.cancel();
-    _http.close(force: true);
+    _http.close();
   }
 
   String get _me => inner.getIdentity().hex;
@@ -142,13 +146,10 @@ class RelayedGlpNetwork extends GlpNetwork {
     final b = jsonEncode(body);
     final t = DateTime.now().millisecondsSinceEpoch;
     final sig = inner.sign(Uint8List.fromList(utf8.encode('gasrelay1\n$path\n$_me\n$t\n$b')));
-    final req = await _http.postUrl(config.relay.resolve(path.substring(1)));
-    req.headers.contentType = ContentType.json;
-    req.write(jsonEncode({'key': _me, 't': t, 'b': b, 'sig': _hexOf(sig)}));
-    final res = await req.close().timeout(const Duration(seconds: 40));
-    final text = await res.transform(utf8.decoder).join();
+    final (status, text) =
+        await _http.post(config.relay.resolve(path.substring(1)), jsonEncode({'key': _me, 't': t, 'b': b, 'sig': _hexOf(sig)}));
     final j = jsonDecode(text) as Map<String, dynamic>;
-    if (res.statusCode != 200) throw StateError('relay $path: ${j['error'] ?? res.statusCode}');
+    if (status != 200) throw StateError('relay $path: ${j['error'] ?? status}');
     return j;
   }
 
@@ -221,7 +222,11 @@ class RelayedGlpNetwork extends GlpNetwork {
       onLog?.call('found ${hex.substring(0, 8)} on the relay');
       _later(() {
         onLog?.call('reporting ${hex.substring(0, 8)} found (${onPeerDiscovered == null ? 'no one listens' : 'told'})');
-        if (_lanOpen) onPeerDiscovered?.call(PubKey.fromHex(hex), ProximityUnderlay.lan);
+        try {
+          if (_lanOpen) onPeerDiscovered?.call(PubKey.fromHex(hex), ProximityUnderlay.lan);
+        } catch (e, st) {
+          onLog?.call('reporting ${hex.substring(0, 8)} failed: $e ${st.toString().split('\n').take(4).join(' | ')}');
+        }
       });
     }
   }
@@ -269,7 +274,8 @@ class RelayedGlpNetwork extends GlpNetwork {
   @override
   Future<String> send(PubKey pk, Uint8List payload) async {
     // Through the inner layer; a peer it cannot reach that the relay knows goes through the relay.
-    if (inner.isPeerReachable(pk) || !_relayPeers.contains(pk.hex)) return inner.send(pk, payload);
+    if (!relayAll && (inner.isPeerReachable(pk) || !_relayPeers.contains(pk.hex))) return inner.send(pk, payload);
+    _relayPeers.add(pk.hex);
     final id = '${DateTime.now().microsecondsSinceEpoch}-${_seq++}';
     await _post('/send', {
       'msgs': [

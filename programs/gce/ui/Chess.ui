@@ -6,7 +6,7 @@ SCREEN Games ABOUT Alice:
     LIST Games: "Alice plays Game against Bob at Board since Day" OPENS Game
     LIST Friends: PERSONS WITH knows, friend, won, drawn OPENS Person
     Establish: Alice may establish an identity
-    Make friends: Acquaint AND Befriend, Bob TYPED
+    Make friends: Acquaint AND Befriend, Bob FROM PERSONS
     Start: Alice and Bob may jointly start Game at Board on Day with Limit days a move, Bob FROM friend, Game TYPED, Limit TYPED, THEN IT
     Acquaint: Alice and Bob may jointly come to know each other, Bob TYPED
 

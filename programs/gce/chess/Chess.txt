@@ -41,6 +41,7 @@ After x resigns g against y at b of d: no longer x and y play g at b since d and
 After x and y draw g at b of d: no longer x and y play g at b since d, x has drawn g with y at b and y has drawn g with x at b.
 After x claims a draw in g against y at b of d: no longer x and y play g at b since d, x has drawn g with y at b and y has drawn g with x at b.
 Interface pragmas
+Look: ♟️, social
 Games: the games Alice plays, each at its position.
 Won: the games Alice has won.
 Start: Alice [Start] <game> <board> <limit>

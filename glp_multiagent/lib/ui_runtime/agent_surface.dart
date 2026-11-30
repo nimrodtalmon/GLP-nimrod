@@ -41,13 +41,17 @@ class AgentSurface extends StatefulWidget {
   /// and none is shown.  The colours are the theme's, which the app takes
   /// from its contract's family (look.dart).
   final String? icon;
+
+  /// Drawn without its own bar, under a header the host gives it (the device's System program).
+  final bool bare;
   const AgentSurface(
       {super.key,
       required this.agentId,
       required this.runtime,
       this.muteNotices = false,
       this.family = ConstructFamily.standard,
-      this.icon});
+      this.icon,
+      this.bare = false});
 
   @override
   State<AgentSurface> createState() => _AgentSurfaceState();
@@ -190,7 +194,7 @@ class _AgentSurfaceState extends State<AgentSurface> {
     final described = DescribedUi.maybeOf(context) != null;
     return Scaffold(
       backgroundColor: Colors.white,
-      appBar: described ? null : AppBar(
+      appBar: described || widget.bare ? null : AppBar(
         backgroundColor: _accent,
         foregroundColor: Colors.white,
         elevation: 0,

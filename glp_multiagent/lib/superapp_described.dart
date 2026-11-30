@@ -34,8 +34,10 @@ class CarriedDescriptions {
   }
 
   /// The mini-app's surface, wrapped in its description where it has one.
-  Widget wrap(String app, Widget surface) {
+  Widget wrap(String app, Widget surface, {List<String> where = const [], DescribedHost? host}) {
     final d = byApp[app];
-    return d == null ? surface : DescribedUi(key: ValueKey('described:$app'), ui: d, pictures: pictures, child: KeyedSubtree(key: ValueKey('app:$app'), child: surface));
+    return d == null
+        ? surface
+        : DescribedUi(key: ValueKey('described:$app'), ui: d, pictures: pictures, where: where, host: host, child: KeyedSubtree(key: ValueKey('app:$app'), child: surface));
   }
 }
