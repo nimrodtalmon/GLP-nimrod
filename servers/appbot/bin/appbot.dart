@@ -2,6 +2,9 @@
 /// runs the bot (bin/bot.dart, glp_multiagent/bin/app_bot.dart) as a process of its own with the other arguments,
 /// starting it again a minute after it ends.  The page: the bot's state, its key and link as it prints them, and,
 /// with ?log=1, the last lines it printed.  Only dart:io here, so that the page comes up whatever the bot's fault.
+///
+/// The bot is given a copy of --programs with each text file's line ends made LF, in --data: GLP's linker does not
+/// read sources with CRLF line ends, which Git on Windows may check out.
 library;
 
 import 'dart:async';
@@ -42,6 +45,16 @@ Future<void> main(List<String> argv) async {
     req.response.close();
   });
 
+  // The programs, their text files with LF line ends, in the bot's data directory.
+  final pi = args.indexOf('--programs'), di = args.indexOf('--data');
+  if (pi >= 0 && pi + 1 < args.length) {
+    final from = Directory(args[pi + 1]).absolute;
+    final to = Directory('${di >= 0 && di + 1 < args.length ? args[di + 1] : 'app-bot-data'}${Platform.pathSeparator}programs');
+    final n = await _copyLf(from, to);
+    line('runner: programs copied with LF line ends ($n files) to ${to.path}');
+    args[pi + 1] = to.path;
+  }
+
   while (true) {
     runs++;
     since = DateTime.now().toUtc();
@@ -60,4 +73,23 @@ Future<void> main(List<String> argv) async {
     }
     await Future<void>.delayed(const Duration(minutes: 1));
   }
+}
+
+/// Copies [from] into [to], afresh, each .glp, .vglp, .json and .txt file with CRLF made LF; the number of files.
+Future<int> _copyLf(Directory from, Directory to) async {
+  if (to.existsSync()) to.deleteSync(recursive: true);
+  var n = 0;
+  final base = from.path.length;
+  await for (final e in from.list(recursive: true, followLinks: false)) {
+    if (e is! File) continue;
+    final out = File('${to.path}${e.path.substring(base)}')..parent.createSync(recursive: true);
+    final text = RegExp(r'\.(glp|vglp|json|txt)$').hasMatch(e.path);
+    if (text) {
+      out.writeAsStringSync(e.readAsStringSync().replaceAll('\r\n', '\n'));
+    } else {
+      e.copySync(out.path);
+    }
+    n++;
+  }
+  return n;
 }
