@@ -28,8 +28,8 @@ class SuperAppScreens extends StatefulWidget {
 
   /// The mini-app's screen, its surface wrapped.
   final AppScreenBuilder? appScreen;
-  /// The title the person reads of the mini-app installed under a name (programs/gce/app/os.glp, carries/1); by
-  /// default the name.
+  /// The title the person reads of the mini-app installed under a name; by default its title in
+  /// programs/gce/app/os.glp, carries/1.
   final String Function(String app)? titleOf;
 
   const SuperAppScreens({super.key, required this.host, required this.home, this.appScreen, this.titleOf});
@@ -58,7 +58,7 @@ class _SuperAppScreensState extends State<SuperAppScreens> {
     };
   }
 
-  String _title(String app) => widget.titleOf?.call(app) ?? app;
+  String _title(String app) => widget.titleOf?.call(app) ?? host.carried.titleOf(app);
 
   /// A place's mark in the bar: home's, the system's, or the first letter of the app's title, the same for every app.
   Widget _icon(String? app, String label) => switch (app) {

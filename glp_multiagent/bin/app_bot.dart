@@ -5,7 +5,9 @@
 /// it as `LINK <link>` and writes it to --link-file, for a phone to open (System, open_link); a link
 /// expiring an hour after it is made, a new one is made every 45 minutes.
 ///
-///   dart run bin/app_bot.dart --programs <programs> [--data app-bot-data] [--link-file link.txt]
+///   dart run bin/app_bot.dart --programs <programs> [--data app-bot-data] [--link-file link.txt] [--port N]
+///
+/// --port: a page on 127.0.0.1:N saying how the bot is: its key and name, its link, its apps, and how many it knows.
 ///
 /// --programs: the programs tree, holding app.glpw, gsg.glpw and gsn.glpw in social/graph/core
 /// (tool/sync_glp_assets.sh builds them into the bundle, assets/glp/programs).
@@ -15,19 +17,23 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:glp_multiagent/app_bot.dart';
-import 'package:glp_multiagent/app_home.dart';
-import 'package:glp_multiagent/apps/bot_skills.dart';
-import 'package:glp_multiagent/manifests/superapp_ui.dart';
-import 'package:glp_multiagent/relayed_network.dart';
-import 'package:glp_multiagent/superapp_host.dart';
-import 'package:glp_multiagent/ui_runtime/bridge.dart';
-import 'package:glp_multiagent/ui_runtime/term.dart';
+// Imported by relative paths, so that a plain Dart package with no Flutter runs it too (servers/appbot): none of
+// these files reaches Flutter.
 import 'package:glp_runtime/multiagent/agent_state_store.dart';
 import 'package:glp_runtime/multiagent/glp_network.dart' show GlpNetwork;
 import 'package:grassroots_networking_core/grassroots_networking_core.dart';
 import 'package:grassroots_networking_core/src/headless/identity_file.dart';
-import 'package:grassroots_networking_glue/headless_glp_network.dart';
+
+import '../../networking/glue/lib/headless_glp_network.dart';
+import '../lib/app_bot.dart';
+import '../lib/app_home.dart';
+import '../lib/apps/bot_skills.dart';
+import '../lib/manifests/superapp_ui.dart';
+import '../lib/relayed_network.dart';
+import '../lib/superapp_host.dart';
+import '../lib/ui_runtime/bridge.dart';
+import '../lib/ui_runtime/described_names.dart';
+import '../lib/ui_runtime/term.dart';
 
 Future<void> main(List<String> argv) async {
   String? opt(String name) {
@@ -153,6 +159,30 @@ Future<void> main(List<String> argv) async {
     }
   });
 
+  // How the bot is, on a page of its own where --port names a port: for looking at it from afar.
+  final port = int.tryParse(opt('port') ?? '');
+  final started = DateTime.now().toUtc();
+  final page = port == null ? null : await HttpServer.bind(InternetAddress.loopbackIPv4, port);
+  page?.listen((req) {
+    final atoms = AppHome.atomsOfView(host.apps['app']?.bridge.construct(0)?.view) ?? const <GTerm>[];
+    List<String> keys(String f) => [
+          for (final a in atoms)
+            if (a is GStruct && a.functor == f && a.args.length == 1) formatTerm(a.args.single).replaceAll("'", '')
+        ];
+    req.response.headers.contentType = ContentType.json;
+    req.response.write(const JsonEncoder.withIndent(' ').convert({
+      'bot': key,
+      'name': PersonNames.names[key] ?? personName(key),
+      'since': started.toIso8601String(),
+      'link': link,
+      'apps': host.apps.keys.toList(),
+      'friends': keys('friend').length,
+      'knows': keys('knows').length,
+      'nearby': keys('nearby').length,
+    }));
+    req.response.close();
+  });
+
   final done = Completer<void>();
   void shutDown(ProcessSignal _) {
     if (!done.isCompleted) done.complete();
@@ -170,6 +200,7 @@ Future<void> main(List<String> argv) async {
   for (final s in subs) {
     await s.cancel();
   }
+  await page?.close(force: true);
   bot.dispose();
   await host.save();
   host.dispose();

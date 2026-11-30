@@ -68,6 +68,7 @@ import 'package:glp_runtime/multiagent/agent_state_store.dart';
 import 'package:glp_runtime/multiagent/glp_network.dart';
 import 'package:glp_runtime/runtime/terms.dart' as rt;
 
+import 'carried.dart';
 import 'isolate_protocol.dart' show runtimeTermOf, screenTermOf;
 import 'ui_runtime/manifest.dart';
 import 'ui_runtime/runtime.dart';
@@ -126,8 +127,9 @@ class SuperAppHost {
   /// person's grants on it, which go to the agent under that name, `app(App, Input)`.
   final Map<String, UiRuntime> apps = {};
 
-  /// The mini-apps home carries (home.vglp, Carried), each granted refresh at a restart.
-  static const carriedApps = ['app', 'friendship', 'groups', 'coins', 'chess'];
+  /// The mini-apps the phone carries (programs/gce/app/os.glp, carries/1): their titles, and each granted refresh at
+  /// a restart.
+  late final Carried carried = Carried.read(rootSelfGlpPath);
 
   /// Told when a mini-app's screen is made, on its install, and when it changes.
   void Function()? onAppsChange;
@@ -135,8 +137,8 @@ class SuperAppHost {
   /// The screen of the mini-app [name], made on its first draw.
   UiRuntime appScreen(String name) => apps.putIfAbsent(name, () {
         final screen = UiRuntime(
-            // App, home, under the Grassroots App's own name.
-            manifest: Manifest(title: name == 'app' ? 'Grassroots' : name, panels: [Panel(id: name, name: name == 'app' ? 'Grassroots' : name, constructs: true)], activity: const []),
+            // Under the mini-app's title (os.glp, carries/1).
+            manifest: Manifest(title: carried.titleOf(name), panels: [Panel(id: name, name: carried.titleOf(name), constructs: true)], activity: const []),
             onSend: (cmd) => act(runtimeTermOf(GStruct('app', [GAtom(name), cmd]))));
         screen.onChange = () => onAppsChange?.call();
         onAppsChange?.call();
@@ -249,7 +251,7 @@ class SuperAppHost {
       // At a restart the runtime grants refresh to home alone: each mini-app home carries is granted it too,
       // under its name, so that it draws its screen again from the restored state (Input(T)'s refresh,
       // programs/self.glp); one not installed takes none.
-      for (final a in carriedApps) {
+      for (final a in carried.all.map((c) => c.name)) {
         await act(runtimeTermOf(GStruct('app', [GAtom(a), const GAtom('refresh')])));
       }
     }

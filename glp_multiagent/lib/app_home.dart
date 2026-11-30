@@ -13,38 +13,12 @@ import 'dart:io';
 import 'package:glp_runtime/runtime/terms.dart' as rt;
 import 'package:glp_runtime/wire/artefact.dart' show Artefact;
 
+import 'carried.dart';
 import 'superapp_host.dart';
 import 'ui_runtime/glp_program.dart';
 import 'ui_runtime/bridge.dart';
 import 'ui_runtime/runtime.dart';
 import 'ui_runtime/term.dart';
-
-/// A mini-app the phone carries, as os.glp's carries/1 has it: the name home installs it under, its title (its
-/// contract's name, by which App's programs name it), and its artefact beside the super-app's program.
-typedef Carry = ({String name, String title, String artefact});
-
-/// The mini-apps the phone carries, read from os.glp (carries/1); empty where it does not load.
-class Carried {
-  final List<Carry> all;
-  const Carried(this.all);
-  static const none = Carried([]);
-
-  static Carried read(String rootSelfGlp) {
-    final os = GlpProgram.load('${File(rootSelfGlp).parent.path}/gce/app/os.glp', rootSelfGlp);
-    if (os == null) return none;
-    return Carried([
-      for (final t in GlpProgram.list(os.run('carries(C)', 'C')))
-        if (t is rt.StructTerm && t.functor == 'carry' && t.args.length == 3)
-          (name: GlpProgram.text(t.args[0]), title: GlpProgram.text(t.args[1]), artefact: GlpProgram.text(t.args[2]))
-    ]);
-  }
-
-  /// The name of the mini-app titled [title]; null where the phone carries none.
-  String? nameOf(String title) => all.where((c) => c.title == title).firstOrNull?.name;
-
-  /// The title of the mini-app named [name]; the name itself where the phone carries none.
-  String titleOf(String name) => all.where((c) => c.name == name).firstOrNull?.title ?? name;
-}
 
 class AppHome {
   final SuperAppHost host;
@@ -61,7 +35,7 @@ class AppHome {
   /// The mini-apps the phone carries (os.glp).
   final Carried carried;
 
-  AppHome(this.host, {Carried? carried}) : carried = carried ?? Carried.read(host.rootSelfGlpPath);
+  AppHome(this.host, {Carried? carried}) : carried = carried ?? host.carried;
 
   /// The compiler keys home was told to trust, each once.
   final Set<String> _trusted = {};
@@ -108,11 +82,6 @@ class AppHome {
     host.ui.bridge.grant(f.id, q, r);
     onAct?.call('home request ${formatTerm(r)}');
   }
-
-  List<OpenConstruct> _cards(String kind) => [
-        for (final c in host.ui.bridge.constructs)
-          if (c.id != 0 && formatTerm(c.widget).startsWith('form($kind,') && questionIn(c.view) != null) c
-      ];
 
   void _answer(OpenConstruct c, String a) {
     host.ui.bridge.grant(c.id, questionIn(c.view)!, GAtom(a));
@@ -213,16 +182,45 @@ class AppHome {
   static String _flag(bool b) => b ? 'yes' : 'no';
   static String _keys(Iterable<String> ks) => '[${ks.map(_q).join(', ')}]';
 
-  /// A key of 64 hex digits named in [text], other than [me]; '' where none.
-  static String _keyIn(String text, String me) =>
-      RegExp(r'[0-9a-f]{64}').allMatches(text).map((m) => m[0]!).where((k) => k != me).firstOrNull ?? '';
-
-  /// The carried mini-app a card's view names; 'none' where none.
-  String _appIn(String text) {
-    for (final a in carried.all.map((c) => c.name)) {
-      if (RegExp('[(,\\s\']$a[)\',\\s]').hasMatch(text)) return a;
+  /// What a card of home's is about, read from its view as home.vglp writes it: its kind, the mini-app and the
+  /// person.  A friend and a mini-app she installed, invitation(Friend, MiniApp, Invite?); a friend's invitation,
+  /// approval(invited(Friend, MiniApp), Words, Decision?); a person nearby, nearby(Friend, Befriend?).  Null where
+  /// the view is none of these.
+  static ({String kind, String app, String who})? cardOf(GTerm v) {
+    if (v is GStruct) {
+      if (v.functor == 'invitation' && v.args.length == 3) return (kind: 'invitation', app: _key(v.args[1]), who: _key(v.args[0]));
+      if (v.functor == 'invited' && v.args.length == 2) return (kind: 'invited', app: _key(v.args[1]), who: _key(v.args[0]));
+      if (v.functor == 'nearby' && v.args.length == 2) return (kind: 'nearby', app: 'none', who: _key(v.args[0]));
     }
-    return 'none';
+    final kids = v is GStruct ? v.args : v is GList ? v.items : const <GTerm>[];
+    for (final k in kids) {
+      final r = cardOf(k);
+      if (r != null) return r;
+    }
+    return null;
+  }
+
+  /// What a mini-app's approval question asks (vGLP, Section 5.4, "The compilation": approval(Asking, Words, YesNo?)):
+  /// the act and the person asking, from an attempt, attempt(Peer, _, _, Class, _), its class's act, or from a
+  /// greeting, hello(Peer, Proposal), the proposal's act; null where the view holds no approval.
+  static (String, String)? asked(GTerm v) {
+    if (v is GStruct && v.functor == 'approval' && v.args.length == 3) {
+      final a = v.args[0];
+      if (a is GStruct && a.functor == 'attempt' && a.args.length == 5) {
+        final c = a.args[3];
+        return (c is GStruct ? c.functor : _key(c), _key(a.args[0]));
+      }
+      if (a is GStruct && a.functor == 'hello' && a.args.length == 2) {
+        final p = a.args[1];
+        return (p is GStruct ? p.functor : _key(p), _key(a.args[0]));
+      }
+    }
+    final kids = v is GStruct ? v.args : v is GList ? v.items : const <GTerm>[];
+    for (final k in kids) {
+      final r = asked(k);
+      if (r != null) return r;
+    }
+    return null;
   }
 
   /// What App's state says, as os.glp takes it.
@@ -278,20 +276,19 @@ class AppHome {
       final qs = <String>[];
       for (final c in r.bridge.constructs) {
         if (c.id == 0 || formatTerm(c.widget).contains('social_menu') || questionIn(c.view) == null) continue;
-        final v = formatTerm(c.view);
-        final kind = v.contains('acquaint') ? 'acquaint' : v.contains('befriend') ? 'befriend' : 'other';
-        qs.add('q(${c.id}, $kind, ${_q(_keyIn(v, me))})');
+        final (kind, who) = asked(c.view) ?? ('other', '');
+        qs.add('q(${c.id}, ${_q(kind)}, ${_q(who)})');
       }
       out.add('mini(${_q(app)}, ${_flag(holds(st, 'identity'))}, ${_keys(knows)}, ${_keys(friends)}, [${qs.join(', ')}])');
     }
     return '[${out.join(', ')}]';
   }
 
-  /// Home's cards, as os.glp takes them.
+  /// Home's cards, each with a question open, as os.glp takes them.
   String _cardsSeen() => '[${[
-        for (final kind in ['invitation', 'invited', 'nearby'])
-          for (final c in _cards(kind))
-            'card(${c.id}, $kind, ${_q(_appIn(formatTerm(c.view)))}, ${_q(_keyIn(formatTerm(c.view), me))})'
+        for (final c in host.ui.bridge.constructs)
+          if (c.id != 0 && questionIn(c.view) != null)
+            if (cardOf(c.view) case final k?) 'card(${c.id}, ${k.kind}, ${_q(k.app)}, ${_q(k.who)})'
       ].join(', ')}]';
 
   static GTerm _g(rt.Term t) {
@@ -364,7 +361,7 @@ class AppHome {
           final k = '$id ${formatTerm(c.view)}';
           // An invitation to a mini-app is answered a moment after it is seen, so that the friend's phone has it.
           final seen = _cardSeen.putIfAbsent(k, () => now);
-          if (ans == 'invite' && _appIn(formatTerm(c.view)) != 'app' && now.difference(seen) < const Duration(seconds: 3)) break;
+          if (ans == 'invite' && cardOf(c.view)?.app != 'app' && now.difference(seen) < const Duration(seconds: 3)) break;
           if (_answered.add(k)) _answer(c, ans);
         case 'propose':
           final app = _key(a.args[0]), p = a.args[1];

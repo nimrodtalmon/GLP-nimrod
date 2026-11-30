@@ -1,0 +1,10 @@
+name: appbot_server
+description: The Grassroots Bot, a person like any other on the Grassroots network whose person is a script (glp_multiagent/bin/app_bot.dart), run with plain Dart, no Flutter, on a server.
+publish_to: none
+environment:
+  sdk: ^3.9.4
+dependencies:
+  glp_runtime:
+    path: ../../glp_runtime
+  grassroots_networking_core:
+    path: ../../networking/core

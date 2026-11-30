@@ -53,8 +53,11 @@ class RelayedGlpNetwork extends GlpNetwork {
   final HttpClient _http;
   static const _app = 'glp';
 
-  /// The relay's second kind of message: "I am near you", sent to each peer the relay announces when this
-  /// phone's place opens, and answered once, so that each finds the other, as two radios do.
+  /// The relay's second kind of message: "I am near you", a greeting sent to each peer the relay knows when this
+  /// phone's place opens, and answered by a peer whose place is open, so that each finds the other, as two radios
+  /// do, and neither finds a peer whose place is closed: one closed does not answer, and answers the next
+  /// greeting, which it sends itself when it opens.  Its body says which: '' or 'hello' a greeting, 'reply' an
+  /// answer, which is not answered.
   static const _near = 'near';
   final Set<String> _toldNear = {};
 
@@ -144,8 +147,13 @@ class RelayedGlpNetwork extends GlpNetwork {
                 [_near, from, m['id']]
               ]
             }).catchError((Object _) => <String, dynamic>{}));
-            _met(from);
-            if (_lanOpen) _sayNear(from);
+            // The peer's place is open: it is near, where this phone's is open too; a greeting is answered.
+            if (_lanOpen) {
+              _met(from);
+              if (m['box'] != 'reply') _sayNear(from, reply: true);
+            } else {
+              _relayPeers.add(from);
+            }
             continue;
           }
           // None is taken before the runtime listens: the relay holds it till then.
@@ -195,15 +203,16 @@ class RelayedGlpNetwork extends GlpNetwork {
     }
   }
 
-  /// Tells [hex] through the relay that this phone is near it, once while the place is open.
-  void _sayNear(String hex) {
-    if (!_toldNear.add(hex)) return;
+  /// Tells [hex] through the relay that this phone is near it: a greeting once while the place is open, or an
+  /// answer to its greeting.
+  void _sayNear(String hex, {bool reply = false}) {
+    if (!reply && !_toldNear.add(hex)) return;
     unawaited(_post('/send', {
       'msgs': [
-        {'to': hex, 'app': _near, 'id': 'near-${DateTime.now().millisecondsSinceEpoch}', 'nonce': '-', 'box': ''}
+        {'to': hex, 'app': _near, 'id': 'near-${DateTime.now().microsecondsSinceEpoch}', 'nonce': '-', 'box': reply ? 'reply' : 'hello'}
       ]
     }).catchError((Object e) {
-      _toldNear.remove(hex);
+      if (!reply) _toldNear.remove(hex);
       onLog?.call('relay near: $e');
       return <String, dynamic>{};
     }));
@@ -286,9 +295,9 @@ class RelayedGlpNetwork extends GlpNetwork {
     _lanOpen = open;
     if (open) {
       _toldNear.clear();
+      // Each peer the relay knows is greeted; it is found when it answers, its place open.
       for (final h in _relayPeers.toList()) {
         if (h == _me) continue;
-        _met(h);
         _sayNear(h);
       }
     } else {

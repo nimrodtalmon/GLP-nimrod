@@ -66,7 +66,7 @@ class _Phone {
   OpenConstruct? card(String kind, [String? has]) => _find(
       ui,
       (c) =>
-          formatTerm(c.widget).startsWith('form($kind,') &&
+          formatTerm(c.widget).contains('form($kind, ') &&
           _questionIn(c.view) != null &&
           (has == null || formatTerm(c.view).contains(has)));
   void answer(OpenConstruct c, String a) => ui.bridge.grant(c.id, _questionIn(c.view)!, GAtom(a));

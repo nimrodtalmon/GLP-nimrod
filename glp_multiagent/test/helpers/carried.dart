@@ -5,7 +5,7 @@ library;
 
 import 'dart:io';
 
-import 'package:glp_multiagent/app_home.dart' show Carried;
+import 'package:glp_multiagent/carried.dart';
 import 'package:glp_multiagent/ui_runtime/term.dart';
 import 'package:glp_runtime/wire/artefact.dart' show Artefact;
 
