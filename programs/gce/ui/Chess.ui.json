@@ -923,7 +923,7 @@
       }
      },
      "covers": true,
-     "where": null,
+     "where": "menu",
      "label": "Claim the win",
      "important": false
     },

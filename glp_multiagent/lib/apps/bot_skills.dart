@@ -129,6 +129,14 @@ class ChessPlayer {
         }
         continue;
       }
+      // Checkmated, the bot resigns, so that its friend has the game.
+      if (mind.mate(b)) {
+        if (chess.propose(GStruct('resign', [GAtom(chess.me), opp, game, board, day]))) {
+          _done[key] = DateTime.now();
+          onAct?.call('resigned ${textOf(game)}');
+        }
+        continue;
+      }
       final next = mind.choose(b);
       if (next.isEmpty) continue;
       final act = mind.autodraw(next)
