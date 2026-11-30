@@ -568,6 +568,10 @@
         if (!named) err(r.line, name + ' is no value the description names');
         continue;
       }
+      if (r.as === 'date' && !fields[name] && Object.values(ui.containers).some(C => C.names && name in C.names)) {
+        /* a number of a fact a screen is about, not typed: shown as the date it counts the days to */
+        continue;
+      }
       if (r.as === 'picked' && r.from && !(look.of[r.from] && look.of[r.from].as === 'drawn' && look.of[r.from].by === r.on)) { err(r.line, r.from + ' is not DRAWN BY ' + r.on + ', so ' + name + ' cannot be picked on it'); continue; }
       if (['long', 'short', 'slider', 'date', 'picked', 'scanned'].includes(r.as)) {
         if (!fields[name]) { err(r.line, name + ' is no value the description has TYPED'); continue; }

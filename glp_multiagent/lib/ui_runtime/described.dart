@@ -22,11 +22,14 @@ import 'package:flutter/material.dart';
 import 'package:glp_runtime/vglp/canonical.dart' show ActCondition, DeclaredAct, DeclaredField;
 
 import 'named_widgets.dart';
+import 'picture_box.dart';
+import 'pictures.dart';
 import 'qr_code.dart';
 import 'described_names.dart';
 import 'term.dart';
 
 export 'described_names.dart';
+export 'pictures.dart' show Pictures;
 
 /// A source of a place: the subject of the screen, whole or the argument at [pos]; a list to pick from, of
 /// everyone or of the values of a predicate's facts; or a field the person fills.
@@ -102,7 +105,10 @@ class UiScreen {
   final String? fact;
   final bool about;
   final List<UiComponent> components;
-  const UiScreen(this.name, this.about, this.fact, this.components);
+
+  /// For a screen about a fact: the names its sentence gives the fact's arguments, each by its position.
+  final Map<String, int> names;
+  const UiScreen(this.name, this.about, this.fact, this.components, [this.names = const {}]);
 }
 
 /// What an act does to the facts of the persons it binds, from the contract's effects: the predicates of the facts
@@ -132,6 +138,12 @@ class UiDescription {
   /// The look of the whole app: `theme`, `shape`, `density`, `home`, `convo`, `questions`, `actions`.
   final Map<String, String> look;
 
+  /// The values the UI style draws as pictures, by name, each its drawing program: "Board IS DRAWN BY chessboard".
+  final Map<String, String> pictures;
+
+  /// The numbers the UI style shows as dates, by name: "Day IS A DATE".
+  final Set<String> dates;
+
   /// Whether a place anywhere is drawn as scanned: the person then has a code to show.
   bool get scanned => screens.values.any((sc) => sc.components.any((c) => [c, ...c.steps]
       .any((x) => (x.kind == 'action' || x.kind == 'chain') && x.j['places'] != null && x.places.values.any((p) => p.look?['as'] == 'scanned'))));
@@ -139,7 +151,8 @@ class UiDescription {
   /// The contract's phrase of each predicate, its first variable the holder: "x trusts y as a developer".
   final Map<String, ({String phrase, List<String> vars})> vocab;
   const UiDescription(this.start, this.screens, this.personPos,
-      [this.look = const {}, this.landmarks = const [], this.effects = const {}, this.addedBy = const {}, this.vocab = const {}]);
+      [this.look = const {}, this.landmarks = const [], this.effects = const {}, this.addedBy = const {}, this.vocab = const {},
+      this.pictures = const {}, this.dates = const {}]);
 
   static UiDescription parse(String source) {
     final j = jsonDecode(source) as Map<String, dynamic>;
@@ -149,7 +162,10 @@ class UiDescription {
       screens[e.key] = UiScreen(e.key, about != null, about?['fact'] as String?, [
         for (final c in s['components'] as List)
           UiComponent((c as Map<String, dynamic>)['kind'] as String, c)
-      ]);
+      ], {
+        for (final n in ((about?['names'] ?? const <String, dynamic>{}) as Map<String, dynamic>).entries)
+          if (n.value is int) n.key: n.value as int
+      });
     }
     return UiDescription(j['start'] as String, screens, {
       for (final e in ((j['personPos'] ?? const <String, dynamic>{}) as Map<String, dynamic>).entries)
@@ -175,6 +191,10 @@ class UiDescription {
           phrase: (e.value as Map<String, dynamic>)['phrase'] as String,
           vars: [for (final v in (e.value['vars'] ?? const []) as List) v as String]
         )
+    }, {
+      for (final e in ((j['pictures'] ?? const <String, dynamic>{}) as Map<String, dynamic>).entries) e.key: e.value as String
+    }, {
+      for (final d in (j['dates'] ?? const []) as List) d as String
     });
   }
 
@@ -242,13 +262,15 @@ class DescribedUi extends InheritedWidget {
 
   /// Where the app is, as the host names it ([DescribedScreen.where]).
   final List<String> where;
-  const DescribedUi({super.key, required this.ui, this.rules, this.where = const [], required super.child});
+  /// The drawing programs the UI style names, where the host gives them ([Pictures]).
+  final Pictures? pictures;
+  const DescribedUi({super.key, required this.ui, this.rules, this.where = const [], this.pictures, required super.child});
 
   static DescribedUi? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<DescribedUi>();
 
   @override
-  bool updateShouldNotify(DescribedUi old) => old.ui != ui || old.rules != rules || old.where != where;
+  bool updateShouldNotify(DescribedUi old) => old.ui != ui || old.rules != rules || old.where != where || old.pictures != pictures;
 }
 
 /// The key of a control of a described screen.
@@ -273,6 +295,9 @@ class DescribedScreen extends StatefulWidget {
   /// Where the app is, as its host names it: the super-app and the app ("Grassroots", "Chess"), the first of the
   /// line that says where the person is; empty where the app runs alone.
   final List<String> where;
+
+  /// The drawing programs, where the host gives them: a value the UI style draws is drawn by its program.
+  final Pictures? pictures;
   const DescribedScreen(
       {super.key,
       required this.ui,
@@ -280,7 +305,8 @@ class DescribedScreen extends StatefulWidget {
       required this.ask,
       required this.questions,
       this.rules,
-      this.where = const []});
+      this.where = const [],
+      this.pictures});
 
   @override
   State<DescribedScreen> createState() => _DescribedScreenState();
@@ -311,18 +337,30 @@ class DescribedCore {
     return x.isEmpty ? x : x[0].toUpperCase() + x.substring(1);
   }
 
+  /// The argument [x] at [pos] of a fact a screen is about, as a row shows it: nothing where the UI style draws it
+  /// as a picture (it is drawn on the fact's own screen), a date where it shows it as one, else as [show] reads it.
+  String? shownAs(UiScreen? screen, int pos, GTerm x) {
+    final name = screen?.names.entries.where((e) => e.value == pos).firstOrNull?.key;
+    if (name != null && ui.pictures.containsKey(name)) return null;
+    if (name != null && ui.dates.contains(name) && x is GInt) return dateOf(x.value);
+    return show(x);
+  }
+
+  /// A day, counted from 1970, as a date.
+  static String dateOf(int days) {
+    final d = DateTime.fromMillisecondsSinceEpoch(days * 86400000, isUtc: true);
+    const ms = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return '${d.day} ${ms[d.month - 1]} ${d.year}';
+  }
+
   static String? _said(GTerm t) {
     if (t is GStruct && t.functor == 'speech' && t.args.length == 2) return _said(t.args[0]);
     if (t is GStruct && t.functor == 'utterance' && t.args.length == 1) {
       final u = t.args.single;
-      final w = u is GString ? u.value : u is GAtom ? u.name : null;
-      return programTitles[w] ?? w;
+      return u is GString ? u.value : u is GAtom ? u.name : null;
     }
     return null;
   }
-
-  /// The names the phone's tabs give programs, where they differ from the contract's: Groups is Chats.
-  static const programTitles = {'Groups': 'Chats'};
 
   /// What the person reads for a predicate: the name of the list the contract gives it, or the predicate.
   String label(String p) {
@@ -454,10 +492,14 @@ class DescribedCore {
   }
 
   /// The places of [act] the person fills: its fields, each from a list or typed.
-  List<DeclaredField> fieldsOf(DeclaredAct act, DescribedWay w) => [
-        for (final f in act.fields)
-          if (w[f.place] == null) f
-      ];
+  List<DeclaredField> fieldsOf(DeclaredAct act, DescribedWay w) {
+    // A place the constraint determines is the platform's to compute, no field of the person's.
+    final calc = {for (final (p, _) in ActInfo(act).calcs) p};
+    return [
+      for (final f in act.fields)
+        if (w[f.place] == null && !calc.contains(f.place)) f
+    ];
+  }
 
   /// The value a field's text gives, as the request widget forms it.
   GTerm? textValue(DeclaredField f, String text, {String? schema}) {
@@ -485,6 +527,26 @@ class DescribedCore {
     return GString(t);
   }
 
+  /// Today, the date in UTC in whole days since 1970, as the platform reads it from the device.
+  static int today() => DateTime.now().toUtc().millisecondsSinceEpoch ~/ 86400000;
+
+  /// The places of the act [schema] that the UI structure marks as read off the environment, by place.
+  Map<int, String> envPlaces(String schema) {
+    final out = <int, String>{};
+    for (final sc in ui.screens.values) {
+      for (final c in sc.components) {
+        for (final x in [c, ...c.steps]) {
+          if (x.kind != 'action' || x.j['schema'] != schema || x.j['places'] == null) continue;
+          for (final e in (x.j['places'] as Map<String, dynamic>).entries) {
+            final env = (e.value as Map<String, dynamic>)['env'];
+            if (env is String) out[int.parse(e.key)] = env;
+          }
+        }
+      }
+    }
+    return out;
+  }
+
   /// The request of [act] at [at], or null where a place is unfilled or the act is not allowed there.
   GTerm? request(DeclaredAct act, Map<int, GTerm> at) {
     final o = ask?.offers;
@@ -492,6 +554,17 @@ class DescribedCore {
     final key = o.keyOf(act.schema);
     if (key == null) return null;
     final n = int.parse(key.substring(key.lastIndexOf('/') + 1));
+    at = {...at};
+    // A place the constraint determines: the platform computes it when the request reaches it, so the request puts
+    // a placeholder there, 0 at a number's place and '' at a constant's (named_widgets.dart, the request form).
+    for (final (p, k) in ActInfo(act).calcs) {
+      at.putIfAbsent(p, () => k == 'num' ? const GInt(0) : const GAtom(''));
+    }
+    // A place the act reads off the proposer's environment, as the UI structure marks it: the device gives it as
+    // the platform reads it, today the date in UTC in whole days.
+    envPlaces(act.schema).forEach((p, e) {
+      if (e == 'today') at.putIfAbsent(p, () => GInt(today()));
+    });
     final args = [for (var i = 1; i <= n; i++) i == act.proposer ? (at[i] ?? s.me) : at[i]];
     if (args.contains(null)) return null;
     final full = {for (var i = 1; i <= n; i++) i: args[i - 1]!};
@@ -544,12 +617,43 @@ class DescribedCore {
 
   /// The lines of a conversation drawn from the predicates [preds], about [subject]: each fact's text or speech
   /// act, with the fact.
-  List<(GTerm, GTerm)> lines(List<String> preds, GTerm? subject, {bool fact = false}) => [
-        for (final a in s.atoms)
-          if (preds.contains(pred(a)) && (subject == null || names(a, subject, fact: fact)))
-            for (final x in args(a))
-              if (x is GString || (x is GStruct && x.functor == 'speech')) (a, x)
-      ];
+  ///
+  /// A line named by a new name the UI style gives (`Note IS NEW AS m1`) takes its place by that name's number: each
+  /// side names its next message after the last it has, so that the conversation reads in the order it was written.
+  List<(GTerm, GTerm)> lines(List<String> preds, GTerm? subject, {bool fact = false}) {
+    final out = [
+      for (final a in s.atoms)
+        if (preds.contains(pred(a)) && (subject == null || names(a, subject, fact: fact)))
+          for (final x in args(a))
+            if (x is GString || (x is GStruct && x.functor == 'speech')) (a, x)
+    ];
+    final stems = freshStems;
+    if (stems.isEmpty || out.length < 2) return out;
+    int? order(GTerm a) {
+      for (final x in args(a)) {
+        final t = displayText(x);
+        for (final st in stems) {
+          final m = RegExp('^${RegExp.escape(st)}(\\d+)\$').firstMatch(t);
+          if (m != null) return int.parse(m[1]!);
+        }
+      }
+      return null;
+    }
+
+    final keyed = [for (final (i, l) in out.indexed) (order(l.$1) ?? 1 << 40, i, l)]
+      ..sort((x, y) => x.$1 != y.$1 ? x.$1.compareTo(y.$1) : x.$2.compareTo(y.$2));
+    return [for (final k in keyed) k.$3];
+  }
+
+  /// The stems of the new names the UI style gives (`NEW AS m1`: m).
+  Set<String> get freshStems => {
+        for (final sc in ui.screens.values)
+          for (final c in sc.components)
+            for (final x in [c, ...c.steps])
+              if (x.j['places'] != null)
+                for (final p in x.places.values)
+                  if (p.look?['fresh'] case {'stem': final String st}) st
+      };
 
   /// The text of a line, and whether the person wrote it.
   (String, bool) line(GTerm a, GTerm x) {
@@ -862,8 +966,13 @@ class _Asked {
   /// THEN IT, where the action says it ([UiComponent.thenIt]); and whether it was asked on the start screen.
   final Map<String, dynamic>? thenIt;
   final bool onStart;
+
+  /// Whether its being done shows by itself (a message sent shows in its conversation, a move on its board): no
+  /// note then.
+  final bool quiet;
   bool pending = false;
-  _Asked(this.req, this.label, this.then, this.rest, this.named, this.subject, this.atoms, this.thenIt, this.onStart);
+  _Asked(this.req, this.label, this.then, this.rest, this.named, this.subject, this.atoms, this.thenIt, this.onStart,
+      {this.quiet = false});
 }
 
 class _DescribedScreenState extends State<DescribedScreen> {
@@ -1046,7 +1155,7 @@ class _DescribedScreenState extends State<DescribedScreen> {
   /// An act asked for is done: the person is told so, the next step of its chain is asked, or, the last done, she
   /// is taken to the screen its action names.
   void _done(_Asked q) {
-    _note('${q.label}: done');
+    if (!q.quiet) _note('${q.label}: done');
     // The routing rule: an act of one place, herself, that every other act needs, taken on the start screen.
     final c = c0, schema = c.pred(q.req);
     if (q.onStart && c.args(q.req).length == 1 && !_rules.value.containsKey(schema) && _rule == null && c.neededByAll(schema)) {
@@ -1103,10 +1212,11 @@ class _DescribedScreenState extends State<DescribedScreen> {
       Map<String, dynamic>? thenIt,
       List<UiComponent> rest = const [],
       Map<String, GTerm> named = const {},
-      GTerm? subject}) {
+      GTerm? subject,
+      bool quiet = false}) {
     widget.ask!.propose(r);
     final onStart = _stack.isEmpty || (_stack.last.$1 == widget.ui.start && _stack.last.$2 == null);
-    _asked.add(_Asked(r, label, then, rest, named, subject, {for (final a in s.atoms) c0.key(a)}, thenIt, onStart));
+    _asked.add(_Asked(r, label, then, rest, named, subject, {for (final a in s.atoms) c0.key(a)}, thenIt, onStart, quiet: quiet));
   }
 
   /// The values of a way by the names the action's sentence gives its places.
@@ -1178,6 +1288,7 @@ class _DescribedScreenState extends State<DescribedScreen> {
           return src!.from == 'everyone' ? c0.everyone() : c0.valuesOf(src.from!);
         },
         textValue: (f, t) => c0.textValue(f, t, schema: act.schema),
+        picture: (n) => widget.pictures?.of(n),
         submit: (w, given) {
           final vals = {...w, ...given}, r = c0.request(act, vals);
           if (r == null) return false;
@@ -1242,6 +1353,25 @@ class _DescribedScreenState extends State<DescribedScreen> {
         ..clear()
         ..add((ui.start, null));
     }
+    // A screen about a fact the person no longer holds follows the fact that took its place: of its predicate, with
+    // the same first value (a game at its next position); where none did, the screen it came from is shown.
+    {
+      final (n0, s0) = _stack.last;
+      final sc0 = ui.screens[n0]!;
+      if (s0 != null && sc0.fact != null && !widget.state.atoms.any((a) => formatTerm(a) == formatTerm(s0))) {
+        final c = c0, first = c.args(s0).isEmpty ? null : c.args(s0).first;
+        final next = first == null
+            ? null
+            : widget.state.atoms
+                .where((a) => c.pred(a) == sc0.fact && c.args(a).isNotEmpty && c.same(c.args(a).first, first))
+                .firstOrNull;
+        if (next != null) {
+          _stack[_stack.length - 1] = (n0, next);
+        } else if (_stack.length > 1) {
+          _stack.removeLast();
+        }
+      }
+    }
     final (name, subject) = _stack.last;
     final scr = ui.screens[name]!;
     final theme = Theme.of(context), muted = TextStyle(color: Colors.grey.shade600, fontSize: 13);
@@ -1259,6 +1389,48 @@ class _DescribedScreenState extends State<DescribedScreen> {
       if (comp.kind != 'action') continue;
       final act = c.act(comp);
       if (act != null) offered[i] = (act, c.ways(comp, act, subject));
+    }
+    // A value of the screen's subject that the UI style draws as a picture (DRAWN BY), drawn first; where an action
+    // here picks its value on that picture (PICKED ON it FROM that value), the person's taps on it give that value,
+    // and the action is asked with it.
+    final pics = <Widget>[];
+    final progs = widget.pictures;
+    if (subject != null && progs != null && ui.pictures.isNotEmpty) {
+      final at = <String, int>{...scr.names};
+      for (final x in scr.components) {
+        for (final y in [x, ...x.steps]) {
+          if (y.j['places'] == null) continue;
+          for (final p in y.places.values) {
+            if (p.subject && p.pos != null && p.name != null) at.putIfAbsent(p.name!, () => p.pos!);
+          }
+        }
+      }
+      for (final MapEntry(key: nm, value: pos) in at.entries) {
+        final by = ui.pictures[nm], program = by == null ? null : progs.of(by);
+        final xs = c.args(subject);
+        if (program == null || pos > xs.length) continue;
+        final v = xs[pos - 1], vt = v is GString ? v.value : displayText(v);
+        void Function(String)? picked;
+        for (final (i, (comp, rest)) in comps.indexed) {
+          final o = offered[i];
+          if (picked != null || o == null || o.$2.isEmpty) continue;
+          for (final pe in comp.places.entries) {
+            final lk = pe.value.look;
+            if (lk?['as'] == 'picked' && lk?['from'] == nm && lk?['on'] == by) {
+              final (act, ways) = o;
+              picked = (w) {
+                final r = c.request(act, {...ways.first, pe.key: GString(w)});
+                if (r == null) return setState(() => _note('${comp.label}: not allowed now', bad: true));
+                setState(() => _propose(r, comp.label, then: comp.then, thenIt: comp.thenIt, rest: rest, subject: subject, quiet: true));
+              };
+            }
+          }
+        }
+        pics.add(Padding(
+          padding: const EdgeInsets.fromLTRB(10, 10, 10, 4),
+          child: PictureBox(key: describedKey('picture:$nm:$here'), program: program, value: vt, onPicked: open ? picked : null, keyName: nm),
+        ));
+      }
     }
     // An important action not offered: in its place, what is in its way and the first step of a way to it, whose
     // button, where it is on this screen, is the hint's.  An action of the same label offered here is no gap.
@@ -1328,6 +1500,7 @@ class _DescribedScreenState extends State<DescribedScreen> {
     // An empty screen points to where to start: its first marked action, or else its first.
     var lists = 0, filled = 0, emptyAt = -1, emptyFills = false;
     String? firstMarked, firstAction;
+    body.addAll(pics);
     for (final (i, (comp, rest)) in comps.indexed) {
       switch (comp.kind) {
         case 'questions':
@@ -1434,7 +1607,10 @@ class _DescribedScreenState extends State<DescribedScreen> {
                 ? 0
                 : c.lines(talkPreds, it, fact: talk!.fact != null).where((l) => !_seen.contains(c.key(l.$1)) && !c.line(l.$1, l.$2).$2).length;
             final sub = isFact && c.args(it).length > 1
-                ? c.args(it).skip(1).map(c.show).join(' · ')
+                ? [
+                    for (final (k, x) in c.args(it).indexed.skip(1))
+                      if (c.shownAs(talk ?? scr, k + 1, x) case final t?) t
+                  ].join(' · ')
                 : chips.join(' · ');
             if (comp.look == 'chips') {
               rows.add(ActionChip(
@@ -1498,15 +1674,22 @@ class _DescribedScreenState extends State<DescribedScreen> {
           final (act, ways) = o;
           if (ways.isEmpty) break;
           final fields = c.fieldsOf(act, ways.first);
+          // A field the UI style gives a new name (NEW AS) is filled with it, the person typing nothing there.
+          final fresh = [for (final f in fields) if (comp.places[f.place]?.look?['fresh'] != null) f];
+          final typed = [for (final f in fields) if (!fresh.contains(f)) f];
           // On a conversation, the act of one way and one text field is its composer; the other acts go in a menu.
-          if (thread && composer == null && ways.length == 1 && fields.length == 1 && fields.single.type == 'text' && comp.places[fields.single.place]?.from == null) {
-            final f = fields.single, tc = _composer(here);
+          if (thread && composer == null && ways.length == 1 && typed.length == 1 && typed.single.type == 'text' && comp.places[typed.single.place]?.from == null) {
+            final f = typed.single, tc = _composer(here);
             void send() {
               final v = c.textValue(f, tc.text, schema: act.schema);
               if (v == null) return;
-              final r = c.request(act, {...ways.first, f.place: v});
+              final named = <int, GTerm>{
+                for (final x in fresh)
+                  if (c.textValue(x, c.freshName(comp.places[x.place]?.look) ?? 'm1', schema: act.schema) case final v?) x.place: v
+              };
+              final r = c.request(act, {...ways.first, ...named, f.place: v});
               if (r == null) return setState(() => _note('${comp.label}: not allowed now', bad: true));
-              setState(() => _propose(r, comp.label, then: comp.then, thenIt: comp.thenIt, subject: subject));
+              setState(() => _propose(r, comp.label, then: comp.then, thenIt: comp.thenIt, subject: subject, quiet: true));
               tc.clear();
             }
 
@@ -1788,6 +1971,9 @@ class _Sheet extends StatefulWidget {
   final List<GTerm>? Function(DeclaredField) options;
   final GTerm? Function(DeclaredField, String) textValue;
   final bool Function(DescribedWay, Map<int, GTerm>) submit;
+
+  /// The drawing program of a name, where the host gives the programs.
+  final PictureProgram? Function(String) picture;
   const _Sheet(
       {required this.title,
       required this.sentence,
@@ -1799,7 +1985,8 @@ class _Sheet extends StatefulWidget {
       required this.fresh,
       required this.options,
       required this.textValue,
-      required this.submit});
+      required this.submit,
+      required this.picture});
   @override
   State<_Sheet> createState() => _SheetState();
 }
@@ -1860,6 +2047,21 @@ class _SheetState extends State<_Sheet> {
             if (d != null) setState(() => tc.text = (DateTime.utc(d.year, d.month, d.day).millisecondsSinceEpoch ~/ 86400000).toString());
           },
         );
+      case 'picked':
+        // A value given by tapping the picture of another value of the act (PICKED ON a program FROM it), a box to
+        // type it beside the picture, so that no value the contract allows is lost.
+        final from = look['from'] as String?, by = look['on'] as String?;
+        final program = by == null ? null : widget.picture(by);
+        GTerm? fv;
+        for (final e in widget.sources.entries) {
+          if (e.value.name == from) fv = widget.ways[_way][e.key];
+        }
+        final fvt = fv == null ? null : fv is GString ? fv.value : displayText(fv);
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (program != null && fvt != null)
+            PictureBox(program: program, value: fvt, keyName: 'sheet:${f.place}', onPicked: (v) => setState(() => tc.text = v)),
+          TextField(key: describedKey('field:${f.place}'), controller: tc, maxLines: 2, minLines: 1, decoration: InputDecoration(labelText: label)),
+        ]);
       case 'scanned':
         // A value given face to face: typed, or read off the other phone's code.
         return Row(children: [

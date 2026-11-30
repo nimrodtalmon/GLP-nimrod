@@ -15,6 +15,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glp_multiagent/manifests/superapp_ui.dart';
 import 'package:glp_multiagent/app_bot.dart';
+import 'package:glp_multiagent/apps/bot_skills.dart';
 import 'package:glp_multiagent/app_home.dart';
 import 'package:glp_multiagent/superapp_apps.dart';
 import 'package:glp_multiagent/superapp_described.dart';
@@ -29,10 +30,7 @@ import 'package:glp_runtime/multiagent/simulation_network.dart' show generateKey
 import 'helpers/air.dart';
 import 'helpers/gasrelay.dart';
 import 'package:glp_multiagent/relayed_network.dart';
-import 'package:glp_multiagent/apps/chat_view.dart';
-import 'package:glp_multiagent/apps/chess_view.dart';
 import 'package:glp_multiagent/apps/mini_app.dart';
-import 'package:glp_multiagent/chess/chess_functions.dart';
 import 'package:glp_multiagent/ui_runtime/plain_look.dart';
 import 'package:glp_multiagent/ui_runtime/described.dart' show PersonNames;
 import 'programs_dir.dart';
@@ -115,7 +113,7 @@ void main() {
 
     await tester.runAsync(() async {
       final out = await Process.run(
-          'bash', ['-c', "printf ':artefact ../programs/apps/gsg ../programs/social/graph/core\\n:artefact ../programs/apps/app ../programs/social/graph/core\\n:artefact ../programs/apps/gsn ../programs/social/graph/core\\n:artefact ../programs/apps/chess ../programs/social/graph/core\\n:quit\\n' | bin/glpc"],
+          'bash', ['-c', "printf ':artefact ../programs/apps/gsg ../programs/social/graph/core\\n:artefact ../programs/apps/app ../programs/social/graph/core\\n:artefact ../programs/apps/gsn ../programs/social/graph/core\\n:artefact ../programs/apps/chess ../programs/social/graph/core\\n:artefact ../programs/apps/chat ../programs/social/graph/core\\n:quit\\n' | bin/glpc"],
           workingDirectory: Directory('$programs/../glp_runtime').absolute.path);
       expect('${out.stdout}${out.stderr}', contains('gsg.glpw'));
     });
@@ -147,7 +145,7 @@ void main() {
       await host.start();
       final p = _Phone(name, host);
       if (bot) {
-        final b = AppBot(host, chessFunctions: ChessFunctions.load(programs))..onAct = (w) => print('$name BOT: $w');
+        final b = AppBot(host, mind: BotMind.load(programs))..onAct = (w) => print('$name BOT: $w');
         bots.add(b);
         b.start();
       } else {
@@ -163,8 +161,6 @@ void main() {
     final bob = (await tester.runAsync(() => phone('bob', bot: true)))!;
     final look = Looks.readSync('$programs/self.glp').of(superappContract);
     final described = CarriedDescriptions.read(programs);
-    final fns = ChessFunctions.load(programs);
-    final logs = <String, ChatLog>{};
     expect(described.byApp.keys, contains('friendship'));
 
     Widget frame(_Phone p) => Column(children: [
@@ -186,11 +182,7 @@ void main() {
                   body: SuperAppScreens(
                     key: ValueKey('screens:${p.name}'),
                     host: p.host,
-                    appScreen: (a, t, surface) => switch (a) {
-                      'groups' => ChatView(host: p.host, log: logs.putIfAbsent(p.name, ChatLog.new)),
-                      'chess' => ChessView(host: p.host, fns: fns),
-                      _ => described.wrap(a, surface),
-                    },
+                    appScreen: (a, t, surface) => described.wrap(a, surface),
                     home: Theme(
                         data: look.theme(fontFamily: 'AppFont'),
                         child: AgentSurface(agentId: p.name, runtime: p.ui, icon: look.icon)),
@@ -324,78 +316,91 @@ void main() {
     await wait(alice, () => has(alice, (a) => fact(a, 'program', 'Chess')));
     await shot('Make friends with the bot; it offers its apps: Available apps');
 
-    // Alice installs Chess and Chats from Available apps (the bot, offering them, is trusted for her).
-    for (final t in ['Chess', 'Groups']) {
+    // Alice installs Chat and Chess from Available apps (the bot, offering them, is trusted for her).
+    for (final t in ['Chat', 'Chess']) {
       await wait(alice, () => has(alice, (a) => fact(a, 'program', t)));
       await wait(alice, () => has(alice, (a) => fact(a, 'trusts_developer', bob.key)));
-      final prog = atoms(alice).firstWhere((a) => a is GStruct && a.functor == 'program' && formatTerm(a).contains(t)) as GStruct;
+      final prog = atoms(alice).firstWhere((a) => a is GStruct && a.functor == 'program' && formatTerm(a).contains("'$t'")) as GStruct;
       await act(alice, 'app', GStruct('install', [GAtom(alice.key), prog.args[0], prog.args[1]]),
-          () => atoms(alice).any((a) => a is GStruct && a.functor == 'installed' && formatTerm(a).contains(t)));
+          () => atoms(alice).any((a) => a is GStruct && a.functor == 'installed' && formatTerm(a).contains("'$t'")));
     }
-    await wait(alice, () => alice.app('chess') != null && alice.app('groups') != null);
-    await shot('Alice installs Chess and Chats: two tabs');
+    await wait(alice, () => alice.app('chess') != null && alice.app('chat') != null);
+    await shot('Alice installs Chat and Chess: two tabs');
 
-    // Chats: friends there too by themselves; Alice writes, the bot answers.
-    final aChats = MiniApp(alice.host, 'groups'), aChess = MiniApp(alice.host, 'chess');
-    await tab(alice, 'groups');
-    await wait(alice, () => aChats.friends.contains(bob.key));
-    await shot('Chats: the bot is there, a friend in Chats too');
-    await tester.tap(find.descendant(of: find.byKey(const ValueKey('screens:alice')), matching: find.text('Grassroots Bot')));
+    // Chat, drawn from Chat.ui: friends there by themselves; the bot writes first; Alice writes, the bot answers.
+    final aChat = MiniApp(alice.host, 'chat'), aChess = MiniApp(alice.host, 'chess');
+    Finder on(Finder f) => find.descendant(of: find.byKey(const ValueKey('screens:alice')), matching: f);
+    Finder keyed(bool Function(String k) t) =>
+        on(find.byWidgetPredicate((w) => w.key is ValueKey<String> && t((w.key! as ValueKey<String>).value)));
+    await tab(alice, 'chat');
+    await wait(alice, () => aChat.friends.contains(bob.key));
+    List<String> heard() => [for (final m in aChat.facts('message')) if (m.length == 3) saidOf(m[1]) ?? ''];
+    await wait(alice, () => heard().isNotEmpty);
+    await shot('Chat: the bot is a friend there too, and has written first');
+    await wait(alice, () => keyed((k) => k.startsWith('ui:row:') && k.contains(bob.key)).evaluate().isNotEmpty);
+    await tester.tap(keyed((k) => k.startsWith('ui:row:') && k.contains(bob.key)).first);
     await tester.pump();
     Future<void> say(String text) async {
-      await tester.enterText(find.descendant(of: find.byKey(const ValueKey('screens:alice')), matching: find.byKey(const ValueKey('chat:box'))), text);
-      await tester.tap(find.descendant(of: find.byKey(const ValueKey('screens:alice')), matching: find.byKey(const ValueKey('chat:send'))));
+      final k = heard().length;
+      await wait(alice, () => keyed((x) => x == 'ui:compose:message').evaluate().isNotEmpty);
+      await tester.enterText(keyed((x) => x == 'ui:compose:message'), text);
+      await tester.tap(keyed((x) => x == 'ui:send:message'));
       await tester.pump();
+      await wait(alice, () => heard().length > k);
     }
-    await say('Hi bot!');
-    final bChats = MiniApp(bob.host, 'groups');
-    try {
-      await wait(alice, () => aChats.facts('message').any((m) => (saidOf(m[1]) ?? '').startsWith('Hi ')));
-    } catch (_) {
-      String tail(String v) => v.length > 2500 ? v.substring(v.length - 2500) : v;
-      File('/home/claude/chat_dbg.txt').writeAsStringSync('ALICE ${tail(formatTerm(aChats.ui!.bridge.construct(0)!.view))}\n\nBOB ${tail(formatTerm(bChats.ui!.bridge.construct(0)!.view))}\nlog ${logs['alice']!.lines.map((l) => l.text).join('|')}');
-      rethrow;
-    }
-    await shot('Alice writes "Hi bot!"; the bot answers');
-    await say('Tell me a joke');
-    await wait(alice, () => aChats.facts('message').length >= 2);
-    await say('chess');
-    await wait(alice, () => aChats.facts('message').length >= 3);
-    await shot('A joke, and "chess": the bot asks Alice to a game');
+    await say('hi');
+    await shot('Alice writes "hi"; the bot answers (its words are bot.glp\'s)');
+    await say('joke');
+    await shot('Both sides of the conversation, each message kept by both (Chat contract)');
 
-    // Chess: friends there by themselves; the bot's invitation answered yes; Alice moves e2-e4; the bot answers.
+    // Chess, drawn from Chess.ui: a new game with the bot from its page; the bot says yes; the board, drawn by the
+    // drawing program chessboard (GLP); Alice moves by two taps; the bot answers.
     await tab(alice, 'chess');
-    await wait(alice, () => aChess.questions.isNotEmpty);
-    await shot('Chess: the bot asks Alice to play, Alice as white');
-    final q = aChess.questions.first;
-    aChess.answer(q.c, q.path, true);
-    await wait(alice, () => aChess.facts('at').isNotEmpty);
-    await tester.tap(find.descendant(of: find.byKey(const ValueKey('screens:alice')), matching: find.textContaining('vs Grassroots Bot')).first);
+    await wait(alice, () => aChess.friends.contains(bob.key));
+    await wait(alice, () => keyed((k) => k.startsWith('ui:row:') && k.contains(bob.key)).evaluate().isNotEmpty);
+    await tester.tap(keyed((k) => k.startsWith('ui:row:') && k.contains(bob.key)).first);
     await tester.pump();
-    await shot('The game: Alice is white, her move');
-    Future<void> sq(int n) async {
-      await tester.tap(find.descendant(of: find.byKey(const ValueKey('screens:alice')), matching: find.byKey(ValueKey('chess:sq:$n'))));
-      await tester.pump();
+    await wait(alice, () => keyed((k) => k.startsWith('ui:act:start:')).evaluate().isNotEmpty);
+    await shot('Chess: the bot\'s page, New game');
+    await tester.tap(keyed((k) => k.startsWith('ui:act:start:')).first);
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    await shot('New game: its name new, a time limit');
+    await tester.tap(find.byKey(const ValueKey('ui:submit')));
+    await tester.pump();
+    await wait(alice, () => aChess.facts('at').isNotEmpty);
+    // THEN IT: the game's own screen opens once the bot said yes.
+    await wait(alice, () => keyed((k) => k == 'ui:pic:Board:12').evaluate().isNotEmpty);
+    await shot('The bot said yes: the game, its board drawn by the chessboard program (GLP)');
+    int plies() {
+      final at = aChess.facts('at');
+      final m = at.isEmpty ? null : RegExp(r'(\d+)\)$').firstMatch(textOf(at.first[2]));
+      return m == null ? -1 : int.parse(m.group(1)!);
     }
-    await sq(12);
-    await shot('Alice taps her e-pawn: its moves are shown');
-    await sq(28);
-    String position() => textOf(aChess.facts('at').first[2]);
-    try {
-      await wait(alice, () => ChessBoard.read(position())?.plies == 2);
-    } catch (_) {
-      String tail(String v) => v.length > 3000 ? v.substring(v.length - 3000) : v;
-      File('/home/claude/chess_dbg.txt').writeAsStringSync('ALICE ${tail(formatTerm(aChess.ui!.bridge.construct(0)!.view))}\n\nBOB ${tail(formatTerm(MiniApp(bob.host, 'chess').ui!.bridge.construct(0)!.view))}');
-      rethrow;
-    }
-    await shot('e2-e4, and the bot answers with its move: Alice to move again');
-    await sq(6);
-    await sq(21);
-    await wait(alice, () => ChessBoard.read(position())?.plies == 4);
+    await tester.ensureVisible(keyed((k) => k == 'ui:pic:Board:12'));
+    await tester.pump();
+    await tester.tap(keyed((k) => k == 'ui:pic:Board:12'));
+    await tester.pump();
+    await shot('Alice taps her e-pawn: where it may go is marked');
+    await tester.ensureVisible(keyed((k) => k == 'ui:pic:Board:28'));
+    await tester.pump();
+    await tester.tap(keyed((k) => k == 'ui:pic:Board:28'));
+    await tester.pump();
+    await wait(alice, () => plies() == 2);
+    await shot('e2-e4, and the bot answers with its move (bot.glp chooses it)');
+    await wait(alice, () => keyed((k) => k == 'ui:pic:Board:6').evaluate().isNotEmpty);
+    await tester.ensureVisible(keyed((k) => k == 'ui:pic:Board:6'));
+    await tester.pump();
+    await tester.tap(keyed((k) => k == 'ui:pic:Board:6'));
+    await tester.pump();
+    await tester.ensureVisible(keyed((k) => k == 'ui:pic:Board:21'));
+    await tester.pump();
+    await tester.tap(keyed((k) => k == 'ui:pic:Board:21'));
+    await tester.pump();
+    await wait(alice, () => plies() == 4);
     await shot('Nf3, and the bot again');
 
     await tab(alice, 'app');
-    await shot('Home: Chess and Chats under Apps');
+    await shot('Home: Chat and Chess under Apps');
 
     await tester.pumpWidget(const SizedBox());
     for (final p in policies) {

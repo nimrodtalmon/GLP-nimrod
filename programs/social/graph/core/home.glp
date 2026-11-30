@@ -10,7 +10,7 @@ Link ::= String.
 Email ::= String.
 Name ::= String.
 Request ::= trust(CompilerKey) ; install(AppName, Artefact) ; install_carried(Carried) ; invite(AppName, Friend) ; open_place ; close_place ; invite_link ; open_link(Link) ; list(Email, Name) ; list_unlisted(Email, Name) ; unlist.
-Carried ::= friendship ; groups ; coins ; app ; chess.
+Carried ::= friendship ; groups ; coins ; app ; chess ; chat.
 Invite ::= invite.
 Invitation ::= invitation(Friend, MiniApp, Invite?).
 FriendRequest ::= from(Friend, Decision?).
@@ -183,6 +183,7 @@ carried_artefact(groups, 'gsn.glpw').
 carried_artefact(coins, 'currency.glpw').
 carried_artefact(app, 'app.glpw').
 carried_artefact(chess, 'chess.glpw').
+carried_artefact(chat, 'chat.glpw').
 
 procedure carried_act(Content?, Carried?, Key?, List(Key)?, Stream(Request)?, AgentToUserStream?, Stream(UserInMsg), Stream(Ask(Question))).
 carried_act(M, App, Id, Cd, Reqs, Outs, [msg(person, Id?, trust(CK?)), msg(person, Id?, install(App?, M?, CSig?, Ui?)) | Cmds?], D?) :- module(M?) | decompose_module(M?, CK, _, _), publication(M?, CSig), new_channel(Ui, Person), hold_person(Person?), serve(Reqs?, Id?, Cd?, Outs?, Cmds, D).
@@ -290,7 +291,7 @@ construct(Id, invitation_w(X), Gs, Ds?) :- present_invitation([], X?, Gs1?, _, V
 construct(Id, introRequest_w(X), Gs, Ds?) :- present_introRequest([], X?, Gs1?, _, Vs, Done), run_introRequest_w(Id?, named(approval_sentence, form(approval, [field('IntroParties', form(intro, [field('Introducer', shown), field('Other', shown)])), field('List(Word)', thread(menu([form(text, [field('String', shown)]), form(person, [field('Key', shown)])]))), field('Decision', buttons([yes, no]))])), Vs?, Done?, Gs?, Gs1, Ds).
 construct(Id, nearbyPerson_w(X), Gs, Ds?) :- present_nearbyPerson([], X?, Gs1?, _, Vs, Done), run_nearbyPerson_w(Id?, form(nearby, [field('Friend', shown), field('Befriend', button(befriend))]), Vs?, Done?, Gs?, Gs1, Ds).
 construct(Id, introduction_w(X), Gs, Ds?) :- present_introduction([], X?, Gs1?, _, Vs, Done), run_introduction_w(Id?, form(introduction, [field('Friend', shown), field('Other', shown), field('Introduce', button(introduce))]), Vs?, Done?, Gs?, Gs1, Ds).
-construct(Id, stream_request_r(X?), Gs, Ds?) :- answer_stream_request([], X, Gs1?, _, Done), run_stream_request_r(Id?, input_box(menu([form(trust, [field('CompilerKey', peer)]), form(install, [field('AppName', text), field('Artefact', text)]), form(install_carried, [field('Carried', buttons([friendship, groups, coins, app, chess]))]), form(invite, [field('AppName', text), field('Friend', peer)]), button(open_place), button(close_place), button(invite_link), form(open_link, [field('Link', text)]), form(list, [field('Email', text), field('Name', text)]), form(list_unlisted, [field('Email', text), field('Name', text)]), button(unlist)])), [input([])], Done?, Gs?, Gs1, Ds).
+construct(Id, stream_request_r(X?), Gs, Ds?) :- answer_stream_request([], X, Gs1?, _, Done), run_stream_request_r(Id?, input_box(menu([form(trust, [field('CompilerKey', peer)]), form(install, [field('AppName', text), field('Artefact', text)]), form(install_carried, [field('Carried', buttons([friendship, groups, coins, app, chess, chat]))]), form(invite, [field('AppName', text), field('Friend', peer)]), button(open_place), button(close_place), button(invite_link), form(open_link, [field('Link', text)]), form(list, [field('Email', text), field('Name', text)]), form(list_unlisted, [field('Email', text), field('Name', text)]), button(unlist)])), [input([])], Done?, Gs?, Gs1, Ds).
 
 procedure output(Widget(Drawn)?, Stream(Output)?, Inputs(Drawn)?, Stream(Draw(Drawn))).
 output(W, Ms, Gs, [draw(0, W?, output([])) | Ds?]) :- ground(W?) | output_more(W?, Ms?, [], Gs?, Ds).
@@ -520,6 +521,7 @@ form_carried(groups, formed(groups)).
 form_carried(coins, formed(coins)).
 form_carried(app, formed(app)).
 form_carried(chess, formed(chess)).
+form_carried(chat, formed(chat)).
 form_carried(_, refused) :- otherwise | true.
 
 procedure join_request_install_carried_1(Formed(Carried)?, Formed(Request)).

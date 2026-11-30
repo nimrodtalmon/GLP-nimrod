@@ -5,7 +5,8 @@
 ///
 ///   dart run tool/probe/relay_probe.dart --programs assets/glp/programs [--play]
 ///
-/// --play: then Chats and Chess, as the phone's tabs: it writes the peer, which answers, asks for a game, and plays e2-e4.
+/// --play: then Chat and Chess, as the phone's screens: the peer writes first and answers, a game is started with
+/// it, e2-e4 given by two taps on the chessboard program's board, and the peer answers with its move.
 ///
 /// HTTPS_PROXY and SSL_CERT_FILE, where set, are used.
 library;
@@ -15,7 +16,7 @@ import 'dart:io';
 
 import 'package:glp_multiagent/app_home.dart';
 import 'package:glp_multiagent/apps/mini_app.dart';
-import 'package:glp_multiagent/chess/chess_functions.dart';
+import 'package:glp_multiagent/ui_runtime/pictures.dart';
 import 'package:glp_multiagent/manifests/superapp_ui.dart';
 import 'package:glp_multiagent/relayed_network.dart';
 import 'package:glp_multiagent/superapp_host.dart';
@@ -150,36 +151,46 @@ Future<void> main(List<String> argv) async {
   }
 
   if (argv.contains('--play')) {
-    final chats = MiniApp(host, 'groups'), chess = MiniApp(host, 'chess');
-    ok = ok && await installOffered('Groups', 'groups');
-    ok = ok && await until('the peer a friend in Chats', () => chats.friends.contains(peer), seconds: 180);
-    int replies() => chats.facts('message').where((m) => m.length == 2 && textOf(m[0]) == peer).length;
+    final chat = MiniApp(host, 'chat'), chess = MiniApp(host, 'chess');
+    ok = ok && await installOffered('Chat', 'chat');
+    ok = ok && await until('the peer a friend in Chat', () => chat.friends.contains(peer), seconds: 180);
+    List<String> heard() => [
+          for (final m in chat.facts('message'))
+            if (m.length == 3 && textOf(m[0]) == peer) saidOf(m[1]) ?? ''
+        ];
+    ok = ok && await until('the peer writes first', () => heard().isNotEmpty, seconds: 120);
+    if (ok) stdout.writeln('HEARD ${heard().last}');
+    var n = 0;
     Future<bool> say(String text) async {
-      final n = replies();
-      chats.propose(GStruct('message', [GAtom(peer), GAtom(me), speechOf(text, me)]));
-      final r = await until('the peer answers "$text"', () => replies() > n, seconds: 120);
-      if (r) stdout.writeln('REPLY ${saidOf(chats.facts('message').where((m) => textOf(m[0]) == peer).last[1])}');
+      final k = heard().length;
+      chat.propose(GStruct('message', [GAtom(peer), GAtom(me), speechOf(text, me), GString('p${n++}')]));
+      final r = await until('the peer answers "$text"', () => heard().length > k, seconds: 120);
+      if (r) stdout.writeln('REPLY ${heard().last}');
       return r;
     }
-    ok = ok && await say('Hi bot!');
+    ok = ok && await say('hi');
     ok = ok && await installOffered('Chess', 'chess');
     ok = ok && await until('the peer a friend in Chess', () => chess.friends.contains(peer), seconds: 180);
-    ok = ok && await say('chess');
-    ok = ok && await until('asked to a game', () => chess.questions.isNotEmpty, seconds: 120);
+    final today = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 86400000;
     if (ok) {
-      final q = chess.questions.first;
-      chess.answer(q.c, q.path, true);
+      chess.propose(GStruct('start', [GAtom(me), GAtom(peer), const GString('Probe1'), const GAtom(''), GInt(today), const GInt(7)]));
     }
     ok = ok && await until('the game started', () => chess.facts('at').isNotEmpty, seconds: 120);
+    int plies() {
+      final at = chess.facts('at');
+      final m = at.isEmpty ? null : RegExp(r'(\d+)\)$').firstMatch(textOf(at.first[2]));
+      return m == null ? -1 : int.parse(m.group(1)!);
+    }
     if (ok) {
-      final fns = ChessFunctions.load(programs)!;
+      // The move as the person gives it: two taps on the board the drawing program chessboard draws.
+      final board = Pictures(programs).of('chessboard')!;
       final a = chess.facts('at').first;
-      final next = fns.after(ChessFunctions.move(12, 28, 0), textOf(a[2]))!;
-      chess.propose(GStruct('move', [GAtom(me), a[1], a[0], a[2], a[3], GString(next), GInt(ChessFunctions.today())]));
-      ok = await until('e2-e4 and the peer answers', () {
-        final at = chess.facts('at');
-        return at.isNotEmpty && (ChessBoard.read(textOf(at.first[2]))?.plies ?? 0) >= 2;
-      }, seconds: 180);
+      final next = board.pick(const [12, 28], textOf(a[2]));
+      ok = next is PickedValue;
+      if (next is PickedValue) {
+        chess.propose(GStruct('move', [GAtom(me), a[1], a[0], a[2], a[3], GString(next.value), GInt(today)]));
+      }
+      ok = ok && await until('e2-e4 and the peer answers', () => plies() >= 2, seconds: 180);
     }
   }
   stdout.writeln(ok ? 'ALL OK' : 'STOPPED');

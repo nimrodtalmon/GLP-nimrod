@@ -8,8 +8,6 @@
 /// respond_invite/4), drawn with the rest of home.
 library;
 
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import 'superapp_host.dart';
@@ -17,7 +15,7 @@ import 'ui_runtime/agent_surface.dart';
 
 /// The mini-apps the app carries, by the name home installs them under (home.vglp, Carried),
 /// and the name the person reads.
-const Map<String, String> carriedTitles = {'app': 'Home', 'friendship': 'Friendship', 'groups': 'Chats', 'coins': 'Coins', 'chess': 'Chess'};
+const Map<String, String> carriedTitles = {'app': 'Home', 'friendship': 'Friendship', 'groups': 'Groups', 'coins': 'Coins', 'chess': 'Chess', 'chat': 'Chat'};
 
 /// The tab of the super-app's own screen, home.vglp's, once App is home (app_home.dart): its system screen.
 const String systemTitle = 'System';
@@ -34,10 +32,7 @@ class SuperAppScreens extends StatefulWidget {
 
   /// The mini-app's screen, its surface wrapped.
   final AppScreenBuilder? appScreen;
-
-  /// A count to show on an app's tab (new messages, games waiting for the person's move); 0 for none.
-  final int Function(String app)? badge;
-  const SuperAppScreens({super.key, required this.host, required this.home, this.appScreen, this.badge});
+  const SuperAppScreens({super.key, required this.host, required this.home, this.appScreen});
 
   @override
   State<SuperAppScreens> createState() => _SuperAppScreensState();
@@ -61,21 +56,6 @@ class _SuperAppScreensState extends State<SuperAppScreens> {
     host.onAppsChange = () {
       if (mounted) setState(() {});
     };
-    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
-      final b = widget.badge;
-      if (b == null || !mounted) return;
-      final now = [for (final a in host.apps.keys) b(a)].join(',');
-      if (now != _badges) setState(() => _badges = now);
-    });
-  }
-
-  Timer? _ticker;
-  String _badges = '';
-
-  @override
-  void dispose() {
-    _ticker?.cancel();
-    super.dispose();
   }
 
   String _title(String app) => carriedTitles[app] ?? app;
@@ -83,7 +63,8 @@ class _SuperAppScreensState extends State<SuperAppScreens> {
   static IconData _icon(String? app) => switch (app) {
         'app' => Icons.home_outlined,
         'friendship' => Icons.people_outline,
-        'groups' => Icons.chat_bubble_outline,
+        'groups' => Icons.forum_outlined,
+        'chat' => Icons.chat_bubble_outline,
         'chess' => Icons.grid_on,
         'coins' => Icons.payments_outlined,
         null => Icons.settings_outlined,
@@ -139,10 +120,7 @@ class _SuperAppScreensState extends State<SuperAppScreens> {
             for (final (a, label) in tabs)
               NavigationDestination(
                 key: ValueKey('superapp:tab:${a ?? 'home'}'),
-                icon: Builder(builder: (_) {
-                  final n = a == null ? 0 : (widget.badge?.call(a) ?? 0);
-                  return n == 0 ? Icon(_icon(a)) : Badge(label: Text('$n'), child: Icon(_icon(a)));
-                }),
+                icon: Icon(_icon(a)),
                 label: label,
               ),
           ],

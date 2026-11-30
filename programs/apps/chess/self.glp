@@ -88,7 +88,7 @@ colour(Constant, Integer)
 ;
 limit(Constant, Integer)
 ;
-drawn(Constant, Peer)
+drawn(Constant, Peer, Constant)
 ;
 won(Constant, Peer)
 .

@@ -10,7 +10,6 @@ import 'dart:async';
 import 'app_home.dart';
 import 'apps/bot_skills.dart';
 import 'apps/mini_app.dart';
-import 'chess/chess_functions.dart';
 import 'ui_runtime/described_names.dart';
 import 'superapp_host.dart';
 import 'ui_runtime/bridge.dart';
@@ -33,20 +32,17 @@ class AppBot {
 
   void Function(String what)? onAct;
 
-  /// The chess functions, where the bot plays chess; null, and it does not.
-  final ChessFunctions? chessFunctions;
+  /// What it says and how it plays (programs/gce/bot/bot.glp); null, and it only says yes.
+  final BotMind? mind;
 
   /// Messages it answered, kept across its restarts by whoever runs it.
   final Set<String> answered;
 
-  late final ChatReplier chat = ChatReplier(MiniApp(host, 'groups'), personName, answered)
-    ..onAct = ((w) => onAct?.call(w))
-    ..onChessAsked = ((f) => chessPlayer?.invite(f));
-  late final ChessPlayer? chessPlayer = chessFunctions == null
-      ? null
-      : (ChessPlayer(MiniApp(host, 'chess'), chessFunctions!)..onAct = ((w) => onAct?.call(w)));
+  late final ChatReplier? chat =
+      mind == null ? null : (ChatReplier(MiniApp(host, 'chat'), mind!, personName, answered)..onAct = ((w) => onAct?.call(w)));
+  late final ChessPlayer? chessPlayer = mind == null ? null : (ChessPlayer(MiniApp(host, 'chess'), mind!)..onAct = ((w) => onAct?.call(w)));
 
-  AppBot(this.host, {this.publishes = const ['Chess', 'Groups', 'Friendship'], this.chessFunctions, Set<String>? answered})
+  AppBot(this.host, {this.publishes = const ['Chat', 'Chess', 'Friendship'], this.mind, Set<String>? answered})
       : home = AppHome(host),
         answered = answered ?? {};
 
@@ -173,7 +169,7 @@ class AppBot {
       }
     }
     // Its chats answered, its games played.
-    if (host.apps.containsKey('groups')) chat.tick();
+    if (host.apps.containsKey('chat')) chat?.tick();
     if (host.apps.containsKey('chess')) chessPlayer?.tick();
     // Each mini-app it has: its identity set up there.
     for (final app in host.apps.keys.toList()) {

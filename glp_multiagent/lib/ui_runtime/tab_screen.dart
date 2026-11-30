@@ -155,6 +155,7 @@ class _TabScreenState extends State<TabScreen> {
         ui: described.ui,
         rules: described.rules,
         where: described.where,
+        pictures: described.pictures,
         state: state,
         ask: request == null
             ? null

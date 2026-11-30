@@ -19,7 +19,7 @@ interface([
   type('MenuField', [field('Integer', 'String', 'MenuFieldType')]),
   type('MenuFieldType', [person, key, agent, text, number]),
   type('MenuWord', [say('String'), at('Integer')]),
-  type('Atom', [identity, person, knows('Peer'), friend('Peer'), started('Constant'), at('Constant', 'Peer', 'Constant', 'Integer'), colour('Constant', 'Integer'), limit('Constant', 'Integer'), drawn('Constant', 'Peer'), won('Constant', 'Peer')]),
+  type('Atom', [identity, person, knows('Peer'), friend('Peer'), started('Constant'), at('Constant', 'Peer', 'Constant', 'Integer'), colour('Constant', 'Integer'), limit('Constant', 'Integer'), drawn('Constant', 'Peer', 'Constant'), won('Constant', 'Peer')]),
   type('MayOne', [may_one('Integer', 'Integer')]),
   type('MayOnes', [[], ['MayOne' | 'MayOnes']]),
   type('VOne', [vone('Var', 'Var'), vone_any('Var'), vone_all]),

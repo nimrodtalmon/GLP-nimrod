@@ -3,6 +3,12 @@
  "look": {
   "theme": "paper"
  },
+ "pictures": {
+  "Board": "chessboard"
+ },
+ "dates": [
+  "Day"
+ ],
  "effects": {
   "establish": {
    "button": "Establish",
@@ -311,11 +317,12 @@
    ]
   },
   "drawn": {
-   "phrase": "x has drawn g with y",
+   "phrase": "x has drawn g with y at b",
    "vars": [
     "x",
     "g",
-    "y"
+    "y",
+    "b"
    ]
   },
   "first": {
@@ -324,19 +331,11 @@
     "b"
    ]
   },
-  "legal": {
-   "phrase": "v is the legality of m on b",
+  "follows": {
+   "phrase": "v is the legality of c after b",
    "vars": [
     "v",
-    "m",
-    "b"
-   ]
-  },
-  "after": {
-   "phrase": "c is the position after m on b",
-   "vars": [
     "c",
-    "m",
     "b"
    ]
   },
@@ -368,10 +367,10 @@
     "b"
    ]
   },
-  "plies": {
-   "phrase": "n is the moves made on b",
+  "mature": {
+   "phrase": "v is the maturity of b",
    "vars": [
-    "n",
+    "v",
     "b"
    ]
   },
@@ -535,6 +534,10 @@
        },
        "name": "Game"
       },
+      "5": {
+       "env": "today",
+       "name": "Day"
+      },
       "6": {
        "typed": true,
        "look": {
@@ -623,6 +626,10 @@
        },
        "name": "Game"
       },
+      "5": {
+       "env": "today",
+       "name": "Day"
+      },
       "6": {
        "typed": true,
        "look": {
@@ -667,6 +674,10 @@
         }
        },
        "name": "Game"
+      },
+      "5": {
+       "env": "today",
+       "name": "Day"
       },
       "6": {
        "typed": true,
@@ -776,7 +787,13 @@
   },
   "Game": {
    "about": {
-    "fact": "at"
+    "fact": "at",
+    "names": {
+     "Game": 1,
+     "Bob": 2,
+     "Board": 3,
+     "Day": 4
+    }
    },
    "components": [
     {
@@ -800,38 +817,6 @@
      "then": null,
      "thenIt": null,
      "me": 1,
-     "arity": 8,
-     "places": {
-      "2": {
-       "subject": 2,
-       "name": "Bob"
-      },
-      "3": {
-       "subject": 1,
-       "name": "Game"
-      },
-      "4": {
-       "subject": 3,
-       "name": "Board"
-      },
-      "5": {
-       "subject": 4,
-       "name": "Day"
-      }
-     },
-     "covers": true,
-     "where": null,
-     "label": null,
-     "important": false
-    },
-    {
-     "kind": "action",
-     "schema": "drawing_move",
-     "button": "Drawing move",
-     "sentence": "Alice may move Game against Bob to a draw from Board of Day to Next",
-     "then": null,
-     "thenIt": null,
-     "me": 1,
      "arity": 7,
      "places": {
       "2": {
@@ -849,6 +834,60 @@
       "5": {
        "subject": 4,
        "name": "Day"
+      },
+      "6": {
+       "typed": true,
+       "look": {
+        "as": "picked",
+        "on": "chessboard",
+        "from": "Board"
+       },
+       "name": "Next"
+      },
+      "7": {
+       "env": "today",
+       "name": "Today"
+      }
+     },
+     "covers": true,
+     "where": "menu",
+     "label": null,
+     "important": false
+    },
+    {
+     "kind": "action",
+     "schema": "drawing_move",
+     "button": "Drawing move",
+     "sentence": "Alice may move Game against Bob to a draw from Board of Day to Next",
+     "then": null,
+     "thenIt": null,
+     "me": 1,
+     "arity": 6,
+     "places": {
+      "2": {
+       "subject": 2,
+       "name": "Bob"
+      },
+      "3": {
+       "subject": 1,
+       "name": "Game"
+      },
+      "4": {
+       "subject": 3,
+       "name": "Board"
+      },
+      "5": {
+       "subject": 4,
+       "name": "Day"
+      },
+      "6": {
+       "typed": true,
+       "look": {
+        "as": "picked",
+        "on": "chessboard",
+        "from": "Board"
+       },
+       "name": "Next"
       }
      },
      "covers": true,
@@ -915,7 +954,7 @@
        "name": "Day"
       }
      },
-     "covers": false,
+     "covers": true,
      "where": "menu",
      "label": "Claim on time",
      "important": false
@@ -948,7 +987,7 @@
       }
      },
      "covers": true,
-     "where": null,
+     "where": "menu",
      "label": null,
      "important": false
     },
@@ -960,7 +999,7 @@
      "then": null,
      "thenIt": null,
      "me": 1,
-     "arity": 6,
+     "arity": 5,
      "places": {
       "2": {
        "subject": 2,
@@ -980,7 +1019,7 @@
       }
      },
      "covers": true,
-     "where": null,
+     "where": "menu",
      "label": "Offer a draw",
      "important": false
     },
@@ -1036,7 +1075,7 @@
    2
   ]
  },
- "complete": false,
+ "complete": true,
  "visible": false,
  "warnings": [
   "time: Limit is no place of the request"

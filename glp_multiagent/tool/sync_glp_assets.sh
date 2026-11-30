@@ -67,8 +67,16 @@ stage social/graph/core/services.json
 # The relay to phones not near each other, and the peers announced through it (fork prototype,
 # lib/relayed_network.dart).
 stage social/graph/core/relay.json
-# Chess's declared functions, which the phone computes as the platform does (lib/chess/).
+# Chess's declared functions, which the drawing program chessboard and the bot's program use.
 stage gce/chess/Chess-functions.glp
+# The drawing programs of the UI language (lib/ui_runtime/pictures.dart), and the bot's program
+# (lib/apps/bot_skills.dart): GLP programs the device runs for a screen and for the bot.
+for f in "$SRC"/gce/ui/pictures/*.glp; do
+  [ -f "$f" ] && stage "${f#"$SRC"/}"
+done
+stage gce/bot/bot.glp
+# The operating system's part of App, and the person's standing answers (lib/app_home.dart).
+stage gce/app/os.glp
 # The UI structures and styles of the mini-apps the phone carries (programs/gce/ui), compiled,
 # with their index by the name each is installed under (apps.json); the super-app draws an
 # installed mini-app from its description (superapp_described.dart).
@@ -109,7 +117,8 @@ fi
                                    ../programs/apps/gsg \
                                    ../programs/apps/gsn \
                                    ../programs/apps/app \
-                                   ../programs/apps/chess; do
+                                   ../programs/apps/chess \
+                                   ../programs/apps/chat; do
     printf ':artefact %s %s\n:quit\n' \
       "$prog" "../glp_multiagent/$DST/social/graph/core" | bin/glpc
   done ) | grep -E '(✓ Wrote|Artefact failed|Error:)' || true
@@ -126,7 +135,7 @@ while read -r p; do
   printf '%s\t%s\n' "$name" "$p" >> "$OUT/manifest.txt"
 done < <(cd "$OUT" && find programs servers -type f | sort)
 
-for a in pingapp currency denominated dated gsg gsn; do
+for a in pingapp currency denominated dated gsg gsn app chess chat; do
   test -s "$DST/social/graph/core/$a.glpw" \
     || { echo "sync_glp_assets: $a.glpw was not written" >&2; exit 1; }
 done

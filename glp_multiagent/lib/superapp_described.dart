@@ -12,7 +12,10 @@ import 'ui_runtime/described.dart';
 
 class CarriedDescriptions {
   final Map<String, UiDescription> byApp;
-  const CarriedDescriptions(this.byApp);
+
+  /// The drawing programs the descriptions name (programs/gce/ui/pictures).
+  final Pictures? pictures;
+  const CarriedDescriptions(this.byApp, [this.pictures]);
   static const none = CarriedDescriptions({});
 
   /// Read from the programs' directory; a description that does not read is left out, and the
@@ -27,12 +30,12 @@ class CarriedDescriptions {
         out[e.key] = UiDescription.parse(File('$programs/gce/ui/${e.value}').readAsStringSync());
       } catch (_) {}
     }
-    return CarriedDescriptions(out);
+    return CarriedDescriptions(out, Pictures(programs));
   }
 
   /// The mini-app's surface, wrapped in its description where it has one.
   Widget wrap(String app, Widget surface) {
     final d = byApp[app];
-    return d == null ? surface : DescribedUi(ui: d, child: surface);
+    return d == null ? surface : DescribedUi(key: ValueKey('described:$app'), ui: d, pictures: pictures, child: KeyedSubtree(key: ValueKey('app:$app'), child: surface));
   }
 }

@@ -1,47 +1,31 @@
 /// Home as the App contract's own app (fork prototype for EShapiro2/GLP#189).
 ///
 /// The super-app's home is App, the Grassroots App's contract, run as the person's first mini-app
-/// (programs/apps/app) and drawn from its UI structure (programs/gce/ui/App.ui).  The acts of App that
-/// the operating system must carry out are carried out here when App's state shows them:
-///
-/// - App is installed at the first start, and connected with every friend: home's card inviting a
-///   friend to App is answered invite, and a friend's invitation to App is answered yes.
-/// - installed(P, D) added to App installs the certified mini-app of that name, the phone carrying it.
-/// - open_place added to App opens the phone's place (Nearby), and its end closes it; while it is open, each
-///   person found nearby is connected with (the system's befriend), so App reaches them.
-/// - Friends in App reach each other in the mini-apps each installed through App: home's card inviting
-///   such a friend to such a mini-app is answered invite, and such a friend's invitation is answered yes.
-///
-/// And, so that a person reaches what they want in a few taps (the fork's demo; each is the person's own act,
-/// taken for them where the person would always take it):
-///
-/// - their identity is set up, in App and in each mini-app, when it is opened, and their place opens in App;
-/// - a friend who offers them an app is trusted as its developer;
-/// - in each mini-app two friends in App both have, they come to know each other and become friends there too:
-///   the one with the smaller key proposes it, and the other says yes.
-///
-/// In the proposal on #189 the same mapping is the operating system's part of App, in GLP; here it is
-/// a Dart policy beside the host, so the phone can be tried before the paper says it.
+/// (programs/apps/app) and drawn from its UI structure (programs/gce/ui/App.ui).  What the operating system does
+/// for App, and the person's standing answers, are decided in GLP, programs/gce/app/os.glp: here home's screen and
+/// the mini-apps' screens are read into the terms it takes, and the acts it gives are carried out, each once, and
+/// again only where its effect has not come.
 library;
 
 import 'dart:async';
+import 'dart:io';
+
+import 'package:glp_runtime/runtime/terms.dart' as rt;
 
 import 'superapp_host.dart';
+import 'ui_runtime/glp_program.dart';
 import 'ui_runtime/bridge.dart';
 import 'ui_runtime/runtime.dart';
 import 'ui_runtime/term.dart';
 
 /// The mini-apps the phone carries, by the name App's program has (its utterance) and home installs.
-const Map<String, String> carriedByTitle = {'Friendship': 'friendship', 'Groups': 'groups', 'Coins': 'coins', 'Chess': 'chess'};
+const Map<String, String> carriedByTitle = {'Friendship': 'friendship', 'Groups': 'groups', 'Coins': 'coins', 'Chess': 'chess', 'Chat': 'chat'};
 
 class AppHome {
   final SuperAppHost host;
   Timer? _timer;
-  bool _installAsked = false;
   final Set<String> _installing = {};
   bool _placeOpen = false;
-  final Map<String, DateTime> _participantSince = {};
-  final Set<String> _connecting = {};
   final Map<String, DateTime> _proposed = {};
   final Set<String> _answered = {};
   final Set<String> _activated = {};
@@ -183,144 +167,166 @@ class AppHome {
   static bool holds(List<GTerm> atoms, String f, [String? arg]) => atoms.any((a) =>
       (a is GAtom && a.name == f && arg == null) || (a is GStruct && a.functor == f && (arg == null || a.args.any((x) => _key(x) == arg))));
 
-  /// The mini-apps that are friends' apps: a friend in App and this phone both reach each other in them.
-  void _autopilot(List<GTerm> appAtoms, Set<String> friends) {
-    // Each mini-app opened once, so that its agent runs; its identity set up.
-    for (final app in host.apps.keys.toList()) {
+  /// Whether the person's standing answers are given (on a phone; a test of the acts themselves sets it off).
+  bool autopilot = true;
+
+  /// The operating system's program, os.glp; loaded at the first tick.
+  GlpProgram? _os;
+  bool _osTried = false;
+  String _lastObs = '';
+  DateTime _lastRun = DateTime(2000);
+  List<rt.Term> _acts = const [];
+  final Map<String, DateTime> _cardSeen = {};
+
+  static String _q(String s) => GlpProgram.quoted(s);
+  static String _flag(bool b) => b ? 'yes' : 'no';
+  static String _keys(Iterable<String> ks) => '[${ks.map(_q).join(', ')}]';
+
+  /// A key of 64 hex digits named in [text], other than [me]; '' where none.
+  static String _keyIn(String text, String me) =>
+      RegExp(r'[0-9a-f]{64}').allMatches(text).map((m) => m[0]!).where((k) => k != me).firstOrNull ?? '';
+
+  /// The carried mini-app a card's view names; 'none' where none.
+  static String _appIn(String text) {
+    for (final a in {...carriedByTitle.values, 'app'}) {
+      if (RegExp('[(,\\s\']$a[)\',\\s]').hasMatch(text)) return a;
+    }
+    return 'none';
+  }
+
+  /// What App's state says, as os.glp takes it.
+  String _appSeen() {
+    final atoms = appAtoms;
+    if (atoms == null) return 'no_app';
+    String? title(GTerm prog) {
+      if (prog is GStruct && prog.functor == 'utterance' && prog.args.length == 1) {
+        final t = prog.args.single;
+        return t is GString ? t.value : t is GAtom ? t.name : null;
+      }
+      if (prog is GStruct) {
+        for (final a in prog.args) {
+          final t = title(a);
+          if (t != null) return t;
+        }
+      }
+      return null;
+    }
+
+    final friends = <String>[], installed = <String>[], offers = <String>[], trusted = <String>[], withs = <String>[];
+    for (final a in atoms) {
+      if (a is! GStruct) continue;
+      if (a.functor == 'friend' && a.args.length == 1) friends.add(_key(a.args.single));
+      if (a.functor == 'trusts_developer' && a.args.length == 1) trusted.add(_key(a.args.single));
+      if (a.functor == 'installed' && a.args.length == 2) {
+        final c = carriedOf(a.args[0]);
+        if (c != null) installed.add(c);
+      }
+      if (a.functor == 'program' && a.args.length == 2) {
+        final t = title(a.args[0]);
+        if (t != null) offers.add('offer(${_q(t)}, ${_q(_key(a.args[1]))})');
+      }
+      if (a.functor == 'participant' && a.args.length == 3) {
+        final c = carriedOf(a.args[0]);
+        if (c != null) withs.add('with(${_q(c)}, ${_q(_key(a.args[2]))})');
+      }
+    }
+    return 'app(${_flag(holds(atoms, 'identity'))}, ${_flag(holds(atoms, 'open_place'))}, ${_keys(friends)}, '
+        '${_keys(installed)}, [${offers.join(', ')}], ${_keys(trusted)}, [${withs.join(', ')}])';
+  }
+
+  /// The mini-apps on the phone, as os.glp takes them; each opened once, so that its agent runs.
+  String _minis() {
+    final out = <String>[];
+    for (final app in host.apps.keys.toList()..sort()) {
       final r = host.apps[app]!;
       if (r.bridge.constructs.isEmpty && _activated.add(app)) host.activate(app);
       final st = atomsOfView(r.bridge.construct(0)?.view);
       if (st == null) continue;
-      if (!holds(st, 'identity')) {
-        propose(app, GStruct('establish', [GAtom(me)]), 'establish $app');
-        continue;
-      }
-      if (app == 'app') continue;
-      // Friends in App known and befriended here too: the smaller key proposes.
-      for (final f in friends) {
-        if (me.compareTo(f) > 0) continue;
-        if (!holds(st, 'knows', f)) {
-          propose(app, GStruct('acquaint', [GAtom(me), GAtom(f)]), 'acquaint $app $f');
-        } else if (!holds(st, 'friend', f)) {
-          propose(app, GStruct('befriend', [GAtom(me), GAtom(f)]), 'befriend $app $f');
-        }
-      }
-      // A friend in App asking to know or befriend: yes.
+      final knows = [for (final a in st) if (a is GStruct && a.functor == 'knows' && a.args.length == 1) _key(a.args.single)];
+      final friends = [for (final a in st) if (a is GStruct && a.functor == 'friend' && a.args.length == 1) _key(a.args.single)];
+      final qs = <String>[];
       for (final c in r.bridge.constructs) {
-        if (c.id == 0 || formatTerm(c.widget).contains('social_menu')) continue;
-        final q = questionIn(c.view);
-        if (q == null) continue;
+        if (c.id == 0 || formatTerm(c.widget).contains('social_menu') || questionIn(c.view) == null) continue;
         final v = formatTerm(c.view);
-        if (!(v.contains('acquaint') || v.contains('befriend'))) continue;
-        if (!friends.any(v.contains)) continue;
-        if (_answered.add('$app ${c.id} ${formatTerm(q)}')) {
-          r.bridge.grant(c.id, q, const GAtom('yes'));
-          onAct?.call('yes in $app to a friend');
-        }
+        final kind = v.contains('acquaint') ? 'acquaint' : v.contains('befriend') ? 'befriend' : 'other';
+        qs.add('q(${c.id}, $kind, ${_q(_keyIn(v, me))})');
       }
+      out.add('mini(${_q(app)}, ${_flag(holds(st, 'identity'))}, ${_keys(knows)}, ${_keys(friends)}, [${qs.join(', ')}])');
     }
-    if (!holds(appAtoms, 'identity')) return;
-    if (!holds(appAtoms, 'open_place')) propose('app', GStruct('open_place', [GAtom(me)]), 'open_place');
-    // A friend offering an app: trusted as its developer.
-    for (final a in appAtoms) {
-      if (a is GStruct && a.functor == 'program' && a.args.length == 2) {
-        final d = _key(a.args[1]);
-        if (d != me && friends.contains(d) && !holds(appAtoms, 'trusts_developer', d)) {
-          propose('app', GStruct('trust', [GAtom(me), GAtom(d)]), 'trust $d');
-        }
-      }
-    }
+    return '[${out.join(', ')}]';
   }
 
-  /// Whether the person's acts are taken for them as above (on a phone; a test of the acts themselves sets it off).
-  bool autopilot = true;
+  /// Home's cards, as os.glp takes them.
+  String _cardsSeen() => '[${[
+        for (final kind in ['invitation', 'invited', 'nearby'])
+          for (final c in _cards(kind))
+            'card(${c.id}, $kind, ${_q(_appIn(formatTerm(c.view)))}, ${_q(_keyIn(formatTerm(c.view), me))})'
+      ].join(', ')}]';
+
+  static GTerm _g(rt.Term t) {
+    if (t is rt.StructTerm) return GStruct(t.functor, [for (final a in t.args) _g(a)]);
+    if (t is rt.ConstTerm) {
+      final v = t.value;
+      if (v is int) return GInt(v);
+      return GAtom('$v');
+    }
+    return GAtom('$t');
+  }
 
   void tick() {
     if (_form == null) return;
-    // App installed at the first start.
-    if (!host.apps.containsKey('app')) {
-      if (!_installAsked) {
-        _installAsked = true;
-        _request(const GStruct('install_carried', [GAtom('app')]));
-      }
+    if (!_osTried) {
+      _osTried = true;
+      final programs = File(host.rootSelfGlpPath).parent.path;
+      _os = GlpProgram.load('$programs/gce/app/os.glp', host.rootSelfGlpPath);
+      if (_os == null) onAct?.call('ERROR os.glp did not load');
     }
-    final atoms = appAtoms ?? const <GTerm>[];
-    // installed(P, D): the mini-app P names, installed by home.
-    final participants = <(String, String)>{};
-    var open = false;
-    for (final a in atoms) {
-      if (a is GAtom && a.name == 'open_place') open = true;
-      if (a is! GStruct) continue;
-      if (a.functor == 'installed' && a.args.length == 2) {
-        final app = carriedOf(a.args[0]);
-        if (app != null && !host.apps.containsKey(app) && _installing.add(app)) {
-          _request(GStruct('install_carried', [GAtom(app)]));
-        }
-      }
-      if (a.functor == 'participant' && a.args.length == 3) {
-        final app = carriedOf(a.args[0]);
-        if (app != null) participants.add((app, _key(a.args[2])));
-      }
-    }
-    // While the place is open in App, each person the system finds nearby is connected with at the system's
-    // level (its befriend on the System screen), so that App reaches them and shows them under People.
-    if (open) {
-      for (final c in _cards('nearby')) {
-        if (_connecting.add(formatTerm(c.view))) _answer(c, 'befriend');
-      }
-    }
-    if (open != _placeOpen) {
-      _placeOpen = open;
-      _request(GAtom(open ? 'open_place' : 'close_place'));
-    }
-    // Friends in App, and the mini-apps installed through App: those friends reach each other in them.
-    final friends = <String>{
-      for (final a in atoms)
-        if (a is GStruct && a.functor == 'friend' && a.args.length == 1) _key(a.args.single)
-    };
-    final viaApp = <String>{
-      for (final a in atoms)
-        if (a is GStruct && a.functor == 'installed' && a.args.length == 2 && carriedOf(a.args[0]) != null)
-          carriedOf(a.args[0])!
-    };
-    for (final app in viaApp) {
-      for (final f in friends) {
-        participants.add((app, f));
-      }
-    }
-    if (autopilot) _autopilot(atoms, friends);
+    final os = _os;
+    if (os == null) return;
+    final obs = 'decide(${_q(me)}, ${_keys(host.apps.keys)}, ${_appSeen()}, ${_flag(_placeOpen)}, ${_minis()}, '
+        '${_cardsSeen()}, ${_flag(autopilot)}, Acts)';
     final now = DateTime.now();
-    for (final p in participants) {
-      _participantSince.putIfAbsent('${p.$1} ${p.$2}', () => now);
+    if (obs != _lastObs || now.difference(_lastRun) > const Duration(seconds: 3)) {
+      _lastObs = obs;
+      _lastRun = now;
+      _acts = GlpProgram.list(os.run(obs, 'Acts'));
     }
-    // Cards inviting a friend: to App always; to another mini-app installed through App, a friend in App,
-    // a moment after, so that the friend's phone has installed it.
-    for (final c in _cards('invitation')) {
-      final v = formatTerm(c.view);
-      if (v.contains("'app'") || RegExp(r'[(,\s]app[),\s]').hasMatch(v)) {
-        _answer(c, 'invite');
-        continue;
-      }
-      for (final p in participants) {
-        final since = _participantSince['${p.$1} ${p.$2}']!;
-        if (v.contains(p.$1) && v.contains(p.$2) && now.difference(since) > const Duration(seconds: 3)) {
-          _answer(c, 'invite');
-          break;
-        }
-      }
-    }
-    // A friend's invitation: to App always; to another mini-app installed through App, from a friend in App.
-    for (final c in _cards('invited')) {
-      final v = formatTerm(c.view);
-      if (RegExp(r'[(,\s]app[),\s]').hasMatch(v) || v.contains("'app'")) {
-        _answer(c, 'yes');
-        continue;
-      }
-      for (final p in participants) {
-        if (v.contains(p.$1) && v.contains(p.$2)) {
-          _answer(c, 'yes');
-          break;
-        }
+    for (final t in _acts) {
+      final a = _g(t);
+      if (a is! GStruct) continue;
+      switch (a.functor) {
+        case 'install':
+          final n = _key(a.args[0]);
+          if (_installing.add(n)) _request(GStruct('install_carried', [GAtom(n)]));
+        case 'place':
+          final open = _key(a.args[0]) == 'open';
+          if (open != _placeOpen) {
+            _placeOpen = open;
+            _request(GAtom(open ? 'open_place' : 'close_place'));
+          }
+        case 'answer':
+          final id = (a.args[0] as GInt).value, ans = _key(a.args[1]);
+          final c = host.ui.bridge.constructs.where((x) => x.id == id).firstOrNull;
+          final q = c == null ? null : questionIn(c.view);
+          if (c == null || q == null) break;
+          final k = '$id ${formatTerm(c.view)}';
+          // An invitation to a mini-app is answered a moment after it is seen, so that the friend's phone has it.
+          final seen = _cardSeen.putIfAbsent(k, () => now);
+          if (ans == 'invite' && _appIn(formatTerm(c.view)) != 'app' && now.difference(seen) < const Duration(seconds: 3)) break;
+          if (_answered.add(k)) _answer(c, ans);
+        case 'propose':
+          final app = _key(a.args[0]), p = a.args[1];
+          propose(app, p, '$app ${formatTerm(p)}');
+        case 'yes':
+          final app = _key(a.args[0]), id = (a.args[1] as GInt).value;
+          final r = host.apps[app];
+          final c = r?.bridge.constructs.where((x) => x.id == id).firstOrNull;
+          final q = c == null ? null : questionIn(c.view);
+          if (r == null || c == null || q == null) break;
+          if (_answered.add('$app $id ${formatTerm(q)}')) {
+            r.bridge.grant(c.id, q, const GAtom('yes'));
+            onAct?.call('yes in $app to a friend');
+          }
       }
     }
   }

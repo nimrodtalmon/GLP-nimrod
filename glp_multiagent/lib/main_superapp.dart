@@ -46,10 +46,6 @@ import 'manifests/superapp_ui.dart';
 import 'phone_network.dart';
 import 'scripted_person.dart';
 import 'app_home.dart';
-import 'apps/chat_view.dart';
-import 'apps/mini_app.dart';
-import 'apps/chess_view.dart';
-import 'chess/chess_functions.dart';
 import 'relayed_network.dart';
 import 'ui_runtime/described.dart' show PersonNames;
 import 'superapp_apps.dart';
@@ -138,8 +134,6 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
   AppHome? _appHome;
 
   /// Chess's declared functions, computed on the phone; the chat lines it keeps (apps/).
-  ChessFunctions? _chess;
-  ChatLog _chatLog = ChatLog();
 
   /// The relay to phones not near this one (relayed_network.dart), where relay.json names one.
   RelayedGlpNetwork? _relay;
@@ -228,8 +222,6 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
       // it"): a launch after the first goes on from it.  A scripted build
       // keeps its agent's state apart, one store for each scripted person.
       final support = await getApplicationSupportDirectory();
-      _chatLog = ChatLog(File('${support.path}/chats.json'));
-      _chess = ChessFunctions.load(File(glp.rootSelfGlp).parent.path);
       final kept = script == null ? _persona : '$_persona-${script.mode}';
       final store = FileAgentStateStore('${support.path}/agents/$kept.state');
       // The app installed, as the platform names it, which the runtime keeps
@@ -343,16 +335,7 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
                       // (superapp_apps.dart).
                       child: SuperAppScreens(
                         host: host,
-                        badge: (app) => switch (app) {
-                          'groups' => (_chatLog..take(MiniApp(host, 'groups'))).unreadAll,
-                          'chess' => ChessView.waiting(host),
-                          _ => 0,
-                        },
-                        appScreen: (app, title, surface) => switch (app) {
-                          'groups' => ChatView(host: host, log: _chatLog),
-                          'chess' => ChessView(host: host, fns: _chess),
-                          _ => _described.wrap(app, surface),
-                        },
+                        appScreen: (app, title, surface) => _described.wrap(app, surface),
                         home: _look == null
                             ? AgentSurface(agentId: _persona, runtime: host.ui)
                             : Theme(

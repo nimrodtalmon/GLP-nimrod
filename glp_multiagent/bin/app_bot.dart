@@ -17,7 +17,7 @@ import 'dart:io';
 
 import 'package:glp_multiagent/app_bot.dart';
 import 'package:glp_multiagent/app_home.dart';
-import 'package:glp_multiagent/chess/chess_functions.dart';
+import 'package:glp_multiagent/apps/bot_skills.dart';
 import 'package:glp_multiagent/manifests/superapp_ui.dart';
 import 'package:glp_multiagent/relayed_network.dart';
 import 'package:glp_multiagent/superapp_host.dart';
@@ -86,7 +86,7 @@ Future<void> main(List<String> argv) async {
     if (answeredFile.existsSync()) answered.addAll((jsonDecode(answeredFile.readAsStringSync()) as List).cast<String>());
   } catch (_) {}
   var answeredSaved = answered.length;
-  final bot = AppBot(host, chessFunctions: ChessFunctions.load(programs), answered: answered)
+  final bot = AppBot(host, mind: BotMind.load(programs), answered: answered)
     ..onAct = (w) => stdout.writeln('BOT $w');
   bot.start();
   final answeredTimer = Timer.periodic(const Duration(seconds: 5), (_) {
