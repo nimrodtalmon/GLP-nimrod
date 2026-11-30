@@ -44,6 +44,11 @@ class AppBot {
       mind == null ? null : (ChatReplier(MiniApp(host, 'chat'), mind!, personName, answered)..onAct = ((w) => onAct?.call(w)));
   late final ChessPlayer? chessPlayer = mind == null ? null : (ChessPlayer(MiniApp(host, 'chess'), mind!)..onAct = ((w) => onAct?.call(w)));
 
+  /// Whether a person is here now (heard lately); offers and standing proposals go only to one who is.  Null:
+  /// everyone is.
+  bool Function(String key)? get present => home.present;
+  set present(bool Function(String key)? f) => home.present = f;
+
   AppBot(this.host, {this.publishes = const ['Chat', 'Chess', 'Friendship'], BotMind? mind, Set<String>? answered})
       : _mind = mind,
         home = AppHome(host),
@@ -155,10 +160,13 @@ class AppBot {
         case 'trust':
           _propose('app', GStruct('trust', [GAtom(me), GAtom(arg(0))]), 'trust ${arg(0)}');
         case 'offer':
-          // One offer at a time, a few seconds after the friendship, none while an act of its waits for an answer
-          // (an act waits for every party, and one who left stops the next; bin/app_bot.dart restarts the bot then).
+          // One offer at a time, a few seconds after the friendship, to a friend here now (present), none while an
+          // act of its with that friend waits: an act waits for every party, and one offered to a friend who left
+          // waits till the friend is back.
           final f = arg(0), since = _friendSince.putIfAbsent(f, () => now);
-          if (offered || pending.isNotEmpty || now.difference(since) < const Duration(seconds: 3)) continue;
+          if (offered || now.difference(since) < const Duration(seconds: 3)) continue;
+          if (present != null && !present!(f)) continue;
+          if (pending.any((p) => formatTerm(p).contains(f))) continue;
           offered = _propose('app', GStruct('offer', [GAtom(f), GAtom(me), _speech(arg(1)), GAtom(me)]), 'offer ${arg(1)} $f');
       }
     }
