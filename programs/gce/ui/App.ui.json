@@ -2,9 +2,11 @@
  "version": 1,
  "look": {
   "theme": "fresh",
-  "questions": "top",
-  "landmarks": "menu"
+  "landmarks": "icons",
+  "questions": "top"
  },
+ "pictures": {},
+ "dates": [],
  "effects": {
   "establish": {
    "button": "Establish",
@@ -876,7 +878,9 @@
  },
  "start": "Home",
  "landmarks": [
-  "More"
+  "People",
+  "Store",
+  "Settings"
  ],
  "screens": {
   "Home": {
@@ -884,31 +888,6 @@
    "components": [
     {
      "kind": "questions"
-    },
-    {
-     "kind": "show",
-     "of": "me",
-     "pos": null,
-     "preds": [
-      "identity",
-      "person",
-      "open_place",
-      "ward",
-      "retired",
-      "store",
-      "rendezvous_server",
-      "directory"
-     ],
-     "labels": {
-      "identity": "",
-      "person": "",
-      "open_place": "Visible to people nearby",
-      "ward": "Ward",
-      "retired": "Retired",
-      "store": "Store",
-      "rendezvous_server": "Meeting server",
-      "directory": "Directory"
-     }
     },
     {
      "kind": "list",
@@ -919,26 +898,18 @@
      },
      "with": [],
      "opens": "App",
-     "look": null,
+     "starts": 1,
+     "empty": "No apps yet. Get some in the Store.",
+     "look": "icons",
      "order": null,
-     "told": false,
-     "empty": "No apps yet. Install one from Available apps."
-    },
-    {
-     "kind": "list",
-     "title": "Available apps",
-     "items": {
-      "facts": "program",
-      "keep": null,
-      "unless": "installed"
-     },
-     "with": [],
-     "opens": "Program",
-     "look": null,
-     "order": null,
-     "told": false,
-     "empty": "Apps your friends offer you appear here."
-    },
+     "told": false
+    }
+   ],
+   "look": null
+  },
+  "People": {
+   "about": null,
+   "components": [
     {
      "kind": "list",
      "title": "People",
@@ -965,38 +936,11 @@
       "listing_signed"
      ],
      "opens": "Person",
+     "starts": null,
+     "empty": "No one yet. People near you appear here; tap Make friends.",
      "look": null,
      "order": "alpha",
-     "told": false,
-     "empty": "No one yet. Open your place (menu → More) and people nearby appear here."
-    },
-    {
-     "kind": "list",
-     "title": "Stores",
-     "items": {
-      "from": "trusts_store"
-     },
-     "with": [],
-     "opens": "Store",
-     "look": null,
-     "order": null,
-     "told": false,
-     "empty": "No stores yet."
-    },
-    {
-     "kind": "action",
-     "schema": "establish",
-     "button": "Establish",
-     "sentence": "Alice may establish an identity",
-     "then": null,
-     "thenIt": null,
-     "me": 1,
-     "arity": 1,
-     "places": {},
-     "covers": true,
-     "where": null,
-     "label": "Set up my identity",
-     "important": false
+     "told": false
     },
     {
      "kind": "chain",
@@ -1007,7 +951,7 @@
        "kind": "action",
        "schema": "acquaint",
        "button": "Acquaint",
-       "sentence": null,
+       "sentence": "Alice and Bob may jointly come to know each other",
        "then": null,
        "thenIt": null,
        "me": 1,
@@ -1020,7 +964,8 @@
        },
        "covers": false,
        "where": null,
-       "label": "Add a contact (no friendship)",
+       "label": "Add someone by their code",
+       "under": null,
        "important": false
       },
       {
@@ -1041,6 +986,7 @@
        "covers": false,
        "where": null,
        "label": null,
+       "under": null,
        "important": false
       }
      ],
@@ -1048,18 +994,14 @@
      "thenIt": null,
      "important": true,
      "where": "primary",
+     "under": null,
      "places": {
       "2": {
        "from": "nearby",
        "name": "Bob"
       }
      }
-    }
-   ]
-  },
-  "More": {
-   "about": null,
-   "components": [
+    },
     {
      "kind": "action",
      "schema": "acquaint",
@@ -1080,7 +1022,169 @@
      },
      "covers": true,
      "where": null,
-     "label": "Add a contact (no friendship)",
+     "label": "Add someone by their code",
+     "under": null,
+     "important": false
+    },
+    {
+     "kind": "action",
+     "schema": "encounter",
+     "button": "Encounter",
+     "sentence": null,
+     "then": null,
+     "thenIt": null,
+     "me": 1,
+     "arity": 2,
+     "places": {
+      "2": {
+       "typed": true,
+       "look": {
+        "as": "scanned"
+       },
+       "name": "Bob"
+      }
+     },
+     "covers": true,
+     "where": null,
+     "label": "Meet someone in person",
+     "under": null,
+     "important": false
+    }
+   ],
+   "look": null
+  },
+  "Store": {
+   "about": null,
+   "components": [
+    {
+     "kind": "list",
+     "title": "Available apps",
+     "items": {
+      "facts": "program",
+      "keep": null
+     },
+     "with": [],
+     "opens": "Program",
+     "starts": null,
+     "empty": "Apps your friends send you appear here.",
+     "look": null,
+     "order": null,
+     "told": false
+    },
+    {
+     "kind": "list",
+     "title": "Stores",
+     "items": {
+      "from": "trusts_store"
+     },
+     "with": [],
+     "opens": "Shop",
+     "starts": null,
+     "empty": "No stores yet.",
+     "look": null,
+     "order": null,
+     "told": false
+    },
+    {
+     "kind": "action",
+     "schema": "install_from_store",
+     "button": "Install from store",
+     "sentence": "Alice may install from a store Prog of Bob",
+     "then": null,
+     "thenIt": null,
+     "me": 1,
+     "arity": 4,
+     "places": {
+      "2": {
+       "from": "trusts_store",
+       "name": "Dave"
+      },
+      "3": {
+       "typed": true,
+       "look": null,
+       "name": "Prog"
+      },
+      "4": {
+       "typed": true,
+       "look": {
+        "as": "scanned"
+       },
+       "name": "Bob"
+      }
+     },
+     "covers": true,
+     "where": null,
+     "label": "Install from a store",
+     "under": "Stores",
+     "important": false
+    },
+    {
+     "kind": "action",
+     "schema": "publish",
+     "button": "Publish",
+     "sentence": "Alice may publish Prog by signing it",
+     "then": null,
+     "thenIt": null,
+     "me": 1,
+     "arity": 2,
+     "places": {
+      "2": {
+       "typed": true,
+       "look": null,
+       "name": "Prog"
+      }
+     },
+     "covers": true,
+     "where": null,
+     "label": "Publish an app I wrote",
+     "under": "Developers",
+     "important": false
+    }
+   ],
+   "look": null
+  },
+  "Settings": {
+   "about": null,
+   "components": [
+    {
+     "kind": "show",
+     "of": "me",
+     "pos": null,
+     "preds": [
+      "identity",
+      "person",
+      "open_place",
+      "ward",
+      "retired",
+      "store",
+      "rendezvous_server",
+      "directory"
+     ],
+     "labels": {
+      "identity": "Identity set up",
+      "person": "A person",
+      "open_place": "Visible to people nearby",
+      "ward": "A ward",
+      "retired": "Retired",
+      "store": "A store",
+      "rendezvous_server": "A meeting server",
+      "directory": "A directory"
+     }
+    },
+    {
+     "kind": "action",
+     "schema": "establish",
+     "button": "Establish",
+     "sentence": "Alice may establish an identity",
+     "then": null,
+     "thenIt": null,
+     "me": 1,
+     "arity": 1,
+     "places": {},
+     "covers": true,
+     "where": null,
+     "label": "Set up my identity",
+     "under": "You",
      "important": false
     },
     {
@@ -1095,7 +1199,8 @@
      "places": {},
      "covers": true,
      "where": null,
-     "label": "Open my place to visitors",
+     "label": "Let people nearby see me",
+     "under": "Being found",
      "important": false
     },
     {
@@ -1110,7 +1215,8 @@
      "places": {},
      "covers": true,
      "where": null,
-     "label": "Close my place",
+     "label": "Stop letting people nearby see me",
+     "under": "Being found",
      "important": false
     },
     {
@@ -1136,6 +1242,7 @@
      "covers": true,
      "where": null,
      "label": "Make an invitation link",
+     "under": "Invitation links",
      "important": false
     },
     {
@@ -1158,8 +1265,9 @@
       }
      },
      "covers": true,
-     "where": "menu",
+     "where": null,
      "label": "Register an invitation link",
+     "under": "Invitation links",
      "important": false
     },
     {
@@ -1192,7 +1300,38 @@
      "covers": true,
      "where": null,
      "label": "Use an invitation link",
+     "under": "Invitation links",
      "important": false
+    },
+    {
+     "kind": "list",
+     "title": "Links",
+     "items": {
+      "facts": "link",
+      "keep": null
+     },
+     "with": [],
+     "opens": null,
+     "starts": null,
+     "empty": "No invitation links yet.",
+     "look": null,
+     "order": null,
+     "told": false
+    },
+    {
+     "kind": "list",
+     "title": "Expired",
+     "items": {
+      "facts": "expired",
+      "keep": null
+     },
+     "with": [],
+     "opens": null,
+     "starts": null,
+     "empty": "None.",
+     "look": null,
+     "order": null,
+     "told": false
     },
     {
      "kind": "action",
@@ -1212,100 +1351,7 @@
      "covers": true,
      "where": null,
      "label": "Find someone in a directory",
-     "important": false
-    },
-    {
-     "kind": "action",
-     "schema": "install_from_store",
-     "button": "Install from store",
-     "sentence": "Alice may install from a store Prog of Bob",
-     "then": null,
-     "thenIt": null,
-     "me": 1,
-     "arity": 4,
-     "places": {
-      "2": {
-       "from": "trusts_store",
-       "name": "Dave"
-      },
-      "3": {
-       "typed": true,
-       "look": null,
-       "name": "Prog"
-      },
-      "4": {
-       "typed": true,
-       "look": {
-        "as": "scanned"
-       },
-       "name": "Bob"
-      }
-     },
-     "covers": true,
-     "where": null,
-     "label": "Install from a store",
-     "important": false
-    },
-    {
-     "kind": "list",
-     "title": "Links",
-     "items": {
-      "facts": "link",
-      "keep": null
-     },
-     "with": [],
-     "opens": null,
-     "look": null,
-     "order": null,
-     "told": false
-    },
-    {
-     "kind": "list",
-     "title": "Items",
-     "items": {
-      "facts": "item",
-      "keep": null
-     },
-     "with": [],
-     "opens": null,
-     "look": null,
-     "order": null,
-     "told": false
-    },
-    {
-     "kind": "list",
-     "title": "Expired",
-     "items": {
-      "facts": "expired",
-      "keep": null
-     },
-     "with": [],
-     "opens": null,
-     "look": null,
-     "order": null,
-     "told": false
-    },
-    {
-     "kind": "action",
-     "schema": "encounter",
-     "button": "Encounter",
-     "sentence": null,
-     "then": null,
-     "thenIt": null,
-     "me": 1,
-     "arity": 2,
-     "places": {
-      "2": {
-       "typed": true,
-       "look": {
-        "as": "scanned"
-       },
-       "name": "Bob"
-      }
-     },
-     "covers": true,
-     "where": null,
-     "label": "Meet someone in person",
+     "under": "Directories",
      "important": false
     },
     {
@@ -1324,8 +1370,9 @@
       }
      },
      "covers": true,
-     "where": "menu",
+     "where": null,
      "label": "Find someone by address",
+     "under": "Directories",
      "important": false
     },
     {
@@ -1354,8 +1401,9 @@
       }
      },
      "covers": true,
-     "where": "menu",
+     "where": null,
      "label": "List me in a directory",
+     "under": "Directories",
      "important": false
     },
     {
@@ -1384,8 +1432,9 @@
       }
      },
      "covers": true,
-     "where": "menu",
+     "where": null,
      "label": "List me in a directory, hidden",
+     "under": "Directories",
      "important": false
     },
     {
@@ -1405,8 +1454,9 @@
       }
      },
      "covers": true,
-     "where": "menu",
+     "where": null,
      "label": "Remove me from a directory",
+     "under": "Directories",
      "important": false
     },
     {
@@ -1426,28 +1476,9 @@
       }
      },
      "covers": true,
-     "where": "menu",
-     "label": "Remove my hidden listing",
-     "important": false
-    },
-    {
-     "kind": "action",
-     "schema": "person_unfriend",
-     "button": "Person unfriend",
-     "sentence": null,
-     "then": null,
-     "thenIt": null,
-     "me": 1,
-     "arity": 2,
-     "places": {
-      "2": {
-       "from": "friend",
-       "name": "Bob"
-      }
-     },
-     "covers": true,
      "where": null,
-     "label": "End a friendship",
+     "label": "Remove my hidden listing",
+     "under": "Directories",
      "important": false
     },
     {
@@ -1467,30 +1498,25 @@
       }
      },
      "covers": true,
-     "where": "menu",
+     "where": null,
      "label": "Make a signed item",
+     "under": "Signed items",
      "important": false
     },
     {
-     "kind": "action",
-     "schema": "publish",
-     "button": "Publish",
-     "sentence": "Alice may publish Prog by signing it",
-     "then": null,
-     "thenIt": null,
-     "me": 1,
-     "arity": 2,
-     "places": {
-      "2": {
-       "typed": true,
-       "look": null,
-       "name": "Prog"
-      }
+     "kind": "list",
+     "title": "Items",
+     "items": {
+      "facts": "item",
+      "keep": null
      },
-     "covers": true,
-     "where": "menu",
-     "label": "Publish an app I wrote",
-     "important": false
+     "with": [],
+     "opens": null,
+     "starts": null,
+     "empty": "No signed items yet.",
+     "look": null,
+     "order": null,
+     "told": false
     },
     {
      "kind": "action",
@@ -1509,8 +1535,9 @@
       }
      },
      "covers": true,
-     "where": "menu",
+     "where": null,
      "label": "Create a ward",
+     "under": "Wards",
      "important": false
     },
     {
@@ -1530,8 +1557,9 @@
       }
      },
      "covers": true,
-     "where": "menu",
+     "where": null,
      "label": "Become a guardian of a ward",
+     "under": "Wards",
      "important": false
     },
     {
@@ -1557,8 +1585,9 @@
       }
      },
      "covers": true,
-     "where": "menu",
+     "where": null,
      "label": "End a guardian's role",
+     "under": "Wards",
      "important": false
     },
     {
@@ -1572,8 +1601,9 @@
      "arity": 2,
      "places": {},
      "covers": true,
-     "where": "menu",
+     "where": null,
      "label": "For my ward: add a contact",
+     "under": "Wards",
      "important": false
     },
     {
@@ -1600,8 +1630,9 @@
       }
      },
      "covers": true,
-     "where": "menu",
+     "where": null,
      "label": "For my ward: end a friendship",
+     "under": "Wards",
      "important": false
     },
     {
@@ -1621,8 +1652,9 @@
       }
      },
      "covers": true,
-     "where": "menu",
+     "where": null,
      "label": "Introduce two wards",
+     "under": "Wards",
      "important": false
     },
     {
@@ -1648,8 +1680,9 @@
       }
      },
      "covers": true,
-     "where": "menu",
+     "where": null,
      "label": "Make two wards friends",
+     "under": "Wards",
      "important": false
     },
     {
@@ -1668,8 +1701,9 @@
       }
      },
      "covers": true,
-     "where": "menu",
+     "where": null,
      "label": "Make two of my wards friends",
+     "under": "Wards",
      "important": false
     },
     {
@@ -1700,15 +1734,21 @@
       }
      },
      "covers": true,
-     "where": "menu",
+     "where": null,
      "label": "Remove an app from a store",
+     "under": "Stores",
      "important": false
     }
-   ]
+   ],
+   "look": null
   },
   "App": {
    "about": {
-    "fact": "installed"
+    "fact": "installed",
+    "names": {
+     "App": 1,
+     "Carol": 2
+    }
    },
    "components": [
     {
@@ -1748,6 +1788,7 @@
      "covers": true,
      "where": null,
      "label": "Invite a friend",
+     "under": null,
      "important": false
     },
     {
@@ -1776,6 +1817,7 @@
      "covers": false,
      "where": null,
      "label": "Send to a friend",
+     "under": null,
      "important": false
     },
     {
@@ -1796,13 +1838,19 @@
      "covers": true,
      "where": null,
      "label": "Remove app",
+     "under": null,
      "important": false
     }
-   ]
+   ],
+   "look": "sheet"
   },
   "Program": {
    "about": {
-    "fact": "program"
+    "fact": "program",
+    "names": {
+     "Prog": 1,
+     "Carol": 2
+    }
    },
    "components": [
     {
@@ -1813,13 +1861,8 @@
      "schema": "install",
      "button": "Install",
      "sentence": "Alice may install Prog of Carol",
-     "then": "IT",
-     "thenIt": {
-      "screen": "App",
-      "pred": "installed",
-      "of": "fact",
-      "from": "Home"
-     },
+     "then": "Home",
+     "thenIt": null,
      "me": 1,
      "arity": 3,
      "places": {
@@ -1835,6 +1878,7 @@
      "covers": true,
      "where": "primary",
      "label": null,
+     "under": null,
      "important": true
     },
     {
@@ -1854,7 +1898,8 @@
      },
      "covers": true,
      "where": null,
-     "label": null,
+     "label": "Install my own",
+     "under": null,
      "important": false
     },
     {
@@ -1883,9 +1928,11 @@
      "covers": true,
      "where": null,
      "label": "Send to a friend",
+     "under": null,
      "important": false
     }
-   ]
+   ],
+   "look": "sheet"
   },
   "Person": {
    "about": {
@@ -1932,6 +1979,7 @@
      "covers": true,
      "where": null,
      "label": null,
+     "under": null,
      "important": false
     },
     {
@@ -1953,6 +2001,7 @@
      "covers": true,
      "where": null,
      "label": "Trust their apps",
+     "under": null,
      "important": false
     },
     {
@@ -1974,6 +2023,7 @@
      "covers": true,
      "where": null,
      "label": "Stop trusting their apps",
+     "under": null,
      "important": false
     },
     {
@@ -1998,6 +2048,7 @@
      "covers": true,
      "where": null,
      "label": "Introduce to a contact",
+     "under": null,
      "important": false
     },
     {
@@ -2022,6 +2073,7 @@
      "covers": true,
      "where": null,
      "label": "Introduce to a contact",
+     "under": null,
      "important": false
     },
     {
@@ -2044,8 +2096,9 @@
       }
      },
      "covers": true,
-     "where": "menu",
+     "where": null,
      "label": "Trust them as a store",
+     "under": "Stores",
      "important": false
     },
     {
@@ -2068,8 +2121,9 @@
       }
      },
      "covers": true,
-     "where": "menu",
+     "where": null,
      "label": "Show our friendship to a contact",
+     "under": "More",
      "important": false
     },
     {
@@ -2094,6 +2148,7 @@
      "covers": true,
      "where": null,
      "label": "Send an item",
+     "under": null,
      "important": false
     },
     {
@@ -2112,8 +2167,9 @@
       }
      },
      "covers": true,
-     "where": "menu",
+     "where": null,
      "label": "Befriend for my ward",
+     "under": "Wards",
      "important": false
     },
     {
@@ -2132,8 +2188,9 @@
       }
      },
      "covers": true,
-     "where": "menu",
+     "where": null,
      "label": "End friendship for my ward",
+     "under": "Wards",
      "important": false
     },
     {
@@ -2152,8 +2209,9 @@
       }
      },
      "covers": true,
-     "where": "menu",
+     "where": null,
      "label": "End friendship",
+     "under": null,
      "important": false
     },
     {
@@ -2172,8 +2230,9 @@
       }
      },
      "covers": true,
-     "where": "menu",
+     "where": null,
      "label": "End friendship",
+     "under": null,
      "important": false
     },
     {
@@ -2192,8 +2251,9 @@
       }
      },
      "covers": true,
-     "where": "menu",
+     "where": null,
      "label": "End friendship with my ward",
+     "under": "Wards",
      "important": false
     },
     {
@@ -2212,8 +2272,9 @@
       }
      },
      "covers": true,
-     "where": "menu",
+     "where": null,
      "label": "Stop being their guardian",
+     "under": "Wards",
      "important": false
     },
     {
@@ -2232,8 +2293,9 @@
       }
      },
      "covers": true,
-     "where": "menu",
+     "where": null,
      "label": "Retire this ward",
+     "under": "Wards",
      "important": false
     },
     {
@@ -2252,8 +2314,9 @@
       }
      },
      "covers": true,
-     "where": "menu",
+     "where": null,
      "label": "Make them a store",
+     "under": "More",
      "important": false
     },
     {
@@ -2272,8 +2335,9 @@
       }
      },
      "covers": true,
-     "where": "menu",
+     "where": null,
      "label": "Make them a meeting server",
+     "under": "More",
      "important": false
     },
     {
@@ -2292,8 +2356,9 @@
       }
      },
      "covers": true,
-     "where": "menu",
+     "where": null,
      "label": "Make them a directory",
+     "under": "More",
      "important": false
     },
     {
@@ -2320,13 +2385,15 @@
       }
      },
      "covers": true,
-     "where": "menu",
+     "where": null,
      "label": "List an app in their store",
+     "under": "Stores",
      "important": false
     }
-   ]
+   ],
+   "look": null
   },
-  "Store": {
+  "Shop": {
    "about": {
     "name": "Dave"
    },
@@ -2342,7 +2409,10 @@
       "store",
       "lists_program",
       "listing_signed"
-     ]
+     ],
+     "labels": {
+      "store": "A store"
+     }
     },
     {
      "kind": "action",
@@ -2374,6 +2444,7 @@
      "covers": true,
      "where": null,
      "label": "Install from a store",
+     "under": "Stores",
      "important": false
     },
     {
@@ -2394,9 +2465,11 @@
      "covers": true,
      "where": null,
      "label": "Stop trusting this store",
+     "under": null,
      "important": false
     }
-   ]
+   ],
+   "look": null
   }
  },
  "personPos": {

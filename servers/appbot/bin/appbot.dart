@@ -21,8 +21,11 @@ Future<void> main(List<String> argv) async {
   DateTime? since;
 
   void line(String l) {
+    // The layer's retries of a handshake to a phone gone away come every few seconds and say nothing new: they are
+    // left out, so that the page keeps what the bot did.
+    if (l.contains('Retransmitting handshake')) return;
     log.add('${DateTime.now().toUtc().toIso8601String().substring(0, 19)} $l');
-    if (log.length > 200) log.removeAt(0);
+    if (log.length > 1000) log.removeAt(0);
     final r = RegExp(r'^READY \S+ ([0-9a-f]{64})').firstMatch(l);
     if (r != null) {
       key = r.group(1);

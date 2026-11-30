@@ -1,5 +1,5 @@
 /// A demo walk of the Grassroots App on two phones in one process (as superapp_apps_test.dart),
-/// drawn as each person sees it: home, and a tab for each installed mini-app (SuperAppScreens),
+/// drawn as each person sees it: home, and a tab for each installed mini-app (GrassrootsShell),
 /// each phone's home in the look of the App contract.  At each step both phones are written as
 /// one PNG where DEMO_SHOTS names a directory.  The persons' answers are given on the cards'
 /// questions as superapp_apps_test.dart gives them; the tabs are tapped.
@@ -14,7 +14,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glp_multiagent/manifests/superapp_ui.dart';
-import 'package:glp_multiagent/superapp_apps.dart';
+import 'package:glp_multiagent/grassroots_shell.dart';
 import 'package:glp_multiagent/superapp_described.dart';
 import 'package:glp_multiagent/superapp_host.dart';
 import 'package:glp_multiagent/ui_runtime/agent_surface.dart';
@@ -131,6 +131,7 @@ void main() {
     final described = CarriedDescriptions.read(programs);
     expect(described.byApp.keys, contains('friendship'));
 
+    final shells = <String, GlobalKey<GrassrootsShellState>>{};
     Widget frame(_Phone p) => Column(children: [
           Padding(
               padding: const EdgeInsets.all(6),
@@ -147,13 +148,17 @@ void main() {
                 debugShowCheckedModeBanner: false,
                 theme: ThemeData(useMaterial3: true, fontFamily: 'Roboto'),
                 home: Scaffold(
-                  body: SuperAppScreens(
-                    key: ValueKey('screens:${p.name}'),
+                  body: KeyedSubtree(
+                   key: ValueKey('screens:${p.name}'),
+                   child: GrassrootsShell(
+                    key: shells.putIfAbsent(p.name, () => GlobalKey<GrassrootsShellState>()),
                     host: p.host,
-                    appScreen: (a, t, surface) => described.wrap(a, surface),
-                    home: Theme(
+                    described: described,
+                    appHome: false,
+                    system: Theme(
                         data: look.theme(fontFamily: 'AppFont'),
-                        child: AgentSurface(agentId: p.name, runtime: p.ui, icon: look.icon)),
+                        child: AgentSurface(agentId: p.name, runtime: p.ui, icon: look.icon, bare: true)),
+                  ),
                   ),
                 ),
               ),
@@ -204,9 +209,17 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
       }
     }
+    // Where a person goes on her phone: 'home' the System program (the super-app's own screen), 'app' App's home,
+    // any other an installed app, opened from home.
     Future<void> tab(_Phone p, String a) async {
-      await tester.tap(find.descendant(
-          of: find.byKey(ValueKey('screens:${p.name}')), matching: find.byKey(ValueKey('superapp:tab:$a'))));
+      final sh = shells[p.name]!.currentState!;
+      if (a == 'home') {
+        sh.system();
+      } else if (a == 'app') {
+        sh.home();
+      } else {
+        sh.open(a);
+      }
       await tester.pump();
     }
 

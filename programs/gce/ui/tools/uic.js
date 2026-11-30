@@ -65,18 +65,22 @@ function compile(sim, text, platformText, lookText) {
         const e = sch && (sch.pre || []).find(x => (sim.env || []).includes(x.p) && !x.neg && x.args[0] === who && x.args.slice(1).includes(nm));
         if (e) places[k] = {env: e.p, name: nm};
       }
-      return {kind: 'action', schema: a.name, button: c.button, sentence: c.said || (C.components.find(x => x.act === c.act && x.said) || {}).said || null, then: c.then || null, thenIt: c.thenIt ? {screen: c.thenIt.screen, pred: c.thenIt.pred, of: c.thenIt.of, from: c.thenIt.from} : null, me, arity, places, covers: !!(R.comps[c.id] && R.comps[c.id].ok), where: (lookOf(c.button) || {}).as || null, label: (lookOf(c.button) || {}).label || null, important: !!(lookOf(c.button) || {}).important};
+      return {kind: 'action', schema: a.name, button: c.button, sentence: c.said || (C.components.find(x => x.act === c.act && x.said) || {}).said || null, then: c.then || null, thenIt: c.thenIt ? {screen: c.thenIt.screen, pred: c.thenIt.pred, of: c.thenIt.of, from: c.thenIt.from} : null, me, arity, places, covers: !!(R.comps[c.id] && R.comps[c.id].ok), where: (lookOf(c.button) || {}).as || null, label: (lookOf(c.button) || {}).label || null, under: (lookOf(c.button) || {}).under || null, important: !!(lookOf(c.button) || {}).important};
     };
     for (const c of C.components) {
       if (c.hidden) continue;
       if (c.kind === 'inbox') comps.push({kind: 'questions'});
-      else if (c.kind === 'details') comps.push({kind: 'show', of: c.about, pos: c.pos, preds: c.shows});
+      else if (c.kind === 'details') {
+        /* a fact's words where the UI style gives them (open_place IS CALLED "...") */
+        const labels = Object.fromEntries(c.shows.filter(p => (LK.of[p] || {}).label).map(p => [p, LK.of[p].label]));
+        comps.push({kind: 'show', of: c.about, pos: c.pos, preds: c.shows, ...(Object.keys(labels).length ? {labels} : {})});
+      }
       else if (c.kind === 'thread') comps.push({kind: 'thread', preds: c.shows});
-      else if (c.kind === 'list') comps.push({kind: 'list', title: c.title, items: c.items.named ? {everyone: true} : c.items.pred ? {from: c.items.pred} : {facts: c.items.atoms, keep: c.items.within ? c.items.within.pos : null}, with: c.shows || [], opens: c.opens || null, look: (lookOf(c.title) || {}).as || null, order: (lookOf(c.title) || {}).order || null, told: !!(lookOf(c.title) || {}).told});
-      else if (c.kind === 'chain') comps.push({kind: 'chain', button: c.button, label: (lookOf(c.button) || {}).label || null, steps: (c.stepIds || []).map(id => action(C.components.find(x => x.id === id))), then: c.then || null, thenIt: c.thenIt ? {screen: c.thenIt.screen, pred: c.thenIt.pred, of: c.thenIt.of, from: c.thenIt.from} : null, important: !!(lookOf(c.button) || {}).important, where: (lookOf(c.button) || {}).as || null, places: action(C.components.find(x => x.id === c.stepIds[0])).places});
+      else if (c.kind === 'list') comps.push({kind: 'list', title: c.title, items: c.items.named ? {everyone: true} : c.items.pred ? {from: c.items.pred} : {facts: c.items.atoms, keep: c.items.within ? c.items.within.pos : null}, with: c.shows || [], opens: c.opens || null, starts: c.startsAt || null, empty: (lookOf(c.title) || {}).empty || null, look: (lookOf(c.title) || {}).as || null, order: (lookOf(c.title) || {}).order || null, told: !!(lookOf(c.title) || {}).told});
+      else if (c.kind === 'chain') comps.push({kind: 'chain', button: c.button, label: (lookOf(c.button) || {}).label || null, steps: (c.stepIds || []).map(id => action(C.components.find(x => x.id === id))), then: c.then || null, thenIt: c.thenIt ? {screen: c.thenIt.screen, pred: c.thenIt.pred, of: c.thenIt.of, from: c.thenIt.from} : null, important: !!(lookOf(c.button) || {}).important, where: (lookOf(c.button) || {}).as || null, under: (lookOf(c.button) || {}).under || null, places: action(C.components.find(x => x.id === c.stepIds[0])).places});
       else if (c.kind === 'action' && c.act) comps.push(action(c));
     }
-    screens[name] = {about: C.aboutPred ? {fact: C.aboutPred, names: C.names} : C.aboutName ? {name: C.aboutName} : null, components: comps};
+    screens[name] = {about: C.aboutPred ? {fact: C.aboutPred, names: C.names} : C.aboutName ? {name: C.aboutName} : null, components: comps, look: (LK.of[name] || {}).as === 'sheet' ? 'sheet' : null};
   }
   /* the contract's acts as operators on predicates, for the way to an important act: what each adds and removes
      for the person who takes it, and, for each predicate, the acts that add it, by her or by someone else */

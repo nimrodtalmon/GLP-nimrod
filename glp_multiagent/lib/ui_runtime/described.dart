@@ -88,8 +88,15 @@ class UiComponent {
   int get me => j['me'] as int;
   int get arity => j['arity'] as int;
 
-  /// The look of an action, `menu`, `bar` or `primary`, and of a list, `grid`, `rows` or `chips`.
+  /// The look of an action, `menu`, `bar` or `primary`, and of a list, `grid`, `rows`, `chips` or `icons`.
   String? get where => j['where'] as String?;
+
+  /// STARTS: the position of the value, in each of the list's facts, that is a program the person has; a tap on
+  /// the item starts it (the host opens it), and holding it opens the list's screen about it.
+  int? get starts => j['starts'] as int?;
+
+  /// The heading the UI style puts an action under among its screen's actions (UNDER "a heading").
+  String? get under => j['under'] as String?;
   String? get look => j['look'] as String?;
   Map<int, PlaceSource> get places => {
         for (final e in (j['places'] as Map<String, dynamic>).entries)
@@ -108,7 +115,10 @@ class UiScreen {
 
   /// For a screen about a fact: the names its sentence gives the fact's arguments, each by its position.
   final Map<String, int> names;
-  const UiScreen(this.name, this.about, this.fact, this.components, [this.names = const {}]);
+
+  /// Whether the UI style draws the screen as a sheet (A SHEET), over the screen it is opened from.
+  final bool sheet;
+  const UiScreen(this.name, this.about, this.fact, this.components, [this.names = const {}, this.sheet = false]);
 }
 
 /// What an act does to the facts of the persons it binds, from the contract's effects: the predicates of the facts
@@ -165,7 +175,7 @@ class UiDescription {
       ], {
         for (final n in ((about?['names'] ?? const <String, dynamic>{}) as Map<String, dynamic>).entries)
           if (n.value is int) n.key: n.value as int
-      });
+      }, s['look'] == 'sheet');
     }
     return UiDescription(j['start'] as String, screens, {
       for (final e in ((j['personPos'] ?? const <String, dynamic>{}) as Map<String, dynamic>).entries)
@@ -264,13 +274,44 @@ class DescribedUi extends InheritedWidget {
   final List<String> where;
   /// The drawing programs the UI style names, where the host gives them ([Pictures]).
   final Pictures? pictures;
-  const DescribedUi({super.key, required this.ui, this.rules, this.where = const [], this.pictures, required super.child});
+
+  /// The host's hooks, where it is a device that runs programs ([DescribedHost]).
+  final DescribedHost? host;
+  const DescribedUi({super.key, required this.ui, this.rules, this.where = const [], this.pictures, this.host, required super.child});
 
   static DescribedUi? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<DescribedUi>();
 
   @override
-  bool updateShouldNotify(DescribedUi old) => old.ui != ui || old.rules != rules || old.where != where || old.pictures != pictures;
+  bool updateShouldNotify(DescribedUi old) => old.ui != ui || old.rules != rules || old.where != where || old.pictures != pictures || old.host != host;
+}
+
+/// A program the device itself carries, shown among the items a list STARTS: its name, its mark, and how it starts.
+typedef DeviceProgram = ({String label, IconData icon, VoidCallback start});
+
+/// What the host of a described app does for it, where the host is a device that runs programs (the super-app):
+/// starts a program the person has (a list's STARTS), leaves the app for the device's home (Back on its start
+/// screen), shares the app (its sheet on the device's home), and tells how many things wait in a program.
+class DescribedHost {
+  /// Starts the program [program], a value of a fact of the person's (STARTS).
+  final void Function(GTerm program)? start;
+
+  /// Leaves the app, back to the device's home: Back on the app's start screen.
+  final VoidCallback? exit;
+
+  /// Shares the app: the device's sheet about it, from the app's own header.
+  final VoidCallback? share;
+
+  /// How many things wait for the person in the program [program]: questions to answer, messages unread.
+  final int Function(GTerm program)? waiting;
+
+  /// The device's own programs, shown after the items of a list that STARTS.
+  final List<DeviceProgram> programs;
+
+  /// A program the device asks to show its screen of (OPENS from a list that STARTS it): set, and the screen opens
+  /// about the item whose program has the same title; it is cleared once open.
+  final ValueNotifier<GTerm?>? focus;
+  const DescribedHost({this.start, this.exit, this.share, this.waiting, this.programs = const [], this.focus});
 }
 
 /// The key of a control of a described screen.
@@ -298,6 +339,9 @@ class DescribedScreen extends StatefulWidget {
 
   /// The drawing programs, where the host gives them: a value the UI style draws is drawn by its program.
   final Pictures? pictures;
+
+  /// The device's hooks, where the host is one ([DescribedHost]).
+  final DescribedHost? host;
   const DescribedScreen(
       {super.key,
       required this.ui,
@@ -306,7 +350,8 @@ class DescribedScreen extends StatefulWidget {
       required this.questions,
       this.rules,
       this.where = const [],
-      this.pictures});
+      this.pictures,
+      this.host});
 
   @override
   State<DescribedScreen> createState() => _DescribedScreenState();
@@ -997,24 +1042,6 @@ class _DescribedScreenState extends State<DescribedScreen> {
             ]),
           ));
 
-  /// The line that says where the person is, each step a tap back to it.
-  Widget _crumbLine(List<(String, VoidCallback?)> crumbs, ThemeData theme) {
-    final small = theme.textTheme.bodySmall?.copyWith(color: Colors.grey.shade600, fontSize: 11.5);
-    return SingleChildScrollView(
-      key: describedKey('where'),
-      scrollDirection: Axis.horizontal,
-      child: Row(children: [
-        for (var i = 0; i < crumbs.length; i++) ...[
-          if (i > 0) Text('  ›  ', style: small?.copyWith(color: Colors.grey.shade400)),
-          crumbs[i].$2 == null
-              ? Text(crumbs[i].$1, style: small)
-              : GestureDetector(
-                  key: describedKey('where:$i'), onTap: crumbs[i].$2, child: Text(crumbs[i].$1, style: small?.copyWith(color: Colors.grey.shade800))),
-        ],
-      ]),
-    );
-  }
-
   /// [button] lit, where a hint sent the person here for the action [label].
   Widget _lit(String label, Widget button) => label != _glow
       ? button
@@ -1053,6 +1080,8 @@ class _DescribedScreenState extends State<DescribedScreen> {
   @override
   void initState() {
     super.initState();
+    widget.host?.focus?.addListener(_focused);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _focused());
     // What is there when the screens open is not news.
     for (final (a, _) in c0.lines(_threadPreds, null)) {
       _seen.add(formatTerm(a));
@@ -1065,14 +1094,45 @@ class _DescribedScreenState extends State<DescribedScreen> {
     }
   }
 
+  /// The device asked for a program's screen ([DescribedHost.focus]): opened about the first item of a list that
+  /// STARTS a program of that title.
+  void _focused() {
+    final f = widget.host?.focus;
+    final p = f?.value;
+    if (p == null || !mounted) return;
+    final want = _titleOf(p);
+    for (final comp in widget.ui.screens[widget.ui.start]?.components ?? const <UiComponent>[]) {
+      final opens = comp.j['opens'] as String?;
+      if (comp.kind != 'list' || comp.starts == null || opens == null) continue;
+      for (final it in c0.items(comp, null)) {
+        final xs = c0.args(it);
+        if (comp.starts! <= xs.length && _titleOf(xs[comp.starts! - 1]) == want) {
+          f!.value = null;
+          setState(() => _stack
+            ..clear()
+            ..add((widget.ui.start, null))
+            ..add((opens, it)));
+          return;
+        }
+      }
+    }
+  }
+
   @override
   void didUpdateWidget(DescribedScreen old) {
     super.didUpdateWidget(old);
+    if (old.host?.focus != widget.host?.focus) {
+      old.host?.focus?.removeListener(_focused);
+      widget.host?.focus?.addListener(_focused);
+    }
+    // A program asked for before its item was there opens once it is.
+    if (widget.host?.focus?.value != null) WidgetsBinding.instance.addPostFrameCallback((_) => _focused());
     if (!identical(old.state, widget.state)) _observe();
   }
 
   @override
   void dispose() {
+    widget.host?.focus?.removeListener(_focused);
     for (final c in _fields.values) {
       c.dispose();
     }
@@ -1093,9 +1153,18 @@ class _DescribedScreenState extends State<DescribedScreen> {
       }.toList();
 
   void _note(String text, {bool bad = false}) {
+    // Keys said by their names: the person's own as "you".
+    text = text.replaceAllMapped(RegExp(r'[0-9a-fA-F]{64}'), (m) {
+      final k = GAtom(m[0]!.toLowerCase());
+      if (c0.same(k, s.me)) return 'you';
+      return PersonNames.of(k) ?? '${m[0]!.substring(0, 6)}…';
+    });
+    if (text.isNotEmpty) text = text[0].toUpperCase() + text.substring(1);
     final n = (text: text, bad: bad);
+    // One good note at a time: a new one takes the place of the last.
+    if (!bad) _notes.removeWhere((m) => !m.bad);
     _notes.add(n);
-    _timers.add(Timer(const Duration(seconds: 8), () {
+    _timers.add(Timer(Duration(seconds: bad ? 8 : 4), () {
       if (mounted) setState(() => _notes.remove(n));
     }));
   }
@@ -1202,7 +1271,9 @@ class _DescribedScreenState extends State<DescribedScreen> {
     final ways = c.ways(step, act, q.subject);
     final w = [...ways, <int, GTerm>{}].firstWhere((w) => at.entries.every((e) => w[e.key] == null || c.same(w[e.key]!, e.value)));
     final r = c.request(act, {...w, ...at});
-    if (r == null) return _note('${step.label}: not allowed now', bad: true);
+    // A later step not allowed once the first is done is one whose outcome holds already (friends already): the
+    // chain ends there, and nothing is said.
+    if (r == null) return;
     _propose(r, step.label, then: q.then, thenIt: q.thenIt, rest: q.rest.sublist(1), named: q.named, subject: q.subject);
   }
 
@@ -1289,6 +1360,7 @@ class _DescribedScreenState extends State<DescribedScreen> {
         },
         textValue: (f, t) => c0.textValue(f, t, schema: act.schema),
         picture: (n) => widget.pictures?.of(n),
+        mark: (t) => _avatar(t, r: 18),
         submit: (w, given) {
           final vals = {...w, ...given}, r = c0.request(act, vals);
           if (r == null) return false;
@@ -1304,6 +1376,20 @@ class _DescribedScreenState extends State<DescribedScreen> {
 
   /// An avatar: a person's initial in a colour of its own, a value's in grey.
   Widget _avatar(GTerm t, {double r = 18}) {
+    // A program: its mark, as on the phone's home.
+    final title = _utterance(t);
+    if (title != null) {
+      final m = _appMark(title);
+      return Container(
+        width: r * 2,
+        height: r * 2,
+        decoration: BoxDecoration(color: m?.$2 ?? Colors.blueGrey.shade400, borderRadius: BorderRadius.circular(r * .55)),
+        alignment: Alignment.center,
+        child: m != null
+            ? Icon(m.$1, color: Colors.white, size: r)
+            : Text(title.isEmpty ? '?' : title[0].toUpperCase(), style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: r * .9)),
+      );
+    }
     final mine = c0.same(t, s.me);
     final name = mine ? (PersonNames.of(t) ?? displayText(t)) : c0.show(t), person = mine || c0.everyone().any((x) => c0.same(x, t));
     const colors = [Color(0xFFEF6F4F), Color(0xFF2A9D8F), Color(0xFF8E63CF), Color(0xFFE0A030), Color(0xFF3B82C4)];
@@ -1372,11 +1458,41 @@ class _DescribedScreenState extends State<DescribedScreen> {
         }
       }
     }
-    final (name, subject) = _stack.last;
+    final (top, topSubject) = _stack.last;
+    // A screen the UI style draws as a sheet is drawn over the one it was opened from, which shows dimmed behind it.
+    if (ui.screens[top]!.sheet && _stack.length > 1) {
+      final (under, underSubject) = _stack[_stack.length - 2];
+      void close() => setState(() {
+            _stack.removeLast();
+            _glow = null;
+          });
+      return Stack(children: [
+        _page(context, under, underSubject, depth: _stack.length - 2),
+        Positioned.fill(
+            child: GestureDetector(key: describedKey('sheet:barrier'), onTap: close, child: const ColoredBox(color: Color(0x66000000)))),
+        Align(
+          alignment: Alignment.bottomCenter,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .82),
+            child: ClipRRect(
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+              child: _page(context, top, topSubject, depth: _stack.length - 1, sheet: true, onClose: close),
+            ),
+          ),
+        ),
+      ]);
+    }
+    return _page(context, top, topSubject, depth: _stack.length - 1);
+  }
+
+  /// A screen of the description, about [subject], [depth] screens from the start; drawn as a sheet, where
+  /// [sheet], fitting its content, with [onClose] closing it.
+  Widget _page(BuildContext context, String name, GTerm? subject, {required int depth, bool sheet = false, VoidCallback? onClose}) {
+    final ui = widget.ui;
     final scr = ui.screens[name]!;
     final theme = Theme.of(context), muted = TextStyle(color: Colors.grey.shade600, fontSize: 13);
     final c = c0;
-    final body = <Widget>[], actions = <Widget>[], primary = <Widget>[], menu = <(String, VoidCallback)>[];
+    final body = <Widget>[], primary = <Widget>[];
     Widget? composer;
     final thread = scr.components.any((x) => x.kind == 'thread');
     final here = '$name|${subject == null ? '' : c.key(subject)}';
@@ -1499,6 +1615,9 @@ class _DescribedScreenState extends State<DescribedScreen> {
     final hintCards = <Widget>[];
     // An empty screen points to where to start: its first marked action, or else its first.
     var lists = 0, filled = 0, emptyAt = -1, emptyFills = false;
+    // The actions offered here as rows, each under its heading (UNDER; "More" for those IN THE MENU), those that end
+    // something last; on a conversation they are on its info sheet.
+    final rows = <({String? under, String label, VoidCallback go, Key key, bool ends})>[];
     String? firstMarked, firstAction;
     body.addAll(pics);
     for (final (i, (comp, rest)) in comps.indexed) {
@@ -1571,6 +1690,43 @@ class _DescribedScreenState extends State<DescribedScreen> {
           final items = c.ordered(comp, c.items(comp, subject));
           final opens = comp.j['opens'] as String?;
           final isFact = comp.j['items']['facts'] != null;
+          // ICONS: a phone's apps, a grid of marks with names; an item that STARTS a program starts it at a tap, and
+          // its screen (OPENS) is reached by holding it.  On the start screen the landmarks and the device's own
+          // programs follow, where the UI style puts the landmarks among the icons.
+          if (comp.look == 'icons') {
+            final host = widget.host;
+            final tiles = <Widget>[
+              for (final it in items)
+                Builder(builder: (_) {
+                  final at = comp.starts, xs = isFact ? c.args(it) : const <GTerm>[];
+                  final prog = at != null && at <= xs.length ? xs[at - 1] : null;
+                  final label = _titleOf(prog ?? (xs.isNotEmpty ? xs.first : it));
+                  void openIt() => setState(() => _stack.add((opens!, it)));
+                  final mark = _appMark(label);
+                  return _appIcon(describedKey('icon:${c.key(it)}'), label,
+                      icon: mark?.$1,
+                      tone: mark?.$2,
+                      waiting: prog == null ? 0 : (host?.waiting?.call(prog) ?? 0),
+                      onTap: prog != null && host?.start != null ? () => host!.start!(prog) : opens == null ? null : openIt,
+                      onHold: opens == null ? null : openIt);
+                }),
+            ];
+            if (items.isEmpty) {
+              body.add(Padding(
+                  key: describedKey('empty:${comp.j['title']}'),
+                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+                  child: Text(comp.j['empty'] is String ? comp.j['empty'] as String : 'None yet.', style: muted)));
+            }
+            if (tiles.isNotEmpty) body.add(Padding(padding: const EdgeInsets.fromLTRB(8, 16, 8, 8), child: _grid(tiles)));
+            lists++;
+            if (items.isNotEmpty) filled++;
+            break;
+          }
+          // An empty list after the first is left out: the screen says what is there, not all that might be.
+          if (items.isEmpty && lists > 0) {
+            lists++;
+            break;
+          }
           body.add(Padding(
             padding: const EdgeInsets.fromLTRB(16, 18, 16, 6),
             child: Text((comp.j['title'] as String).toUpperCase(),
@@ -1588,7 +1744,7 @@ class _DescribedScreenState extends State<DescribedScreen> {
             body.add(Padding(
                 key: describedKey('empty:${comp.j['title']}'),
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-                child: Text(comp.j['empty'] is String ? comp.j['empty'] as String : 'None yet.$fill', style: muted)));
+                child: Text(comp.j['empty'] is String ? comp.j['empty'] as String : 'None yet.', style: muted)));
           }
           // The conversation a list item opens, whose new lines mark the item.
           final talk = opens == null ? null : ui.screens[opens];
@@ -1721,25 +1877,26 @@ class _DescribedScreenState extends State<DescribedScreen> {
           if (comp.where == 'primary') firstMarked ??= comp.label;
           if (comp.where != 'menu') firstAction ??= comp.label;
           final k = describedKey('${UiDescription.keyOf(comp)}${subject == null ? '' : ':${c.key(subject)}'}');
-          // The look puts an action in the menu, in the bar, or first and marked; on a conversation, the menu.
-          final where = comp.where ?? (thread ? 'menu' : 'bar');
-          if (where == 'menu') {
-            // The menu's actions are marked on the screen, so that a walk finds what it offers.
-            menu.add((comp.label, go));
-            body.add(SizedBox.shrink(key: k));
-          } else if (where == 'primary') {
-            primary.add(_lit(comp.label, FilledButton(key: k, onPressed: open ? go : null, child: Text(comp.label))));
-          } else {
-            actions.add(_lit(
+          // PRIMARY: the screen's one big button at the bottom; every other action a row, under its heading.
+          if (comp.where == 'primary') {
+            primary.add(_lit(
                 comp.label,
-                actions.whereType<ButtonStyleButton>().isEmpty && primary.isEmpty && comp.where == null
-                    ? FilledButton(key: k, onPressed: open ? go : null, child: Text(comp.label))
-                    : OutlinedButton(key: k, onPressed: open ? go : null, child: Text(comp.label))));
+                FilledButton.icon(
+                    key: k,
+                    style: FilledButton.styleFrom(minimumSize: const Size(0, 52), padding: const EdgeInsets.symmetric(horizontal: 20), shape: const StadiumBorder(), textStyle: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+                    onPressed: open ? go : null,
+                    icon: Icon(_actionMark(comp.label)),
+                    label: Text(comp.label, maxLines: 1, overflow: TextOverflow.ellipsis))));
+          } else {
+            // Two acts under one label are one row, the first.
+            if (!rows.any((r) => r.label == comp.label)) {
+              rows.add((under: comp.under ?? (comp.where == 'menu' ? 'More' : null), label: comp.label, go: go, key: k, ends: _ends(comp.label)));
+            }
           }
       }
     }
     final start = firstMarked ?? firstAction;
-    if (lists > 0 && filled == 0 && emptyAt >= 0) {
+    if (name == ui.start && lists > 0 && filled == 0 && emptyAt >= 0) {
       final h = Padding(
           key: describedKey('hint'),
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
@@ -1775,160 +1932,400 @@ class _DescribedScreenState extends State<DescribedScreen> {
             ]),
           ));
     }
-    final title = subject == null
-        ? c.show(s.me) == 'you' ? (PersonNames.of(s.me) ?? displayText(s.me)) : c.show(s.me)
-        : c.show(scr.fact != null && c.args(subject).isNotEmpty ? c.args(subject).first : subject);
-    final shown = title.isEmpty ? title : title[0].toUpperCase() + title.substring(1);
-    // The landmarks, with the start screen, placed as the UI style says: on top, at the bottom or in a menu.
-    final marks = ui.landmarks.isEmpty ? const <String>[] : [ui.start, ...ui.landmarks], placed = ui.look['landmarks'] ?? 'top';
-    void land(String l) => setState(() => _stack
-      ..clear()
-      ..add((l, null)));
-    // Where the person is: the host's names, then the screens she came through, each a step back, then this one.
-    final crumbs = <(String, VoidCallback?)>[
-      for (final w in widget.where) (w, null),
-      for (var i = 0; i < _stack.length - 1; i++)
-        if (i > 0 || _stack[i].$1 != ui.start || _stack[i].$2 != null)
-          (
-            _stack[i].$2 == null ? _stack[i].$1 : '${_stack[i].$1} ${c.show(_stack[i].$2!)}',
-            () => setState(() {
-                  _stack.removeRange(i + 1, _stack.length);
-                  _glow = null;
-                })
-          ),
-      if (_stack.length > 1 || name != ui.start) (name, null),
+    // The actions, as rows: those under no heading first, then each heading's, those that end something last.
+    Widget rowTile(({String? under, String label, VoidCallback go, Key key, bool ends}) r) => _lit(
+        r.label,
+        ListTile(
+          key: r.key,
+          enabled: open,
+          leading: Icon(_actionMark(r.label), color: r.ends ? Colors.red.shade700 : theme.colorScheme.primary),
+          title: Text(r.label, style: TextStyle(color: r.ends ? Colors.red.shade700 : null, fontWeight: FontWeight.w500)),
+          trailing: Icon(Icons.chevron_right, color: Colors.grey.shade400),
+          onTap: r.go,
+        ));
+    // Each heading's rows together, those that end something last in it; those under no heading first, but the
+    // ones that end something, which close the screen.
+    final heads = <String?>[null, for (final r in rows) if (r.under != null) r.under].toSet().toList();
+    final groups = <(String?, List<Widget>)>[
+      for (final h in heads)
+        (h, [for (final r in rows) if (r.under == h && !(h == null && r.ends)) r].where((r) => !r.ends).followedBy([for (final r in rows) if (h != null && r.under == h && r.ends) r]).map(rowTile).toList()),
+      (null, [for (final r in rows) if (r.under == null && r.ends) rowTile(r)]),
+    ].where((g) => g.$2.isNotEmpty).toList();
+    final actionCards = <Widget>[
+      for (final (h, tiles) in groups) ...[
+        if (h != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 6),
+            child: Text(h.toUpperCase(),
+                style: theme.textTheme.labelSmall?.copyWith(color: Colors.grey.shade600, letterSpacing: .9, fontWeight: FontWeight.w600)),
+          )
+        else
+          const SizedBox(height: 12),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Material(
+          color: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: Colors.grey.shade200)),
+          clipBehavior: Clip.antiAlias,
+          child: Column(children: [
+            for (final (i, t) in tiles.indexed) ...[if (i > 0) Divider(height: 1, indent: 56, color: Colors.grey.shade200), t],
+          ]),
+        )),
+      ],
     ];
-    if (widget.where.isNotEmpty && _stack.length > 1) {
-      crumbs[widget.where.length - 1] = (
-        widget.where.last,
-        () => setState(() {
-              _stack.removeRange(1, _stack.length);
-              _glow = null;
-            })
-      );
+    // On a conversation the actions are on its info sheet, so that the talk stays whole; elsewhere they follow the
+    // screen's content.
+    if (!thread) {
+      body.addAll(actionCards);
+    } else {
+      for (final r in rows) {
+        body.add(SizedBox.shrink(key: ValueKey('${(r.key as ValueKey<String>).value}:row')));
+      }
     }
-    return Theme(
-      data: _looked(theme),
-      child: ColoredBox(
-      color: _background(),
-      child: Column(children: [
+    void info() => showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        builder: (ctx) => SafeArea(
+            child: SingleChildScrollView(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: Column(mainAxisSize: MainAxisSize.min, children: actionCards)))).then((_) {
+          if (mounted) setState(() {});
+        });
+    // Landmarks as icons (LANDMARKS ARE ICONS): on the start screen, in the dock at its foot, with the device's own
+    // programs; every other screen goes back to it.
+    final dock = name == ui.start && subject == null && ui.look['landmarks'] == 'icons'
+        ? <Widget>[
+            for (final l in ui.landmarks) _appIcon(describedKey('landmark:$l'), l, icon: _markOf(l), tone: _toneOf(_markOf(l)), onTap: () => _land(l), small: true),
+            for (final d in widget.host?.programs ?? const <DeviceProgram>[])
+              _appIcon(describedKey('device:${d.label}'), d.label, icon: d.icon, tone: Colors.blueGrey.shade600, onTap: d.start, small: true),
+          ]
+        : const <Widget>[];
+    final host = widget.host;
+    final isStart = name == ui.start && subject == null;
+    final isLandmark = subject == null && ui.landmarks.contains(name);
+    // What the header names: on the start screen of an app the device runs, the app; on the start screen of home,
+    // the person; on a landmark, the landmark; on any other screen, what it is about.
+    final appName = widget.where.isNotEmpty ? widget.where.last : null;
+    final title = isLandmark
+        ? name
+        : isStart
+            ? (host?.exit != null && appName != null ? appName : (PersonNames.of(s.me) ?? displayText(s.me)))
+            : c.show(scr.fact != null && c.args(subject!).isNotEmpty ? c.args(subject).first : subject!);
+    final shown = title.isEmpty ? title : title[0].toUpperCase() + title.substring(1);
+    // On a fact's screen, the others it names: "with Bob".
+    final people = c.everyone();
+    final others = scr.fact == null || subject == null
+        ? const <GTerm>[]
+        : [for (final x in c.args(subject)) if (!c.same(x, s.me) && people.any((p) => c.same(p, x))) x];
+    final subtitle = others.isEmpty ? null : 'with ${others.map(c.show).join(', ')}';
+    // The landmarks, with the start screen, placed as the UI style says: on top or at the bottom (ICONS: on the
+    // start screen, among its icons; a landmark goes back to it).
+    final marks = ui.landmarks.isEmpty || ui.look['landmarks'] == 'icons' ? const <String>[] : [ui.start, ...ui.landmarks];
+    final placed = ui.look['landmarks'] ?? 'top';
+    void back() => setState(() {
+          if (sheet) {
+            _stack.removeLast();
+          } else if (isLandmark) {
+            _stack
+              ..clear()
+              ..add((ui.start, null));
+          } else {
+            _stack.removeLast();
+          }
+          _glow = null;
+        });
+    final canBack = sheet || depth > 0 || isLandmark;
+    final exit = !canBack && host?.exit != null ? host!.exit : null;
+    final header = Material(
+      color: Colors.white,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 60),
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        decoration: sheet ? null : BoxDecoration(border: Border(bottom: BorderSide(color: Colors.grey.shade200))),
+        child: Row(children: [
+          if (sheet)
+            const SizedBox(width: 16)
+          else if (canBack || exit != null)
+            IconButton(
+                key: describedKey(canBack ? 'back' : 'exit'),
+                tooltip: canBack ? 'Back' : 'Home',
+                icon: const Icon(Icons.arrow_back_ios_new, size: 18),
+                onPressed: canBack ? back : exit)
+          else
+            const SizedBox(width: 14),
+          if (isStart && exit == null && !isLandmark)
+            _avatar(s.me, r: 18)
+          else if (!isLandmark && !isStart)
+            _avatar(scr.fact != null && c.args(subject!).isNotEmpty ? c.args(subject).first : subject!, r: 16),
+          const SizedBox(width: 10),
+          Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            Text(isStart && exit == null && !isLandmark ? 'Hi, $shown' : shown,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: (sheet ? theme.textTheme.titleMedium : theme.textTheme.titleLarge)?.copyWith(fontWeight: FontWeight.w700)),
+            if (subtitle != null) Text(subtitle, style: TextStyle(color: Colors.grey.shade600, fontSize: 13)),
+          ])),
+          if (isStart && exit == null && ui.scanned)
+            IconButton(key: describedKey('mycode'), tooltip: 'My code', icon: const Icon(Icons.qr_code), onPressed: _myCode),
+          if (isStart && exit != null && host?.share != null)
+            IconButton(key: describedKey('share'), tooltip: 'Share this app', icon: const Icon(Icons.ios_share), onPressed: host!.share),
+          if (thread && rows.isNotEmpty)
+            IconButton(key: describedKey('info'), tooltip: 'More', icon: const Icon(Icons.info_outline), onPressed: info),
+          if (!sheet) IconButton(key: describedKey('help'), tooltip: 'Help', icon: const Icon(Icons.help_outline), onPressed: _help),
+          if (sheet)
+            IconButton(key: describedKey('close'), tooltip: 'Close', icon: const Icon(Icons.close), onPressed: onClose ?? back),
+        ]),
+      ),
+    );
+    void land(String l) => _land(l);
+    final content = <Widget>[
+      if (sheet) Center(child: Container(margin: const EdgeInsets.only(top: 8), width: 36, height: 4, decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2)))),
+      header,
+      if (marks.isNotEmpty && placed == 'top')
         Material(
           color: Colors.white,
-          child: Container(
-            // At least the bar's height, and taller where the subject's line wraps (a key is shown whole).
-            constraints: BoxConstraints(minHeight: crumbs.length > 1 ? 64 : 56),
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Colors.grey.shade200))),
-            child: Row(children: [
-              if (_stack.length > 1)
-                IconButton(
-                    key: describedKey('back'),
-                    icon: const Icon(Icons.arrow_back_ios_new, size: 18),
-                    onPressed: () => setState(() {
-                          _stack.removeLast();
-                          _glow = null;
-                        }))
-              else
-                const SizedBox(width: 14),
-              _avatar(subject == null ? s.me : (scr.fact != null && c.args(subject).isNotEmpty ? c.args(subject).first : subject), r: 16),
-              const SizedBox(width: 10),
-              Expanded(
-                  child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                if (crumbs.length > 1) _crumbLine(crumbs, theme),
-                Text(shown, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
-              ])),
-              if (name == ui.start && ui.scanned)
-                IconButton(key: describedKey('mycode'), tooltip: 'My code', icon: const Icon(Icons.qr_code), onPressed: _myCode),
-              IconButton(key: describedKey('help'), tooltip: 'Help', icon: const Icon(Icons.help_outline), onPressed: _help),
-              if (marks.isNotEmpty && placed == 'menu')
-                PopupMenuButton<String>(
-                  key: describedKey('landmarks'),
-                  icon: const Icon(Icons.menu),
-                  onSelected: land,
-                  itemBuilder: (_) => [for (final l in marks) PopupMenuItem(value: l, child: Text(l))],
-                ),
-              if (menu.isNotEmpty)
-                PopupMenuButton<int>(
-                  key: describedKey('menu'),
-                  icon: const Icon(Icons.more_horiz),
-                  onSelected: (i) => menu[i].$2(),
-                  itemBuilder: (_) => [for (var i = 0; i < menu.length; i++) PopupMenuItem(value: i, child: Text(menu[i].$1))],
-                ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+            child: Wrap(spacing: 6, children: [
+              for (final l in marks)
+                ChoiceChip(key: describedKey('landmark:$l'), label: Text(l), selected: name == l, onSelected: (_) => land(l)),
             ]),
           ),
         ),
-        if (marks.isNotEmpty && placed == 'top')
-          Material(
-            color: Colors.white,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
-              child: Wrap(spacing: 6, children: [
+      if (sheet)
+        Flexible(child: ListView(shrinkWrap: true, padding: const EdgeInsets.only(bottom: 10), children: body))
+      else
+        Expanded(child: ListView(padding: const EdgeInsets.only(bottom: 10), children: body)),
+      // The notes, above the big button.
+      if (_notes.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+          child: Column(children: [
+            for (final (i, n) in _notes.indexed)
+              Container(
+                key: describedKey('note:$i'),
+                margin: const EdgeInsets.only(top: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                decoration: BoxDecoration(color: n.bad ? Colors.red.shade700 : const Color(0xFF323232), borderRadius: BorderRadius.circular(22)),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(n.bad ? Icons.error_outline : Icons.check_circle, size: 18, color: Colors.white),
+                  const SizedBox(width: 8),
+                  Flexible(child: Text(n.text, style: const TextStyle(fontSize: 13.5, color: Colors.white))),
+                ]),
+              ),
+          ]),
+        ),
+      // What is in the way of the important actions, and the first step to each.
+      if (hintCards.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 6), child: Column(children: hintCards)),
+      if (composer != null)
+        Material(color: Colors.white, child: SafeArea(top: false, child: composer))
+      else if (primary.isNotEmpty)
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
+            // One big button in the middle; two or more share the width.
+            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              for (final (i, b) in primary.indexed) ...[
+                if (i > 0) const SizedBox(width: 10),
+                if (primary.length > 1) Expanded(child: b) else b,
+              ],
+            ]),
+          ),
+        ),
+      if (dock.isNotEmpty)
+        SafeArea(
+          top: false,
+          child: Container(
+            key: describedKey('dock'),
+            margin: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+            decoration: BoxDecoration(color: Colors.white.withValues(alpha: .85), borderRadius: BorderRadius.circular(26), border: Border.all(color: Colors.grey.shade200)),
+            child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: dock),
+          ),
+        ),
+      if (marks.isNotEmpty && placed == 'bottom')
+        Material(
+          color: Colors.white,
+          child: SafeArea(
+            top: false,
+            child: Container(
+              decoration: BoxDecoration(border: Border(top: BorderSide(color: Colors.grey.shade200))),
+              child: Row(children: [
                 for (final l in marks)
-                  ChoiceChip(key: describedKey('landmark:$l'), label: Text(l), selected: name == l, onSelected: (_) => land(l)),
+                  Expanded(
+                    child: TextButton(
+                      key: describedKey('landmark:$l'),
+                      onPressed: () => land(l),
+                      child: Text(l,
+                          style: TextStyle(
+                              fontWeight: name == l ? FontWeight.w700 : FontWeight.w400,
+                              color: name == l ? theme.colorScheme.primary : Colors.grey.shade700)),
+                    ),
+                  ),
               ]),
             ),
           ),
-        Expanded(child: ListView(padding: const EdgeInsets.only(bottom: 10), children: body)),
-        // The notes, above the buttons the person tapped.
-        if (_notes.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
-            child: Column(children: [
-              for (final (i, n) in _notes.indexed)
-                Container(
-                  key: describedKey('note:$i'),
-                  width: double.infinity,
-                  margin: const EdgeInsets.only(top: 4),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(
-                      color: n.bad ? Colors.red.shade50 : theme.colorScheme.primary.withValues(alpha: .10),
-                      borderRadius: BorderRadius.circular(10)),
-                  child: Text(n.text, style: TextStyle(fontSize: 13, color: n.bad ? Colors.red.shade800 : theme.colorScheme.primary)),
-                ),
-            ]),
-          ),
-        // What is in the way of the important actions, and the first step to each.
-        if (hintCards.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 6), child: Column(children: hintCards)),
-        if (composer != null)
-          Material(color: Colors.white, child: SafeArea(top: false, child: composer))
-        else if (actions.whereType<ButtonStyleButton>().isNotEmpty || primary.isNotEmpty)
-          Material(
-            color: Colors.white,
-            child: SafeArea(
-              top: false,
-              child: Container(
-                width: double.infinity,
-                decoration: BoxDecoration(border: Border(top: BorderSide(color: Colors.grey.shade200))),
-                padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-                child: Wrap(spacing: 8, runSpacing: 8, children: [...primary, ...actions]),
-              ),
+        ),
+    ];
+    return Theme(
+        data: _looked(theme),
+        child: ColoredBox(
+          color: sheet ? Colors.white : _background(),
+          child: Column(mainAxisSize: sheet ? MainAxisSize.min : MainAxisSize.max, children: content),
+        ));
+  }
+
+  /// To a landmark, or to the start screen: the screens the person came through are left.
+  void _land(String l) => setState(() {
+        _stack
+          ..clear()
+          ..add((l, null));
+        _glow = null;
+      });
+
+  /// A program's name as the person reads it: the title of a program the contract names by an utterance (its
+  /// speech's), else the value as the app shows it.
+  String _titleOf(GTerm t) {
+    if (t is GStruct) {
+      if (t.functor == 'utterance' && t.args.length == 1) {
+        final x = t.args.single;
+        if (x is GString) return x.value;
+        if (x is GAtom) return x.name;
+      }
+      for (final a in t.args) {
+        final r = _utterance(a);
+        if (r != null) return r;
+      }
+    }
+    final v = c0.show(t);
+    return v.isEmpty ? v : v[0].toUpperCase() + v.substring(1);
+  }
+
+  static String? _utterance(GTerm t) {
+    if (t is! GStruct) return null;
+    if (t.functor == 'utterance' && t.args.length == 1) {
+      final x = t.args.single;
+      return x is GString ? x.value : x is GAtom ? x.name : null;
+    }
+    for (final a in t.args) {
+      final r = _utterance(a);
+      if (r != null) return r;
+    }
+    return null;
+  }
+
+  /// An app's mark on the device's home: a rounded square of its own color with its first letter or a symbol, its
+  /// name under it, and how many things wait in it.
+  /// Icons laid in rows of four, as on a phone's home.
+  Widget _grid(List<Widget> tiles) => LayoutBuilder(builder: (ctx, box) {
+        final per = (box.maxWidth / 86).floor().clamp(3, 6);
+        return Column(children: [
+          for (var i = 0; i < tiles.length; i += per)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: Row(children: [
+                for (var j = i; j < i + per; j++) Expanded(child: j < tiles.length ? Center(child: tiles[j]) : const SizedBox()),
+              ]),
             ),
-          ),
-        if (marks.isNotEmpty && placed == 'bottom')
-          Material(
-            color: Colors.white,
-            child: SafeArea(
-              top: false,
-              child: Container(
-                decoration: BoxDecoration(border: Border(top: BorderSide(color: Colors.grey.shade200))),
-                child: Row(children: [
-                  for (final l in marks)
-                    Expanded(
-                      child: TextButton(
-                        key: describedKey('landmark:$l'),
-                        onPressed: () => land(l),
-                        child: Text(l,
-                            style: TextStyle(
-                                fontWeight: name == l ? FontWeight.w700 : FontWeight.w400,
-                                color: name == l ? theme.colorScheme.primary : Colors.grey.shade700)),
-                      ),
-                    ),
-                ]),
-              ),
-            ),
-          ),
-      ]),
-    ));
+        ]);
+      });
+
+  /// An app's mark and color, by the words of its name; null, and its first letter in a color of its own.
+  static (IconData, Color)? _appMark(String name) {
+    final n = name.toLowerCase();
+    if (RegExp(r'chess|checkers|game').hasMatch(n)) return (Icons.extension_rounded, const Color(0xFF5D4037));
+    if (RegExp(r'chat|message|talk').hasMatch(n)) return (Icons.chat_bubble_rounded, const Color(0xFF43A047));
+    if (RegExp(r'friend').hasMatch(n)) return (Icons.handshake_rounded, const Color(0xFFF4511E));
+    if (RegExp(r'group|communit|social').hasMatch(n)) return (Icons.groups_rounded, const Color(0xFF3949AB));
+    if (RegExp(r'coin|currenc|money|bank|wallet').hasMatch(n)) return (Icons.monetization_on_rounded, const Color(0xFFF9A825));
+    if (RegExp(r'^home$').hasMatch(n)) return (Icons.home_rounded, const Color(0xFF00897B));
+    return null;
+  }
+
+  /// A landmark's color, by its mark.
+  static Color _toneOf(IconData m) => m == Icons.people_alt_rounded
+      ? const Color(0xFFFB8C00)
+      : m == Icons.storefront_rounded
+          ? const Color(0xFF1E88E5)
+          : m == Icons.settings_rounded
+              ? const Color(0xFF757575)
+              : const Color(0xFF8E24AA);
+
+  Widget _appIcon(Key key, String label, {IconData? icon, Color? tone, int waiting = 0, VoidCallback? onTap, VoidCallback? onHold, bool small = false}) {
+    const palette = [Color(0xFF1E88E5), Color(0xFF43A047), Color(0xFFF4511E), Color(0xFF8E24AA), Color(0xFF00897B), Color(0xFFE53935), Color(0xFF3949AB), Color(0xFFFB8C00)];
+    final color = tone ?? palette[label.codeUnits.fold<int>(0, (a, b) => (a * 31 + b) & 0x7fffffff) % palette.length];
+    final side = small ? 52.0 : 60.0;
+    final mark = Container(
+      width: side,
+      height: side,
+      decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(17),
+          boxShadow: [BoxShadow(color: color.withValues(alpha: .35), blurRadius: 8, offset: const Offset(0, 3))]),
+      alignment: Alignment.center,
+      child: icon != null
+          ? Icon(icon, color: Colors.white, size: side / 2)
+          : Text(label.isEmpty ? '?' : label[0].toUpperCase(), style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w700)),
+    );
+    return SizedBox(
+      width: small ? 70 : 80,
+      child: InkWell(
+        key: key,
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        onLongPress: onHold,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Badge(isLabelVisible: waiting > 0, label: Text('$waiting'), offset: const Offset(-2, 2), child: mark),
+            const SizedBox(height: 6),
+            Text(label, maxLines: 2, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, height: 1.15)),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  /// A landmark's symbol, by the words of its name; a plain one where none fits.
+  static IconData _markOf(String name) {
+    final n = name.toLowerCase();
+    if (RegExp(r'people|persons|contacts|friends').hasMatch(n)) return Icons.people_alt_rounded;
+    if (RegExp(r'store|shop|market').hasMatch(n)) return Icons.storefront_rounded;
+    if (RegExp(r'settings|more|system|options').hasMatch(n)) return Icons.settings_rounded;
+    if (RegExp(r'games?|play').hasMatch(n)) return Icons.sports_esports_rounded;
+    if (RegExp(r'chats?|messages?|talk').hasMatch(n)) return Icons.chat_bubble_rounded;
+    return Icons.apps_rounded;
+  }
+
+  /// Whether an action ends something, by the first word of its label: drawn red, and last.
+  static bool _ends(String label) =>
+      RegExp(r'^(remove|end|leave|stop|delete|retire|resign|close|unfriend|untrust|delist|withdraw|block|quit|resign|forfeit)\b', caseSensitive: false)
+          .hasMatch(label.trim());
+
+  /// An action's symbol, by the words of its label; a plain arrow where none fits.
+  static IconData _actionMark(String label) {
+    final l = label.toLowerCase();
+    if (_ends(label)) return Icons.remove_circle_outline;
+    if (RegExp(r'\binvite\b').hasMatch(l)) return Icons.person_add_alt_1;
+    if (RegExp(r'\b(make friends|befriend|friends?)\b').hasMatch(l)) return Icons.handshake_outlined;
+    if (RegExp(r'\b(send|offer|share|forward)\b').hasMatch(l)) return Icons.send_outlined;
+    if (RegExp(r'\b(install|get)\b').hasMatch(l)) return Icons.download_rounded;
+    if (RegExp(r'\b(trust)\b').hasMatch(l)) return Icons.verified_user_outlined;
+    if (RegExp(r'\b(link)\b').hasMatch(l)) return Icons.link;
+    if (RegExp(r'\b(find|look|search|directory)\b').hasMatch(l)) return Icons.search;
+    if (RegExp(r'\b(meet|nearby|see me|visible)\b').hasMatch(l)) return Icons.wifi_tethering;
+    if (RegExp(r'\b(code|scan)\b').hasMatch(l)) return Icons.qr_code_scanner;
+    if (RegExp(r'\b(introduce)\b').hasMatch(l)) return Icons.group_add_outlined;
+    if (RegExp(r'\b(publish)\b').hasMatch(l)) return Icons.publish_outlined;
+    if (RegExp(r'\b(sign|signed)\b').hasMatch(l)) return Icons.draw_outlined;
+    if (RegExp(r'\b(game|play|move|chess)\b').hasMatch(l)) return Icons.sports_esports_outlined;
+    if (RegExp(r'\b(new|create|add|make|set up)\b').hasMatch(l)) return Icons.add_circle_outline;
+    if (RegExp(r'\b(write|say|message|chat|talk)\b').hasMatch(l)) return Icons.chat_bubble_outline;
+    if (RegExp(r'\b(ward|guardian)\b').hasMatch(l)) return Icons.shield_outlined;
+    if (RegExp(r'\b(store)\b').hasMatch(l)) return Icons.storefront_outlined;
+    return Icons.arrow_forward_rounded;
   }
 
   /// The look of the whole app: a theme's colors, and square corners.
@@ -1974,6 +2371,9 @@ class _Sheet extends StatefulWidget {
 
   /// The drawing program of a name, where the host gives the programs.
   final PictureProgram? Function(String) picture;
+
+  /// A value's mark before its name in a list to choose from: a person's avatar.
+  final Widget Function(GTerm) mark;
   const _Sheet(
       {required this.title,
       required this.sentence,
@@ -1986,7 +2386,8 @@ class _Sheet extends StatefulWidget {
       required this.options,
       required this.textValue,
       required this.submit,
-      required this.picture});
+      required this.picture,
+      required this.mark});
   @override
   State<_Sheet> createState() => _SheetState();
 }
@@ -2057,11 +2458,23 @@ class _SheetState extends State<_Sheet> {
           if (e.value.name == from) fv = widget.ways[_way][e.key];
         }
         final fvt = fv == null ? null : fv is GString ? fv.value : displayText(fv);
-        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          if (program != null && fvt != null)
-            PictureBox(program: program, value: fvt, keyName: 'sheet:${f.place}', onPicked: (v) => setState(() => tc.text = v)),
-          TextField(key: describedKey('field:${f.place}'), controller: tc, maxLines: 2, minLines: 1, decoration: InputDecoration(labelText: label)),
-        ]);
+        // Where the picture is drawn, the taps on it are the value, and the act is taken with the last tap where
+        // nothing else is asked; the box to type it is there only where there is no picture.
+        if (program != null && fvt != null) {
+          final alone = widget.fields.length == 1 && widget.varying.isEmpty;
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            PictureBox(
+                program: program,
+                value: fvt,
+                keyName: 'sheet:${f.place}',
+                onPicked: (v) {
+                  setState(() => tc.text = v);
+                  if (alone) _submit();
+                }),
+            if (!alone) Offstage(child: TextField(key: describedKey('field:${f.place}'), controller: tc)),
+          ]);
+        }
+        return TextField(key: describedKey('field:${f.place}'), controller: tc, maxLines: 2, minLines: 1, decoration: InputDecoration(labelText: label));
       case 'scanned':
         // A value given face to face: typed, or read off the other phone's code.
         return Row(children: [
@@ -2086,62 +2499,114 @@ class _SheetState extends State<_Sheet> {
     }
   }
 
+  /// Submits the way chosen with the values given; false, and the sheet says what is missing.
+  void _submit() {
+    final ws = widget.ways;
+    final given = <int, GTerm>{..._picked};
+    for (final f in widget.fields) {
+      if (given.containsKey(f.place)) continue;
+      final v = widget.textValue(f, _text[f.place]?.text ?? '');
+      if (v == null) return setState(() => _error = 'Fill in ${widget.sources[f.place]?.look?['label'] ?? f.label}.');
+      given[f.place] = v;
+    }
+    if (widget.submit(ws[_way], given)) {
+      Navigator.of(context).pop();
+    } else {
+      setState(() => _error = 'Not allowed with these values.');
+    }
+  }
+
+  /// A list to choose one from, each row a value with its mark; [onlyChoice] and a tap on a row is the whole act.
+  Widget _choices(List<(Key, GTerm?, String, bool, VoidCallback)> rows) => Container(
+        constraints: const BoxConstraints(maxHeight: 320),
+        decoration: BoxDecoration(border: Border.all(color: Colors.grey.shade200), borderRadius: BorderRadius.circular(14)),
+        clipBehavior: Clip.antiAlias,
+        child: Material(
+          color: Colors.white,
+          child: ListView(shrinkWrap: true, padding: EdgeInsets.zero, children: [
+            for (final (i, (k, v, label, on, tap)) in rows.indexed) ...[
+              if (i > 0) Divider(height: 1, indent: 64, color: Colors.grey.shade200),
+              ListTile(
+                key: k,
+                leading: v == null ? null : widget.mark(v),
+                title: Text(label, style: const TextStyle(fontWeight: FontWeight.w500)),
+                trailing: on ? Icon(Icons.check_circle, color: Theme.of(context).colorScheme.primary) : Icon(Icons.chevron_right, color: Colors.grey.shade400),
+                onTap: tap,
+              ),
+            ],
+          ]),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final ws = widget.ways, theme = Theme.of(context);
-    return Padding(
-      padding: EdgeInsets.fromLTRB(20, 16, 20, 16 + MediaQuery.of(context).viewInsets.bottom),
-      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(widget.title, style: theme.textTheme.titleMedium),
-        if (widget.sentence != null)
+    // Nothing to fill in but which one: a tap on a row is the act.
+    final pickOnly = widget.varying.isEmpty && widget.fields.length == 1 && widget.options(widget.fields.single) != null;
+    final onlyChoice = (widget.fields.isEmpty && widget.varying.isNotEmpty) || pickOnly;
+    // One value, picked on a picture: the taps take the act.
+    final pictureOnly = widget.varying.isEmpty && widget.fields.length == 1 && widget.sources[widget.fields.single.place]?.look?['as'] == 'picked';
+    final choosing = <Widget>[
+      if (widget.varying.isNotEmpty)
+        _choices([
+          for (var i = 0; i < ws.length; i++)
+            (
+              describedKey('pick:${widget.varying.map((p) => formatTerm(ws[i][p]!)).join(',')}'),
+              widget.varying.length == 1 ? ws[i][widget.varying.single] : null,
+              widget.varying.map((p) => widget.show(ws[i][p]!)).join(' · '),
+              !onlyChoice && _way == i,
+              () {
+                setState(() => _way = i);
+                if (onlyChoice) _submit();
+              }
+            ),
+        ]),
+      for (final f in widget.fields)
+        if (widget.options(f) case final opts?)
           Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(widget.sentence!, style: TextStyle(color: Colors.grey.shade700))),
-        const SizedBox(height: 10),
-        if (widget.varying.isNotEmpty)
-          Wrap(spacing: 6, runSpacing: 6, children: [
-            for (var i = 0; i < ws.length; i++)
-              ChoiceChip(
-                key: describedKey('pick:${widget.varying.map((p) => formatTerm(ws[i][p]!)).join(',')}'),
-                label: Text(widget.varying.map((p) => widget.show(ws[i][p]!)).join(' · ')),
-                selected: _way == i,
-                onSelected: (_) => setState(() => _way = i),
-              ),
-          ]),
-        for (final f in widget.fields)
-          if (widget.options(f) case final opts?)
-            Wrap(spacing: 6, runSpacing: 6, children: [
+            padding: EdgeInsets.only(top: pickOnly ? 0 : 8),
+            child: _choices([
               for (final o in opts)
-                ChoiceChip(
-                  key: describedKey('pick:${formatTerm(o)}'),
-                  label: Text(widget.show(o)),
-                  selected: _picked[f.place] != null && formatTerm(_picked[f.place]!) == formatTerm(o),
-                  onSelected: (_) => setState(() => _picked[f.place] = o),
+                (
+                  describedKey('pick:${formatTerm(o)}'),
+                  o,
+                  widget.show(o),
+                  !onlyChoice && _picked[f.place] != null && formatTerm(_picked[f.place]!) == formatTerm(o),
+                  () {
+                    setState(() => _picked[f.place] = o);
+                    if (onlyChoice) _submit();
+                  }
                 ),
-            ])
-          else
-            _field(f),
-        if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, style: TextStyle(color: Colors.red.shade700))),
-        const SizedBox(height: 14),
-        FilledButton(
-          key: describedKey('submit'),
-          onPressed: () {
-            final given = <int, GTerm>{..._picked};
-            for (final f in widget.fields) {
-              if (given.containsKey(f.place)) continue;
-              final v = widget.textValue(f, _text[f.place]?.text ?? '');
-              if (v == null) return setState(() => _error = 'Fill in ${widget.sources[f.place]?.look?['label'] ?? f.label}.');
-              given[f.place] = v;
-            }
-            if (widget.submit(ws[_way], given)) {
-              Navigator.of(context).pop();
-            } else {
-              setState(() => _error = 'Not allowed with these values.');
-            }
-          },
-          child: Text(widget.title),
-        ),
-      ]),
+            ]),
+          )
+        else
+          Padding(padding: const EdgeInsets.only(top: 6), child: _field(f)),
+    ];
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(20, 4, 20, 16 + MediaQuery.of(context).viewInsets.bottom),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Center(child: Container(margin: const EdgeInsets.only(top: 6, bottom: 12), width: 36, height: 4, decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2)))),
+          Text(widget.title, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+          if (onlyChoice || pictureOnly)
+            Padding(
+                padding: const EdgeInsets.only(top: 2, bottom: 4),
+                child: Text(pictureOnly ? 'Tap to choose.' : 'Tap one.', style: TextStyle(color: Colors.grey.shade600))),
+          const SizedBox(height: 10),
+          ...choosing,
+          if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, style: TextStyle(color: Colors.red.shade700))),
+          if (!onlyChoice && !pictureOnly) ...[
+            const SizedBox(height: 16),
+            FilledButton(
+              key: describedKey('submit'),
+              style: FilledButton.styleFrom(minimumSize: const Size(0, 50), shape: const StadiumBorder(), textStyle: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+              onPressed: _submit,
+              child: Text(widget.title),
+            ),
+          ],
+        ]),
+      ),
     );
   }
 }

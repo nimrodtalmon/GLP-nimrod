@@ -48,7 +48,9 @@ import 'scripted_person.dart';
 import 'app_home.dart';
 import 'relayed_network.dart';
 import 'ui_runtime/described.dart' show PersonNames;
-import 'superapp_apps.dart';
+import 'grassroots_shell.dart';
+import 'ui_runtime/term.dart' show keyName;
+import 'ui_runtime/described_names.dart';
 import 'superapp_described.dart';
 import 'superapp_host.dart';
 import 'ui_runtime/agent_surface.dart';
@@ -161,6 +163,8 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
   @override
   void initState() {
     super.initState();
+    // Keys read as names on every screen, the System program's too.
+    keyName = personName;
     WidgetsBinding.instance.addPostFrameCallback((_) => _start());
   }
 
@@ -333,17 +337,15 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
                       key: _surface,
                       // Home, and each mini-app the person installed on a screen of its own
                       // (superapp_apps.dart).
-                      child: SuperAppScreens(
+                      // The device: home is App's start screen, each installed app opened full screen from
+                      // it, and the super-app's own screen the System program (grassroots_shell.dart).
+                      child: GrassrootsShell(
                         host: host,
-                        appScreen: (app, title, surface) => _described.wrap(app, surface),
-                        home: _look == null
-                            ? AgentSurface(agentId: _persona, runtime: host.ui)
-                            : Theme(
-                                data: _look!.theme(),
-                                child: AgentSurface(
-                                    agentId: _persona,
-                                    runtime: host.ui,
-                                    icon: _look!.icon)),
+                        described: _described,
+                        appHome: _appHome != null,
+                        system: _look == null
+                            ? AgentSurface(agentId: _persona, runtime: host.ui, bare: true)
+                            : Theme(data: _look!.theme(), child: AgentSurface(agentId: _persona, runtime: host.ui, bare: true)),
                       ),
                     ),
                   ),
