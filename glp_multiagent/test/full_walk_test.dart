@@ -131,7 +131,7 @@ void main() {
     final bots = <AppBot>[];
     Future<_Phone> phone(String name, {bool bot = false}) async {
       final net = RelayedGlpNetwork(AirNetwork(bot ? botKeys : generateKeyPair(), Air()),
-          RelayConfig(relayUrl, bot ? const [] : [botKeys.pub.hex]))
+          RelayConfig(relayUrl, bot ? const [] : [botKeys.pub.hex]), peerApplication: airApp)
         ..onLog = ((l) => print('$name RELAY: $l'))
         ..start();
       nets.add(net);
@@ -141,6 +141,7 @@ void main() {
         rootSelfGlpPath: '$programs/self.glp',
         network: net,
         manifest: superappManifest,
+        installedApp: airApp,
       );
       host.onOutput = (l) { if (l.contains('ERROR') || l.contains('quiesce')) print('$name OUT: $l'); };
       await host.start();

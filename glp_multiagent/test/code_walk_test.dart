@@ -120,7 +120,7 @@ void main() {
     final nets = <String, RelayedGlpNetwork>{};
     final homes = <AppHome>[];
     Future<_Phone> phone(String name) async {
-      final net = RelayedGlpNetwork(AirNetwork(generateKeyPair(), Air()), RelayConfig(relayUrl, const []))
+      final net = RelayedGlpNetwork(AirNetwork(generateKeyPair(), Air()), RelayConfig(relayUrl, const []), peerApplication: airApp)
         ..onLog = ((l) => print('$name RELAY: $l'))
         ..start();
       nets[name] = net;
@@ -130,6 +130,7 @@ void main() {
         rootSelfGlpPath: '$programs/self.glp',
         network: net,
         manifest: superappManifest,
+        installedApp: airApp,
       );
       await host.start();
       final p = _Phone(name, host);
@@ -223,7 +224,49 @@ void main() {
     bool knows(_Phone p, String other) =>
         AppHomeAtoms.of(p.host).any((a) => a is GStruct && a.functor == 'knows' && formatTerm(a).contains(other));
 
+    bool holds(_Phone p, String f) => AppHomeAtoms.of(p.host).any((a) => (a is GAtom && a.name == f) || (a is GStruct && a.functor == f));
+    // Bob sets up his identity and lets people near him see him, in App, himself (his phone takes no act of his);
+    // while his place is open, his phone answers a request to connect.
+    void propose(_Phone p, String act) {
+      final r = p.host.apps['app'], m = r == null ? null : AppHome.menuOf(r);
+      if (m != null) r!.bridge.grant(m.id, questionAt(m.view) ?? const GList([]), GStruct('propose', [GStruct(act, [GAtom(p.host.key)])]));
+    }
+    void establish(_Phone p) => propose(p, 'establish');
+    // Bob says yes to what Alice asks of him in App.
+    final answered = <String>{};
+    void bobYes() {
+      final r = bob.host.apps['app'];
+      if (r == null) return;
+      for (final c in r.bridge.constructs) {
+        if (c.id == 0 || formatTerm(c.widget).contains('social_menu')) continue;
+        final q = AppHome.questionIn(c.view);
+        if (q != null && answered.add('${c.id} ${formatTerm(q)}')) r.bridge.grant(c.id, q, const GAtom('yes'));
+      }
+    }
+
     await until('home', () => seen(find.byKey(const ValueKey('ui:landmark:People'))));
+    var last = DateTime(2000);
+    bool every5() {
+      if (DateTime.now().difference(last) < const Duration(seconds: 5)) return false;
+      last = DateTime.now();
+      return true;
+    }
+    await until('Bob\'s identity', () {
+      if (!holds(bob, 'identity') && every5()) establish(bob);
+      return holds(bob, 'identity');
+    });
+    await until('Bob\'s place open', () {
+      if (!holds(bob, 'open_place') && every5()) propose(bob, 'open_place');
+      return holds(bob, 'open_place');
+    });
+    // Alice sets up hers by taps, in Settings.
+    await tap(find.byKey(const ValueKey('ui:landmark:Settings')), 'Settings');
+    await tap(find.text('Set up my identity'), 'Set up my identity');
+    await until('Alice\'s identity', () => holds(alice, 'identity'));
+    await tap(find.byKey(const ValueKey('ui:rule:no')), 'no to the rule');
+    await tap(find.text('Let people nearby see me'), 'Let people nearby see me');
+    await until('Alice\'s place open', () => holds(alice, 'open_place'));
+    await tap(find.byKey(const ValueKey('ui:back')), 'back home');
     await tap(find.byKey(const ValueKey('ui:landmark:People')), 'People');
     await tap(find.text('Add someone by their code'), 'Add someone by their code');
     await shot('the code sheet');
@@ -231,7 +274,10 @@ void main() {
     await settle(2);
     await tap(find.byKey(const ValueKey('ui:submit')), 'add');
     await shot('reaching Bob');
-    await until('Alice knows Bob', () => knows(alice, bob.key), seconds: 180);
+    await until('Alice knows Bob', () {
+      bobYes();
+      return knows(alice, bob.key);
+    }, seconds: 180);
     await until('Bob knows Alice', () => knows(bob, alice.key), seconds: 60);
     await shot('Alice and Bob know each other');
     expect(find.text(personName(bob.key)), findsWidgets);

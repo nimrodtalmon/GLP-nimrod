@@ -243,7 +243,7 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
       if (relayConfig != null) PersonNames.names.addAll(relayConfig.names);
       final network = relayConfig == null
           ? net.network
-          : (_relay = RelayedGlpNetwork(net.network, relayConfig));
+          : (_relay = RelayedGlpNetwork(net.network, relayConfig, peerApplication: installed));
       final host = SuperAppHost(
         agentId: _persona,
         program: glp.coreDir,

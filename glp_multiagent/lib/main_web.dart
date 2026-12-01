@@ -15,7 +15,7 @@ import 'dart:js_interop';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:glp_runtime/multiagent/glp_network.dart' show PubKey;
+import 'package:glp_runtime/multiagent/glp_network.dart' show Application, PubKey;
 import 'package:glp_runtime/multiagent/simulation_network.dart' show generateKeyPair;
 import 'package:web/web.dart' as web;
 
@@ -173,7 +173,10 @@ class _WebScreenState extends State<WebScreen> {
       final inner = WebNetwork(kp.pub, kp.priv);
       if (_fresh) await WebStateStore.forget();
       final store = await WebStateStore.open();
-      final relay = config == null ? null : RelayedGlpNetwork(inner, config, relayAll: true);
+      // A browser has no attestation of the app it runs: the web app names itself, its version the build's, and
+      // the relay reports every peer as running an app of that version, unverified (layer 2).
+      const webApp = Application(developer: 'web', name: 'grassroots.web', version: 1);
+      final relay = config == null ? null : RelayedGlpNetwork(inner, config, relayAll: true, peerApplication: webApp);
       _relay = relay;
       // The relay's events in the browser's console, for whoever looks.
       relay?.onLog = (l) => debugPrint('RELAY $l');
@@ -185,6 +188,7 @@ class _WebScreenState extends State<WebScreen> {
         manifest: superappManifest,
         services: readServices(core),
         stateStore: store,
+        installedApp: webApp,
       );
       // What the agent says, and what home does for the person, in the browser's console.
       host.onOutput = (l) => debugPrint('AGENT $l');
