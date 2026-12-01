@@ -28,11 +28,14 @@ class GrassrootsShell extends StatefulWidget {
   /// The contracts' looks (their Look lines): each app's icon its contract's symbol, in its family's colour.
   final Looks? looks;
 
+  /// Makes contact with a person added by their code (the relay's greeting); null where the device has no way.
+  final void Function(String key)? reach;
+
   /// Whether App is installed as home at the first start (app_home.dart); if not, home is the System program
   /// until it is.
   final bool appHome;
 
-  const GrassrootsShell({super.key, required this.host, required this.described, required this.system, this.appHome = false, this.looks});
+  const GrassrootsShell({super.key, required this.host, required this.described, required this.system, this.appHome = false, this.looks, this.reach});
 
   @override
   State<GrassrootsShell> createState() => GrassrootsShellState();
@@ -102,6 +105,10 @@ class GrassrootsShellState extends State<GrassrootsShell> {
     return null;
   }
 
+  void _reach(GTerm person) {
+    if (person is GAtom) widget.reach?.call(person.name);
+  }
+
   /// An app's look, from its contract's Look line, by the app's title; null where its contract has none.
   ({String icon, Color tone})? _lookOf(GTerm program) {
     final t = _title(program), looks = widget.looks;
@@ -162,7 +169,7 @@ class GrassrootsShellState extends State<GrassrootsShell> {
       page = ui.bridge.constructs.isEmpty
           ? Center(child: Text('Opening $title…', style: const TextStyle(color: Colors.grey)))
           : widget.described.wrap(at, AgentSurface(agentId: host.agentId, runtime: ui),
-              where: [title], host: DescribedHost(exit: home, share: at == 'app' ? null : () => _share(at)));
+              where: [title], host: DescribedHost(reach: _reach, exit: home, share: at == 'app' ? null : () => _share(at)));
     } else {
       // Home: App's start screen, its icons starting the apps; the System program among them.
       final app = host.apps['app'];
@@ -176,7 +183,7 @@ class GrassrootsShellState extends State<GrassrootsShell> {
         page = widget.described.wrap(
             'app',
             AgentSurface(agentId: host.agentId, runtime: app),
-            host: DescribedHost(
+            host: DescribedHost(reach: _reach, 
               start: (p) {
                 final a = _appOf(p);
                 if (a != null && host.apps[a] != null) open(a);

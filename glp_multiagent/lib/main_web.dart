@@ -243,6 +243,7 @@ class _WebScreenState extends State<WebScreen> {
       described: _described,
       appHome: true,
       looks: _looks,
+      reach: _relay?.greet,
       system: _look == null ? system : Theme(data: _look!.theme(), child: system),
     );
   }

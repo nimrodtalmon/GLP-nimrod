@@ -317,7 +317,10 @@ class DescribedHost {
 
   /// A program's look: the symbol and the colour its contract gives it (its Look line); null where it has none.
   final ({String icon, Color tone})? Function(GTerm program)? lookOf;
-  const DescribedHost({this.start, this.exit, this.share, this.waiting, this.programs = const [], this.focus, this.lookOf});
+
+  /// Makes contact with a person given by their code (SCANNED), wherever they are: the device's own way to reach them.
+  final void Function(GTerm person)? reach;
+  const DescribedHost({this.start, this.exit, this.share, this.waiting, this.programs = const [], this.focus, this.lookOf, this.reach});
 }
 
 /// The key of a control of a described screen.
@@ -569,6 +572,9 @@ class DescribedCore {
       case 'key':
       case 'agent':
       case 'person':
+        // A person's key as a code gives it, quoted or not: its 64 hexadecimal digits, which may begin with a digit.
+        final q = t.replaceAll(RegExp(r"^'|'$"), '').toLowerCase();
+        if (RegExp(r'^[0-9a-f]{64}$').hasMatch(q)) return GAtom(q);
         final k = t.toLowerCase().replaceAll(' ', '_');
         return RegExp(r'^[a-z][a-z0-9_]*$').hasMatch(k) ? GAtom(k) : null;
       case 'set':
@@ -1042,7 +1048,7 @@ class _DescribedScreenState extends State<DescribedScreen> {
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Text('My code', style: Theme.of(ctx).textTheme.titleMedium),
               const SizedBox(height: 12),
-              QrView(formatTerm(widget.state.me)),
+              QrView(widget.state.me is GAtom ? (widget.state.me as GAtom).name : formatTerm(widget.state.me)),
               const SizedBox(height: 8),
               Text('Another phone scans it to give your key.', style: TextStyle(color: Colors.grey.shade700)),
             ]),
@@ -1370,6 +1376,11 @@ class _DescribedScreenState extends State<DescribedScreen> {
         submit: (w, given) {
           final vals = {...w, ...given}, r = c0.request(act, vals);
           if (r == null) return false;
+          // A person given by their code was met face to face: the device makes contact with them.
+          for (final f in fields) {
+            final v = vals[f.place];
+            if (v != null && c.places[f.place]?.look?['as'] == 'scanned') widget.host?.reach?.call(v);
+          }
           setState(() => _propose(r, c.label, then: c.then, thenIt: c.thenIt, rest: rest, named: _named(c, vals), subject: subject));
           return true;
         },

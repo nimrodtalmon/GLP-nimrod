@@ -347,6 +347,7 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
                         described: _described,
                         appHome: _appHome != null,
                         looks: _looks,
+                        reach: _relay?.greet,
                         system: _look == null
                             ? AgentSurface(agentId: _persona, runtime: host.ui, bare: true)
                             : Theme(data: _look!.theme(), child: AgentSurface(agentId: _persona, runtime: host.ui, bare: true)),
