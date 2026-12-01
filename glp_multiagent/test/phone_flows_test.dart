@@ -297,21 +297,13 @@ void main() {
       final f = find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key as ValueKey<String>).value.endsWith(':caption') && (w.key as ValueKey<String>).value.startsWith('ui:pic:') && !(w.key as ValueKey<String>).value.contains('sheet:'));
       return f.evaluate().isEmpty ? null : (f.evaluate().first.widget as Text).data;
     }
+    // A move: two taps on the game's own board, the square it is from and the square it goes to.
     Future<void> move(String from, String to) async {
       int sq(String a) => (int.parse(a[1]) - 1) * 8 + (a.codeUnitAt(0) - 97);
-      await tap(text('Move'), 'Move');
-      await shot('Move: tap a piece, then where it goes');
-      final keys = find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key as ValueKey<String>).value.startsWith('ui:pic:sheet:'));
-      final ks = [for (final e in keys.evaluate()) (e.widget.key as ValueKey<String>).value];
-      // ignore: avoid_print
-      print('SHEET KEYS ${ks.length}: ${ks.take(3).toList()} … ${ks.reversed.take(2).toList()}');
-      final base = ks.first.substring(0, ks.first.lastIndexOf(':') + 1);
-      const first = 0;
-      await tap(find.byKey(ValueKey('$base${sq(from) + first}')), from);
-      await shot('picked $from');
-      await tap(find.byKey(ValueKey('$base${sq(to) + first}')), to);
+      await tap(find.byKey(ValueKey('ui:pic:Board:${sq(from)}')), from);
+      await shot('picked $from on the board');
+      await tap(find.byKey(ValueKey('ui:pic:Board:${sq(to)}')), to);
       await settle();
-      if (seen(key('submit'))) await tap(key('submit'), 'submit');
     }
 
     final before = caption();

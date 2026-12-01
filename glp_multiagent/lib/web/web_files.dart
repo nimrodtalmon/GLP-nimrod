@@ -175,7 +175,7 @@ class WebBlobs {
 class WebStateStore implements AgentStateStore {
   final FileAgentStateStore _files;
   static const _path = '/state/agent';
-  static const _suffixes = ['', '.key', '.program', '.running'];
+  static const _suffixes = ['', '.key', '.program'];
 
   WebStateStore._(this._files);
 
@@ -199,9 +199,11 @@ class WebStateStore implements AgentStateStore {
   /// Forget the agent's state: a new person at the next start.
   static Future<void> forget() => WebBlobs.clear(_scope);
 
-  Future<void> _keep(String s) async {
+  /// The file copied to the database; not awaited, so that a save the page makes as it is left reaches the running
+  /// mark before the page goes (the database finishes a write begun).
+  void _keep(String s) {
     final f = File('$_path$s');
-    await WebBlobs.put('${_scope}state$s', f.existsSync() ? f.readAsBytesSync() : null);
+    unawaited(WebBlobs.put('${_scope}state$s', f.existsSync() ? f.readAsBytesSync() : null).catchError((Object _) {}));
   }
 
   @override
@@ -209,7 +211,7 @@ class WebStateStore implements AgentStateStore {
   @override
   Future<void> save(Uint8List state) async {
     await _files.save(state);
-    await _keep('');
+    _keep('');
   }
 
   @override
@@ -217,7 +219,7 @@ class WebStateStore implements AgentStateStore {
   @override
   Future<void> saveKeyPair(AgentKeyPair keyPair) async {
     await _files.saveKeyPair(keyPair);
-    await _keep('.key');
+    _keep('.key');
   }
 
   @override
@@ -225,14 +227,15 @@ class WebStateStore implements AgentStateStore {
   @override
   Future<void> saveProgram(Uint8List program) async {
     await _files.saveProgram(program);
-    await _keep('.program');
+    _keep('.program');
   }
 
+  /// The running mark is kept in the browser's storage, written at once: a page left saves its state and clears the
+  /// mark before it goes, and its next start is not taken for a crash.
   @override
-  Future<bool> loadRunning() => _files.loadRunning();
+  Future<bool> loadRunning() async => WebKept.get('running') == 'running';
   @override
   Future<void> saveRunning(bool running) async {
-    await _files.saveRunning(running);
-    await _keep('.running');
+    WebKept.set('running', running ? 'running' : null);
   }
 }

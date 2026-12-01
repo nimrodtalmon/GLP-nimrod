@@ -841,7 +841,7 @@
       }
      },
      "covers": true,
-     "where": "primary",
+     "where": "menu",
      "label": null,
      "important": false
     },

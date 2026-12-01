@@ -349,8 +349,7 @@ void main() {
     await t.snap('ending');
     await t.tap(alice, find.byKey(describedKey('cancel')));
     expect(alice.atoms, contains('friend(bob)'));
-    await t.tap(alice, t.on(alice, find.byKey(describedKey('menu'))));
-    await t.tap(alice, find.text('Unfriend').last);
+    await t.tap(alice, t.on(alice, find.text('Unfriend')).last);
     await t.tap(alice, find.byKey(describedKey('confirm')));
     for (var i = 0; i < 3 && bob.approvals.isNotEmpty; i++) {
       await t.yes(bob);

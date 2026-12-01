@@ -2396,6 +2396,9 @@ class _SheetState extends State<_Sheet> {
   int _way = 0;
   final Map<int, GTerm> _picked = {};
   final Map<int, TextEditingController> _text = {};
+
+  /// The picked values the person chose to type instead.
+  final Set<int> _typing = {};
   String? _error;
 
   @override
@@ -2471,7 +2474,17 @@ class _SheetState extends State<_Sheet> {
                   setState(() => tc.text = v);
                   if (alone) _submit();
                 }),
-            if (!alone) Offstage(child: TextField(key: describedKey('field:${f.place}'), controller: tc)),
+            // The box to type it, one tap away, so that the picture loses no value the contract allows.
+            if (_typing.contains(f.place) || !alone)
+              TextField(key: describedKey('field:${f.place}'), controller: tc, decoration: InputDecoration(labelText: label))
+            else
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                    key: describedKey('type:${f.place}'),
+                    onPressed: () => setState(() => _typing.add(f.place)),
+                    child: const Text('Type it instead')),
+              ),
           ]);
         }
         return TextField(key: describedKey('field:${f.place}'), controller: tc, maxLines: 2, minLines: 1, decoration: InputDecoration(labelText: label));
@@ -2517,7 +2530,12 @@ class _SheetState extends State<_Sheet> {
   }
 
   /// A list to choose one from, each row a value with its mark; [onlyChoice] and a tap on a row is the whole act.
-  Widget _choices(List<(Key, GTerm?, String, bool, VoidCallback)> rows) => Container(
+  Widget _choices(List<(Key, GTerm?, String, bool, VoidCallback)> rows) => rows.isEmpty
+      ? Padding(
+          key: describedKey('choices:none'),
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Text('No one to choose yet.', style: TextStyle(color: Colors.grey.shade600)))
+      : Container(
         constraints: const BoxConstraints(maxHeight: 320),
         decoration: BoxDecoration(border: Border.all(color: Colors.grey.shade200), borderRadius: BorderRadius.circular(14)),
         clipBehavior: Clip.antiAlias,
@@ -2596,7 +2614,7 @@ class _SheetState extends State<_Sheet> {
           const SizedBox(height: 10),
           ...choosing,
           if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, style: TextStyle(color: Colors.red.shade700))),
-          if (!onlyChoice && !pictureOnly) ...[
+          if (!onlyChoice && (!pictureOnly || _typing.isNotEmpty)) ...[
             const SizedBox(height: 16),
             FilledButton(
               key: describedKey('submit'),
