@@ -2,7 +2,7 @@
 /// same device as on a phone (grassroots_shell.dart), its files in memory and its state in the browser's storage
 /// (web/web_files.dart), and every message through the relay (relayed_network.dart, web/web_network.dart).
 ///
-///     flutter build web --wasm -t lib/main_web.dart
+///     flutter build web --wasm --pwa-strategy=none -t lib/main_web.dart
 ///
 /// The page's address may name the person, `?as=bob`, so that one browser holds two (each kept apart), and start
 /// over, `?new`.
