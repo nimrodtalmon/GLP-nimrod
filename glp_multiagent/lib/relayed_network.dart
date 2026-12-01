@@ -281,15 +281,25 @@ class RelayedGlpNetwork extends GlpNetwork {
 
   void _sayNear(String hex, {bool reply = false, bool again = false}) {
     if (!reply && !_toldNear.add(hex) && !again) return;
-    unawaited(_post('/send', {
-      'msgs': [
-        {'to': hex, 'app': _near, 'id': 'near-${DateTime.now().microsecondsSinceEpoch}', 'nonce': '-', 'box': reply ? 'reply' : 'hello'}
-      ]
-    }).catchError((Object e) {
-      if (!reply && !again) _toldNear.remove(hex);
-      onLog?.call('relay near: $e');
-      return <String, dynamic>{};
-    }));
+    // Said again, a few times, where the relay drops it (a gateway error now and then).
+    Future<void> say(int attempt) async {
+      try {
+        await _post('/send', {
+          'msgs': [
+            {'to': hex, 'app': _near, 'id': 'near-${DateTime.now().microsecondsSinceEpoch}', 'nonce': '-', 'box': reply ? 'reply' : 'hello'}
+          ]
+        });
+      } catch (e) {
+        onLog?.call('relay near: $e');
+        if (attempt < 5) {
+          await Future<void>.delayed(Duration(seconds: 2 * attempt));
+          return say(attempt + 1);
+        }
+        if (!reply && !again) _toldNear.remove(hex);
+      }
+    }
+
+    unawaited(say(1));
   }
 
   @override
