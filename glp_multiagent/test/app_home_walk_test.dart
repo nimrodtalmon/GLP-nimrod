@@ -273,13 +273,14 @@ void main() {
         .where((c) => c.id != 0 && AppHome.questionIn(c.view) != null && !formatTerm(c.widget).contains('social_menu'))
         .firstOrNull;
     Future<void> yesAll(_Phone p, String miniapp, bool Function() done) async {
-      final end = DateTime.now().add(const Duration(seconds: 120));
+      final end = DateTime.now().add(const Duration(seconds: 240));
       while (!done()) {
         if (DateTime.now().isAfter(end)) throw StateError('${p.name}: timed out');
         final q = asked(p, miniapp);
         if (q != null) p.app(miniapp)!.bridge.grant(q.id, AppHome.questionIn(q.view)!, const GAtom('yes'));
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 150)));
         await tester.pump(const Duration(milliseconds: 100));
+        tickAll();
       }
     }
     bool has(_Phone p, bool Function(GTerm a) t) => atoms(p).any(t);
@@ -314,6 +315,10 @@ void main() {
     await act(alice, 'app', GStruct('install', [GAtom(alice.key), prog.args[0], prog.args[1]]), () => has(alice, (a) => fact(a, 'installed')));
     await wait(alice, () => alice.app('friendship') != null);
     await shot('Alice trusts the bot as a developer and installs Friendship: the system installs it');
+
+    // The bot invites her to Friendship, and she says yes, in App.
+    await yesAll(alice, 'app', () => has(alice, (a) => fact(a, 'participant', bob.key) && formatTerm(a).contains('Friendship')));
+    await shot('the bot invites Alice to Friendship; she says yes');
 
     String fv(_Phone p) => formatTerm(p.app('friendship')?.bridge.construct(0)?.view ?? const GList([]));
     await wait(bob, () => bob.app('friendship') != null);

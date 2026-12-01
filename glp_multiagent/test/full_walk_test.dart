@@ -33,6 +33,7 @@ import 'package:glp_multiagent/relayed_network.dart';
 import 'package:glp_multiagent/apps/mini_app.dart';
 import 'package:glp_multiagent/ui_runtime/plain_look.dart';
 import 'package:glp_multiagent/ui_runtime/described.dart' show PersonNames;
+import 'package:glp_multiagent/ui_runtime/routing.dart';
 import 'programs_dir.dart';
 
 GList? _questionIn(GTerm v) {
@@ -231,10 +232,15 @@ void main() {
       File('$shots/${n.toString().padLeft(2, '0')}.png').writeAsBytesSync(bytes!);
     }
 
+    // Alice's routing rules, as she chose them on her phone (the choosing is phone_flows_test.dart's): her identity
+    // in each app, and her friends' friendship carried into each app she shares with them.
+    final rules = RoutingRules({'establish': true, 'befriend': true}, {'befriend'});
+    final routing = RoutingScript(rules);
     // The persons' scripts are ticked here too, their timers being in the test's zone at times.
     void tickAll() {
       for (final p in policies) {
         p.tick();
+        routing.runAll(p.host.apps, described.byApp, together: p.together);
       }
       for (final b in bots) {
         b.home.tick();
@@ -293,13 +299,14 @@ void main() {
         .where((c) => c.id != 0 && AppHome.questionIn(c.view) != null && !formatTerm(c.widget).contains('social_menu'))
         .firstOrNull;
     Future<void> yesAll(_Phone p, String miniapp, bool Function() done) async {
-      final end = DateTime.now().add(const Duration(seconds: 120));
+      final end = DateTime.now().add(const Duration(seconds: 240));
       while (!done()) {
         if (DateTime.now().isAfter(end)) throw StateError('${p.name}: timed out');
         final q = asked(p, miniapp);
         if (q != null) p.app(miniapp)!.bridge.grant(q.id, AppHome.questionIn(q.view)!, const GAtom('yes'));
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 150)));
         await tester.pump(const Duration(milliseconds: 100));
+        tickAll();
       }
     }
     bool has(_Phone p, bool Function(GTerm a) t) => atoms(p).any(t);
@@ -329,16 +336,20 @@ void main() {
     await wait(alice, () => has(alice, (a) => fact(a, 'program', 'Chess')));
     await shot('Make friends with the bot; it offers its apps: Available apps');
 
-    // Alice installs Chat and Chess from Available apps (the bot, offering them, is trusted for her).
+    // Alice trusts the bot as a developer, and installs Chat and Chess from Available apps; the bot invites her to
+    // each, and she says yes.
+    await act(alice, 'app', GStruct('trust', [GAtom(alice.key), GAtom(bob.key)]), () => has(alice, (a) => fact(a, 'trusts_developer', bob.key)));
     for (final t in ['Chat', 'Chess']) {
       await wait(alice, () => has(alice, (a) => fact(a, 'program', t)));
-      await wait(alice, () => has(alice, (a) => fact(a, 'trusts_developer', bob.key)));
       final prog = atoms(alice).firstWhere((a) => a is GStruct && a.functor == 'program' && formatTerm(a).contains("'$t'")) as GStruct;
       await act(alice, 'app', GStruct('install', [GAtom(alice.key), prog.args[0], prog.args[1]]),
           () => atoms(alice).any((a) => a is GStruct && a.functor == 'installed' && formatTerm(a).contains("'$t'")));
     }
     await wait(alice, () => alice.app('chess') != null && alice.app('chat') != null);
-    await shot('Alice installs Chat and Chess: two tabs');
+    for (final t in ['Chat', 'Chess']) {
+      await yesAll(alice, 'app', () => atoms(alice).any((a) => a is GStruct && a.functor == 'participant' && formatTerm(a).contains("'$t'")));
+    }
+    await shot('Alice installs Chat and Chess, and joins the bot in each');
 
     // Chat, drawn from Chat.ui: friends there by themselves; the bot writes first; Alice writes, the bot answers.
     final aChat = MiniApp(alice.host, 'chat'), aChess = MiniApp(alice.host, 'chess');

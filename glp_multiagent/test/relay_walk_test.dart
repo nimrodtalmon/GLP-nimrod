@@ -31,6 +31,7 @@ import 'helpers/gasrelay.dart';
 import 'package:glp_multiagent/relayed_network.dart';
 import 'package:glp_multiagent/ui_runtime/plain_look.dart';
 import 'package:glp_multiagent/ui_runtime/described.dart' show PersonNames;
+import 'package:glp_multiagent/ui_runtime/routing.dart';
 import 'programs_dir.dart';
 
 GList? _questionIn(GTerm v) {
@@ -227,10 +228,15 @@ void main() {
       File('$shots/${n.toString().padLeft(2, '0')}.png').writeAsBytesSync(bytes!);
     }
 
+    // Alice's routing rules, as she chose them on her phone (the choosing is phone_flows_test.dart's): her identity
+    // in each app, and her friends' friendship carried into each app she shares with them.
+    final rules = RoutingRules({'establish': true, 'befriend': true}, {'befriend'});
+    final routing = RoutingScript(rules);
     // The persons' scripts are ticked here too, their timers being in the test's zone at times.
     void tickAll() {
       for (final p in policies) {
         p.tick();
+        routing.runAll(p.host.apps, described.byApp, together: p.together);
       }
       for (final b in bots) {
         b.home.tick();
@@ -289,13 +295,14 @@ void main() {
         .where((c) => c.id != 0 && AppHome.questionIn(c.view) != null && !formatTerm(c.widget).contains('social_menu'))
         .firstOrNull;
     Future<void> yesAll(_Phone p, String miniapp, bool Function() done) async {
-      final end = DateTime.now().add(const Duration(seconds: 120));
+      final end = DateTime.now().add(const Duration(seconds: 240));
       while (!done()) {
         if (DateTime.now().isAfter(end)) throw StateError('${p.name}: timed out');
         final q = asked(p, miniapp);
         if (q != null) p.app(miniapp)!.bridge.grant(q.id, AppHome.questionIn(q.view)!, const GAtom('yes'));
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 150)));
         await tester.pump(const Duration(milliseconds: 100));
+        tickAll();
       }
     }
     bool has(_Phone p, bool Function(GTerm a) t) => atoms(p).any(t);

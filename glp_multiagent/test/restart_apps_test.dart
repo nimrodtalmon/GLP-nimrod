@@ -44,7 +44,23 @@ void main() {
     }
 
     var (h, p) = await launch();
-    await until('App', () => MiniApp(h, 'app').holds('identity'));
+    // The person sets up her identity in each app herself (the device takes no act of hers).
+    Future<void> establish(String a) async {
+      final end = DateTime.now().add(const Duration(seconds: 120));
+      var last = DateTime(2000);
+      while (!MiniApp(h, a).holds('identity')) {
+        if (DateTime.now().isAfter(end)) throw StateError('timed out: $a identity');
+        if (DateTime.now().difference(last) > const Duration(seconds: 5) && MiniApp(h, a).menu != null) {
+          last = DateTime.now();
+          MiniApp(h, a).propose(GStruct('establish', [GAtom(h.key)]));
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      print('OK $a identity');
+    }
+
+    await until('App', () => h.apps['app'] != null);
+    await establish('app');
     OpenConstruct? form() => h.ui.bridge.constructs.where((c) => c.id != 0 && formatTerm(c.widget).startsWith('input_box(menu(')).firstOrNull;
     for (final a in ['chess', 'groups']) {
       await until('form', () => form() != null);
@@ -52,7 +68,7 @@ void main() {
         h.ui.bridge.grant(form()!.id, questionAt(form()!.view)!, r);
       }
       await until('$a installed', () => h.apps[a] != null);
-      await until('$a identity', () => MiniApp(h, a).holds('identity'));
+      await establish(a);
     }
     expect(await h.save(), isTrue);
     p.dispose();

@@ -55,6 +55,7 @@ import 'superapp_described.dart';
 import 'superapp_host.dart';
 import 'ui_runtime/agent_surface.dart';
 import 'ui_runtime/look.dart';
+import 'ui_runtime/routing.dart';
 import 'ui_runtime/plain_look.dart';
 
 /// The persona's name in the seed of the agent's key pair, made once at the
@@ -135,6 +136,9 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
 
   /// Home as App's own app, and the acts of App the system carries out (app_home.dart).
   AppHome? _appHome;
+
+  /// The person's routing rules (ui_runtime/routing.dart).
+  RoutingRules _rules = RoutingRules();
 
   /// Chess's declared functions, computed on the phone; the chat lines it keeps (apps/).
 
@@ -272,7 +276,17 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
           setState(() => _setStatus(line));
         }
       };
-      _appHome = AppHome(host)..start();
+      // The person's routing rules, kept beside the agent's state, and the script that follows them in the apps
+      // she opens (ui_runtime/routing.dart); nothing is taken for her unless she chose it.
+      final rulesFile = File('${support.path}/agents/$kept.rules');
+      _rules = RoutingRules.fromJson(rulesFile.existsSync() ? rulesFile.readAsStringSync() : null)
+          .keptBy(rulesFile.writeAsStringSync);
+      final routing = RoutingScript(_rules);
+      _appHome = AppHome(host)
+        ..afterTick = () {
+          routing.runAll(host.apps, _described.byApp, together: _appHome?.together);
+        }
+        ..start();
       setState(() {
         _host = host;
         _setStatus(net.transports
@@ -345,6 +359,7 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
                       child: GrassrootsShell(
                         host: host,
                         described: _described,
+                        rules: _rules,
                         appHome: _appHome != null,
                         looks: _looks,
                         reach: _relay?.greet,

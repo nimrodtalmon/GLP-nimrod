@@ -2,9 +2,9 @@
 ///
 /// The super-app's home is App, the Grassroots App's contract, run as the person's first mini-app
 /// (programs/apps/app) and drawn from its UI structure (programs/gce/ui/App.ui).  What the operating system does
-/// for App, and the person's standing answers, are decided in GLP, programs/gce/app/os.glp: here home's screen and
-/// the mini-apps' screens are read into the terms it takes, and the acts it gives are carried out, each once, and
-/// again only where its effect has not come.
+/// for App is decided in GLP, programs/gce/app/os.glp: here home's screen and App's state are read into the terms it
+/// takes, and the acts it gives are carried out, each once, and again only where its effect has not come.  No act
+/// of the person's is taken here: the scripts she chose take hers ([RoutingScript], ui_runtime/routing.dart).
 library;
 
 import 'dart:async';
@@ -32,6 +32,10 @@ class AppHome {
   /// Told whenever the policy acted, for a log.
   void Function(String what)? onAct;
 
+  /// Called after each tick: the device's script of the person's routing rules runs here, where she chose one
+  /// (ui_runtime/routing.dart).
+  void Function()? afterTick;
+
   /// The mini-apps the phone carries (os.glp).
   final Carried carried;
 
@@ -52,6 +56,7 @@ class AppHome {
     _timer ??= Timer.periodic(const Duration(milliseconds: 300), (_) {
       try {
         tick();
+        afterTick?.call();
       } catch (e, st) {
         onAct?.call('ERROR $e ${st.toString().split('\n').take(3).join(' | ')}');
       }
@@ -175,9 +180,6 @@ class AppHome {
   static bool holds(List<GTerm> atoms, String f, [String? arg]) => atoms.any((a) =>
       (a is GAtom && a.name == f && arg == null) || (a is GStruct && a.functor == f && (arg == null || a.args.any((x) => _key(x) == arg))));
 
-  /// Whether the person's standing answers are given (on a phone; a test of the acts themselves sets it off).
-  bool autopilot = true;
-
   /// The operating system's program, os.glp; loaded at the first tick.
   GlpProgram? _os;
   bool _osTried = false;
@@ -231,65 +233,53 @@ class AppHome {
     return null;
   }
 
-  /// What App's state says, as os.glp takes it.
-  String _appSeen() {
-    final atoms = appAtoms;
-    if (atoms == null) return 'no_app';
-    String? title(GTerm prog) {
-      if (prog is GStruct && prog.functor == 'utterance' && prog.args.length == 1) {
-        final t = prog.args.single;
-        return t is GString ? t.value : t is GAtom ? t.name : null;
+  /// A value of a fact as os.glp takes it: a program value by its title, the utterance it holds (GSA's program
+  /// values), any other value as written.
+  static String _value(GTerm t) {
+    String? title(GTerm x) {
+      if (x is GStruct && x.functor == 'utterance' && x.args.length == 1) {
+        final s = x.args.single;
+        return s is GString ? s.value : s is GAtom ? s.name : null;
       }
-      if (prog is GStruct) {
-        for (final a in prog.args) {
-          final t = title(a);
-          if (t != null) return t;
+      if (x is GStruct) {
+        for (final a in x.args) {
+          final r = title(a);
+          if (r != null) return r;
         }
       }
       return null;
     }
 
-    final friends = <String>[], installed = <String>[], offers = <String>[], trusted = <String>[], withs = <String>[];
-    for (final a in atoms) {
-      if (a is! GStruct) continue;
-      if (a.functor == 'friend' && a.args.length == 1) friends.add(_key(a.args.single));
-      if (a.functor == 'trusts_developer' && a.args.length == 1) trusted.add(_key(a.args.single));
-      if (a.functor == 'installed' && a.args.length == 2) {
-        final c = carriedOf(a.args[0]);
-        if (c != null) installed.add(c);
-      }
-      if (a.functor == 'program' && a.args.length == 2) {
-        final t = title(a.args[0]);
-        if (t != null) offers.add('offer(${_q(t)}, ${_q(_key(a.args[1]))})');
-      }
-      if (a.functor == 'participant' && a.args.length == 3) {
-        final c = carriedOf(a.args[0]);
-        if (c != null) withs.add('with(${_q(c)}, ${_q(_key(a.args[2]))})');
-      }
-    }
-    return 'app(${_flag(holds(atoms, 'identity'))}, ${_flag(holds(atoms, 'open_place'))}, ${_keys(friends)}, '
-        '${_keys(installed)}, [${offers.join(', ')}], ${_keys(trusted)}, [${withs.join(', ')}])';
+    return title(t) ?? _key(t);
   }
 
-  /// The mini-apps on the phone, as os.glp takes them; each opened once, so that its agent runs.
-  String _minis() {
-    final out = <String>[];
-    for (final app in host.apps.keys.toList()..sort()) {
+  /// What App's state says, as os.glp takes it: each fact by its predicate and its values.
+  String _appSeen() {
+    final atoms = appAtoms;
+    if (atoms == null) return 'no_app';
+    final facts = [
+      for (final a in atoms)
+        if (a is GAtom)
+          'fact(${_q(a.name)}, [])'
+        else if (a is GStruct)
+          'fact(${_q(a.functor)}, ${_keys(a.args.map(_value))})'
+    ];
+    return 'app([${facts.join(', ')}])';
+  }
+
+  /// The persons App says the person is in the mini-app [app] with, by their keys (os.glp, together_in/3).
+  Set<String> together(String app) {
+    final os = _os;
+    if (os == null) return const {};
+    return {for (final t in GlpProgram.list(os.run('together_in(${_appSeen()}, ${_q(app)}, Ks)', 'Ks'))) GlpProgram.text(t)};
+  }
+
+  /// The mini-apps on the phone, each opened once, so that its agent runs.
+  void _begin() {
+    for (final app in host.apps.keys.toList()) {
       final r = host.apps[app]!;
       if (r.bridge.constructs.isEmpty && _activated.add(app)) host.activate(app);
-      final st = atomsOfView(r.bridge.construct(0)?.view);
-      if (st == null) continue;
-      final knows = [for (final a in st) if (a is GStruct && a.functor == 'knows' && a.args.length == 1) _key(a.args.single)];
-      final friends = [for (final a in st) if (a is GStruct && a.functor == 'friend' && a.args.length == 1) _key(a.args.single)];
-      final qs = <String>[];
-      for (final c in r.bridge.constructs) {
-        if (c.id == 0 || formatTerm(c.widget).contains('social_menu') || questionIn(c.view) == null) continue;
-        final (kind, who) = asked(c.view) ?? ('other', '');
-        qs.add('q(${c.id}, ${_q(kind)}, ${_q(who)})');
-      }
-      out.add('mini(${_q(app)}, ${_flag(holds(st, 'identity'))}, ${_keys(knows)}, ${_keys(friends)}, [${qs.join(', ')}])');
     }
-    return '[${out.join(', ')}]';
   }
 
   /// Home's cards, each with a question open, as os.glp takes them.
@@ -330,8 +320,8 @@ class AppHome {
     final os = _os;
     if (os == null) return;
     _installFrom ??= host.agent.firstStart ? DateTime(2000) : DateTime.now().add(const Duration(seconds: 20));
-    final obs = 'decide(${_q(me)}, ${_keys(host.apps.keys)}, ${_appSeen()}, ${_flag(_placeOpen)}, ${_minis()}, '
-        '${_cardsSeen()}, ${_flag(autopilot)}, Acts)';
+    _begin();
+    final obs = 'decide(${_q(me)}, ${_keys(host.apps.keys)}, ${_appSeen()}, ${_flag(_placeOpen)}, ${_cardsSeen()}, Acts)';
     final now = DateTime.now();
     if (obs != _lastObs || now.difference(_lastRun) > const Duration(seconds: 3)) {
       _lastObs = obs;
@@ -374,21 +364,6 @@ class AppHome {
           final seen = _cardSeen.putIfAbsent(k, () => now);
           if (ans == 'invite' && cardOf(c.view)?.app != 'app' && now.difference(seen) < const Duration(seconds: 3)) break;
           if (_answered.add(k)) _answer(c, ans);
-        case 'propose':
-          final app = _key(a.args[0]), p = a.args[1];
-          // Not to one who is away: the act would wait for them (present, where known).
-          if (present != null && p is GStruct && p.args.length == 2 && !present!(_key(p.args[1]))) break;
-          propose(app, p, '$app ${formatTerm(p)}');
-        case 'yes':
-          final app = _key(a.args[0]), id = (a.args[1] as GInt).value;
-          final r = host.apps[app];
-          final c = r?.bridge.constructs.where((x) => x.id == id).firstOrNull;
-          final q = c == null ? null : questionIn(c.view);
-          if (r == null || c == null || q == null) break;
-          if (_answered.add('$app $id ${formatTerm(q)}')) {
-            r.bridge.grant(c.id, q, const GAtom('yes'));
-            onAct?.call('yes in $app to a friend');
-          }
       }
     }
   }

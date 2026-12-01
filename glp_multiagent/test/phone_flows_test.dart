@@ -1,6 +1,9 @@
 /// The person's flows on the phone, by taps alone (grassroots_shell.dart, described.dart): Alice's phone and a bot's
-/// in one process; she finds the bot under People, makes friends with it, trusts its apps, installs Chess from the
-/// Store, opens it from home, and shares it from its sheet.  Each step is one PNG where DEMO_SHOTS names a directory.
+/// in one process; she sets up her identity and lets people nearby see her, choosing the rule for her identity;
+/// finds the bot under People, makes friends with it, choosing the rule for friends; trusts its apps, installs Chess
+/// from the Store, opens it from home, says yes to the bot's invitations, and plays: in Chess her identity and the
+/// friendship are taken by her rules (ui_runtime/routing.dart).  Each step is one PNG where DEMO_SHOTS names a
+/// directory.
 library;
 
 import 'dart:io';
@@ -21,6 +24,7 @@ import 'package:glp_multiagent/ui_runtime/agent_surface.dart';
 import 'package:glp_multiagent/ui_runtime/bridge.dart';
 import 'package:glp_multiagent/ui_runtime/look.dart';
 import 'package:glp_multiagent/ui_runtime/described_names.dart';
+import 'package:glp_multiagent/ui_runtime/routing.dart';
 import 'package:glp_multiagent/ui_runtime/runtime.dart';
 import 'package:glp_multiagent/ui_runtime/term.dart';
 import 'package:glp_runtime/multiagent/simulation_network.dart' show generateKeyPair;
@@ -144,6 +148,9 @@ void main() {
     final looks = Looks.readSync('$programs/self.glp');
     final look = looks.of(superappContract);
     final described = CarriedDescriptions.read(programs);
+    // Alice's routing rules, empty at first: nothing is taken for her until she chooses a rule.
+    final rules = RoutingRules();
+    final routing = RoutingScript(rules)..onAct = (app, w) => print('alice RULE in $app: $w');
     final shell = GlobalKey<GrassrootsShellState>();
     final board = GlobalKey();
     await tester.pumpWidget(RepaintBoundary(
@@ -164,6 +171,7 @@ void main() {
                   key: shell,
                   host: alice.host,
                   described: described,
+                  rules: rules,
                   appHome: true,
                   looks: looks,
                   system: Theme(
@@ -181,6 +189,7 @@ void main() {
       for (final p in policies) {
         p.tick();
       }
+      routing.runAll(alice.host.apps, described.byApp, together: policies.first.together);
       for (final b in bots) {
         b.home.tick();
         b.tick();
@@ -239,6 +248,19 @@ void main() {
     await until('home', () => seen(key('landmark:People')));
     await shot('home: the apps and the places of the phone');
 
+    // Her identity and her place, by her own taps in Settings; the rule for her identity offered once, and taken.
+    bool holds(String f) => AppHomeAtoms.of(alice.host).any((a) => (a is GAtom && a.name == f) || (a is GStruct && a.functor == f));
+    await tap(key('landmark:Settings'), 'Settings');
+    await tap(text('Set up my identity'), 'Set up my identity');
+    await until('her identity', () => holds('identity'));
+    await until('the rule for her identity', () => seen(key('rule')));
+    await shot('Settings: identity set up; the rule offered');
+    await tap(key('rule:yes'), 'yes to the rule');
+    expect(rules.value, {'establish': true});
+    await tap(text('Let people nearby see me'), 'Let people nearby see me');
+    await until('her place open', () => holds('open_place'));
+    await tap(key('back'), 'back home');
+
     await tap(key('landmark:People'), 'People');
     await until('the bot nearby', () => seen(text(botName)));
     await shot('People: the bot is nearby');
@@ -248,7 +270,10 @@ void main() {
     await tap(find.descendant(of: find.byType(BottomSheet), matching: text(botName)), 'the bot in the chooser');
     bool has(String f, String arg) => AppHomeAtoms.of(alice.host).any((a) => a is GStruct && a.functor == f && formatTerm(a).contains(arg));
     await until('the bot a friend', () => has('friend', bob.key));
-    await shot('friends with the bot');
+    await until('the joint rule', () => seen(key('rule')));
+    await shot('friends with the bot; the rule for friends offered');
+    await tap(key('rule:yes'), 'yes to the joint rule');
+    expect(rules.joined, ['befriend']);
 
     await tap(find.byKey(ValueKey('ui:item:${bob.key}')).evaluate().isEmpty ? text(botName) : find.byKey(ValueKey('ui:item:${bob.key}')), 'the bot');
     await shot('the bot\'s page');
@@ -276,18 +301,32 @@ void main() {
     await until('Chess open', () => seen(text('Opening Chess…')) == false);
     await shot('Chess open');
 
-    await tap(key('share'), 'share');
-    await shot('Chess\'s sheet from its share button');
-    await tap(key('close'), 'close the sheet');
-    await until('the bot in Chess with Alice', () => (alice.app('chess')?.bridge.construct(0)?.view.toString() ?? '').contains(bob.key), seconds: 60).catchError((_) {});
+    // Her identity in Chess, by her rule.
+    String cv() => formatTerm(alice.app('chess')?.bridge.construct(0)?.view ?? const GList([]));
+    await until('her identity in Chess, by her rule', () => cv().contains('identity'));
+    // The bot invites her to Chess; she says yes on home.
+    shell.currentState!.home();
+    await settle();
+    // The bot invites her to its apps, one at a time; she says yes to each on home, till she is in Chess with it.
+    bool inChess() => AppHomeAtoms.of(alice.host)
+        .any((a) => a is GStruct && a.functor == 'participant' && formatTerm(a).contains('Chess') && formatTerm(a).contains(bob.key));
+    var asked = 0;
+    final end = DateTime.now().add(const Duration(seconds: 150));
+    while (!inChess()) {
+      if (DateTime.now().isAfter(end)) throw StateError('timed out: in Chess with the bot');
+      if (seen(text('yes'))) {
+        if (asked++ == 0) await shot('home: the bot invites her to one of its apps');
+        await tap(text('yes'), 'yes to an invitation');
+      }
+      await settle(2);
+    }
     shell.currentState!.open('chess');
     await settle();
-    await tap(text('Make friends'), 'Make friends in Chess');
-    await shot('Chess: make friends with whom?');
-    await tap(find.descendant(of: find.byType(BottomSheet), matching: text(botName)), 'the bot');
-    String cv() => formatTerm(alice.app('chess')?.bridge.construct(0)?.view ?? const GList([]));
-    await until('friends in Chess', () => cv().contains('friend(') && cv().contains(bob.key));
-    await shot('Chess: friends with the bot');
+    // Friends in Chess, by her joint rule: the bot came to know her and befriended her there, as on home.
+    bool friendsInChess() => (AppHome.atomsOfView(alice.app('chess')?.bridge.construct(0)?.view) ?? const <GTerm>[])
+        .any((a) => a is GStruct && a.functor == 'friend' && formatTerm(a).contains(bob.key));
+    await until('friends in Chess, by her rule', friendsInChess, seconds: 90);
+    await shot('Chess: friends with the bot, by her rule');
 
     await tap(text('New game'), 'New game');
     await shot('New game sheet');

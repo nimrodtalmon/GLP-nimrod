@@ -14,6 +14,7 @@ import 'superapp_host.dart';
 import 'ui_runtime/agent_surface.dart';
 import 'ui_runtime/described.dart';
 import 'ui_runtime/look.dart';
+import 'ui_runtime/routing.dart';
 import 'ui_runtime/term.dart';
 
 class GrassrootsShell extends StatefulWidget {
@@ -31,11 +32,15 @@ class GrassrootsShell extends StatefulWidget {
   /// Makes contact with a person added by their code (the relay's greeting); null where the device has no way.
   final Future<bool> Function(String key)? reach;
 
+  /// The person's routing rules, one set for every app she opens (ui_runtime/routing.dart).
+  final RoutingRules? rules;
+
   /// Whether App is installed as home at the first start (app_home.dart); if not, home is the System program
   /// until it is.
   final bool appHome;
 
-  const GrassrootsShell({super.key, required this.host, required this.described, required this.system, this.appHome = false, this.looks, this.reach});
+  const GrassrootsShell(
+      {super.key, required this.host, required this.described, required this.system, this.appHome = false, this.looks, this.reach, this.rules});
 
   @override
   State<GrassrootsShell> createState() => GrassrootsShellState();
@@ -171,7 +176,9 @@ class GrassrootsShellState extends State<GrassrootsShell> {
       page = ui.bridge.constructs.isEmpty
           ? Center(child: Text('Opening $title…', style: const TextStyle(color: Colors.grey)))
           : widget.described.wrap(at, AgentSurface(agentId: host.agentId, runtime: ui),
-              where: [title], host: DescribedHost(reach: _reach, exit: home, share: at == 'app' ? null : () => _share(at)));
+              where: [title],
+              rules: widget.rules,
+              host: DescribedHost(reach: _reach, exit: home, share: at == 'app' ? null : () => _share(at)));
     } else {
       // Home: App's start screen, its icons starting the apps; the System program among them.
       final app = host.apps['app'];
@@ -185,7 +192,8 @@ class GrassrootsShellState extends State<GrassrootsShell> {
         page = widget.described.wrap(
             'app',
             AgentSurface(agentId: host.agentId, runtime: app),
-            host: DescribedHost(reach: _reach, 
+            rules: widget.rules,
+            host: DescribedHost(reach: _reach, home: true,
               start: (p) {
                 final a = _appOf(p);
                 if (a != null && host.apps[a] != null) open(a);

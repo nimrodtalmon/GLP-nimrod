@@ -29,6 +29,7 @@ import 'ui_runtime/agent_surface.dart';
 import 'ui_runtime/described_names.dart';
 import 'ui_runtime/look.dart';
 import 'ui_runtime/plain_look.dart';
+import 'ui_runtime/routing.dart';
 import 'ui_runtime/term.dart' show keyName;
 import 'web/web_files.dart';
 import 'web/web_network.dart';
@@ -105,6 +106,9 @@ class _WebScreenState extends State<WebScreen> {
   ContractLook? _look;
   Looks? _looks;
   CarriedDescriptions _described = CarriedDescriptions.none;
+
+  /// The person's routing rules (ui_runtime/routing.dart).
+  RoutingRules _rules = RoutingRules();
   Timer? _saver;
   AppLifecycleListener? _life;
 
@@ -196,7 +200,17 @@ class _WebScreenState extends State<WebScreen> {
       _say('Starting your agent…');
       await host.start();
       relay?.start();
-      final home = AppHome(host)..onAct = (w) => debugPrint('HOME $w');
+      // The person's routing rules, kept in the browser's storage, and the script that follows them in the apps she
+      // opens (ui_runtime/routing.dart); nothing is taken for her unless she chose it.
+      _rules = RoutingRules.fromJson(WebKept.get('rules')).keptBy((j) => WebKept.set('rules', j));
+      final routing = RoutingScript(_rules);
+      final home = AppHome(host)
+        ..onAct = (w) {
+          debugPrint('HOME $w');
+        }
+        ..afterTick = () {
+          routing.runAll(host.apps, _described.byApp, together: _appHome?.together);
+        };
       home.start();
       _appHome = home;
       // The agent's state is kept when the page is hidden or left, as a phone keeps it when the app goes to the
@@ -241,6 +255,7 @@ class _WebScreenState extends State<WebScreen> {
     return GrassrootsShell(
       host: host,
       described: _described,
+      rules: _rules,
       appHome: true,
       looks: _looks,
       reach: _relay?.greet,

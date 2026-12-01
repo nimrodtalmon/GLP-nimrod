@@ -1,6 +1,5 @@
-/// Reading a mini-app's screen and acting on it, for the screens drawn for an app (chat_view.dart,
-/// chess_view.dart) and for the bot (app_bot.dart): its machine state, the persons in it, its request form
-/// and its questions.  Flutter-free.
+/// Reading a mini-app's screen and acting on it, for the bot (app_bot.dart): its machine state, the persons in it,
+/// its request form and its questions.  Flutter-free.
 library;
 
 import '../app_home.dart';

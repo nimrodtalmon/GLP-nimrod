@@ -19,6 +19,7 @@ import 'package:glp_multiagent/isolate_protocol.dart' show runtimeTermOf, screen
 import 'package:glp_multiagent/ui_runtime/agent_surface.dart';
 import 'package:glp_multiagent/ui_runtime/bridge.dart';
 import 'package:glp_multiagent/ui_runtime/construct_family.dart';
+import 'package:glp_multiagent/ui_runtime/routing.dart';
 import 'package:glp_multiagent/ui_runtime/described.dart';
 import 'package:glp_multiagent/ui_runtime/look.dart';
 import 'package:glp_multiagent/ui_runtime/manifest.dart';
@@ -53,7 +54,7 @@ class _Person {
   final HeapCell draws;
   final GlobalKey shot = GlobalKey();
   final List<GTerm> unsent = [];
-  final ValueNotifier<Map<String, bool>> rules = ValueNotifier({});
+  final RoutingRules rules = RoutingRules();
   int fed = 0;
   late final UiRuntime ui = UiRuntime(
       manifest: const Manifest(title: 'app', panels: [Panel(id: 'app', name: 'app', constructs: true)], activity: []),
