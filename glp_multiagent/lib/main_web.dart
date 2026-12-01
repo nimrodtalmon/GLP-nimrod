@@ -2,7 +2,7 @@
 /// same device as on a phone (grassroots_shell.dart), its files in memory and its state in the browser's storage
 /// (web/web_files.dart), and every message through the relay (relayed_network.dart, web/web_network.dart).
 ///
-///     flutter build web --wasm -t lib/main_web.dart
+///     flutter build web --wasm --pwa-strategy=none -t lib/main_web.dart
 ///
 /// The page's address may name the person, `?as=bob`, so that one browser holds two (each kept apart), and start
 /// over, `?new`.
@@ -15,7 +15,6 @@ import 'dart:js_interop';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import 'package:glp_runtime/multiagent/glp_network.dart' show PubKey;
 import 'package:glp_runtime/multiagent/simulation_network.dart' show generateKeyPair;
 import 'package:web/web.dart' as web;
@@ -104,6 +103,7 @@ class _WebScreenState extends State<WebScreen> {
   AppHome? _appHome;
   RelayedGlpNetwork? _relay;
   ContractLook? _look;
+  Looks? _looks;
   CarriedDescriptions _described = CarriedDescriptions.none;
   Timer? _saver;
   AppLifecycleListener? _life;
@@ -143,17 +143,6 @@ class _WebScreenState extends State<WebScreen> {
     return kp;
   }
 
-  /// The key of the bot served beside the page, from its page; null where there is none.
-  Future<String?> _botKey() async {
-    try {
-      final r = await http.get(Uri.base.resolve('/appbot/')).timeout(const Duration(seconds: 8));
-      final k = (jsonDecode(r.body) as Map<String, dynamic>)['bot'];
-      return k is String && RegExp(r'^[0-9a-f]{64}$').hasMatch(k) ? k : null;
-    } catch (_) {
-      return null;
-    }
-  }
-
   Future<void> _start() async {
     try {
       _say('Getting your phone ready…');
@@ -161,7 +150,8 @@ class _WebScreenState extends State<WebScreen> {
       final programs = File(root).parent.path;
       final core = '$programs/social/graph/core';
       try {
-        _look = (await Looks.read(root)).of(superappContract);
+        _looks = await Looks.read(root);
+        _look = _looks!.of(superappContract);
       } catch (_) {}
       try {
         _described = CarriedDescriptions.read(programs);
@@ -172,18 +162,9 @@ class _WebScreenState extends State<WebScreen> {
       // page's own origin, and the browser asks no leave of another.
       // A tester may name more peers, `?peer=<key>`, a bot of their own.
       final more = Uri.base.queryParametersAll['peer'] ?? const <String>[];
-      // The bot served beside the page says its key on its page (/appbot/): the one the page greets, whatever key
-      // relay.json was built with.
-      final bot = await _botKey();
-      final names = {...?read?.names};
-      final peers = [...?read?.peers];
-      if (bot != null && !peers.contains(bot)) {
-        final old = peers.where((k) => names[k] == 'Grassroots Bot').toList();
-        peers.removeWhere(old.contains);
-        peers.add(bot);
-        names[bot] = 'Grassroots Bot';
-      }
-      final config = read == null ? null : RelayConfig(Uri.base.resolve(read.relay.path), [...peers, ...more], names);
+      // The bot served beside the page says its key on its page (/appbot/).
+      final served = read == null ? null : await withServedBot(read, page: Uri.base.resolve('/appbot/'));
+      final config = served == null ? null : RelayConfig(Uri.base.resolve(served.relay.path), [...served.peers, ...more], served.names);
       if (config != null) PersonNames.names.addAll(config.names);
       final inner = WebNetwork(kp.pub, kp.priv);
       if (_fresh) await WebStateStore.forget();
@@ -261,6 +242,8 @@ class _WebScreenState extends State<WebScreen> {
       host: host,
       described: _described,
       appHome: true,
+      looks: _looks,
+      reach: _relay?.greet,
       system: _look == null ? system : Theme(data: _look!.theme(), child: system),
     );
   }

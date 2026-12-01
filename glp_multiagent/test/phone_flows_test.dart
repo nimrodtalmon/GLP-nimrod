@@ -141,7 +141,8 @@ void main() {
 
     final alice = (await tester.runAsync(() => phone('alice')))!;
     final bob = (await tester.runAsync(() => phone('bob', bot: true)))!;
-    final look = Looks.readSync('$programs/self.glp').of(superappContract);
+    final looks = Looks.readSync('$programs/self.glp');
+    final look = looks.of(superappContract);
     final described = CarriedDescriptions.read(programs);
     final shell = GlobalKey<GrassrootsShellState>();
     final board = GlobalKey();
@@ -164,6 +165,7 @@ void main() {
                   host: alice.host,
                   described: described,
                   appHome: true,
+                  looks: looks,
                   system: Theme(
                       data: look.theme(fontFamily: 'AppFont'),
                       child: AgentSurface(agentId: 'alice', runtime: alice.ui, icon: look.icon, bare: true)),

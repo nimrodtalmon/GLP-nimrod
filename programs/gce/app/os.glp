@@ -5,8 +5,9 @@
 %% The operating system's part:
 %%   App is installed at the first start; a mini-app App says is installed (installed(P, D)) is installed by home,
 %%   the phone carrying it; App's place, open or closed, is the phone's (Nearby), and while it is open each person
-%%   found nearby is connected with, so that App reaches them; a card inviting a friend to App, or to a mini-app
-%%   installed through App, is answered invite; such a friend's invitation, yes.
+%%   found nearby is connected with, so that App reaches them, and the request of one found so is answered yes; a
+%%   card inviting a friend to App, or to a mini-app installed through App, is answered invite; such a friend's
+%%   invitation, yes.
 %% The person's standing answers, so that she reaches what she wants in a few taps, each an act she would always
 %% take (the paper The Grassroots UI Layer, "per-input routing": an input answered by a script):
 %%   her identity is set up in App and in each mini-app, and her place opens in App; a friend who offers her an app is
@@ -28,7 +29,8 @@ Questions ::= [] ; [Question | Questions].
 %% construct, the act asked about, and who asks).
 Mini ::= mini(Constant, Flag, Keys, Keys, Questions).
 Minis ::= [] ; [Mini | Minis].
-%% A card of home's: its construct, its kind (invitation, invited, nearby), the mini-app it is about, and the person.
+%% A card of home's: its construct, its kind (invitation, invited, nearby, request), the mini-app it is about, and the
+%% person.
 Card ::= card(Integer, Constant, Constant, Constant).
 Cards ::= [] ; [Card | Cards].
 Proposal ::= establish(Constant) ; open_place(Constant) ; trust(Constant, Constant)
@@ -112,8 +114,8 @@ placing(app(_, yes, _, _, _, _, _), no, [place(open)]).
 placing(app(_, no, _, _, _, _, _), yes, [place(close)]).
 placing(_, _, []) :- otherwise | true.
 
-%% Home's cards: a person found nearby, while the place is open, connected with; an invitation of a friend to App or
-%% to a mini-app installed through App, invite; such a friend's invitation, yes.
+%% Home's cards: a person found nearby, while the place is open, connected with, and her request to connect, yes; an
+%% invitation of a friend to App or to a mini-app installed through App, invite; such a friend's invitation, yes.
 procedure cards(Cards?, AppSeen?, Flag?, Acts).
 cards([], _, _, []).
 cards([card(I, K, P, F) | Cs], A, Placed, Acts?) :- ground(A?), integer(I?), constant(K?), constant(P?), constant(F?) |
@@ -121,6 +123,7 @@ cards([card(I, K, P, F) | Cs], A, Placed, Acts?) :- ground(A?), integer(I?), con
 
 procedure card(Constant?, Integer?, Constant?, Constant?, AppSeen?, Flag?, Acts).
 card(nearby, I, _, _, _, yes, [answer(I?, befriend)]).
+card(request, I, _, _, _, yes, [answer(I?, yes)]).
 card(invitation, I, app, _, _, _, [answer(I?, invite)]).
 card(invited, I, app, _, _, _, [answer(I?, yes)]).
 card(invitation, I, P, F, A, _, Acts?) :- P? =?\= app, ground(A?) | participant(P?, F?, A?, Y), when(Y?, answer(I?, invite), Acts).

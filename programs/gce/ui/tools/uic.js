@@ -80,7 +80,7 @@ function compile(sim, text, platformText, lookText) {
       else if (c.kind === 'chain') comps.push({kind: 'chain', button: c.button, label: (lookOf(c.button) || {}).label || null, steps: (c.stepIds || []).map(id => action(C.components.find(x => x.id === id))), then: c.then || null, thenIt: c.thenIt ? {screen: c.thenIt.screen, pred: c.thenIt.pred, of: c.thenIt.of, from: c.thenIt.from} : null, important: !!(lookOf(c.button) || {}).important, where: (lookOf(c.button) || {}).as || null, under: (lookOf(c.button) || {}).under || null, places: action(C.components.find(x => x.id === c.stepIds[0])).places});
       else if (c.kind === 'action' && c.act) comps.push(action(c));
     }
-    screens[name] = {about: C.aboutPred ? {fact: C.aboutPred, names: C.names} : C.aboutName ? {name: C.aboutName} : null, components: comps, look: (LK.of[name] || {}).as === 'sheet' ? 'sheet' : null};
+    screens[name] = {about: C.aboutPred ? {fact: C.aboutPred, names: C.names} : C.aboutName ? {name: C.aboutName} : null, components: comps, look: (LK.of[name] || {}).as === 'sheet' ? 'sheet' : null, mark: (LK.of[name] || {}).mark || null};
   }
   /* the contract's acts as operators on predicates, for the way to an important act: what each adds and removes
      for the person who takes it, and, for each predicate, the acts that add it, by her or by someone else */

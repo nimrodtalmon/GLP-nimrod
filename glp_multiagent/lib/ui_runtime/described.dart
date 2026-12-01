@@ -19,6 +19,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:glp_runtime/vglp/canonical.dart' show ActCondition, DeclaredAct, DeclaredField;
 
 import 'named_widgets.dart';
@@ -118,7 +119,10 @@ class UiScreen {
 
   /// Whether the UI style draws the screen as a sheet (A SHEET), over the screen it is opened from.
   final bool sheet;
-  const UiScreen(this.name, this.about, this.fact, this.components, [this.names = const {}, this.sheet = false]);
+
+  /// The screen's symbol where it is drawn as an icon, a landmark among icons (MARKED "…"); null, its initial.
+  final String? mark;
+  const UiScreen(this.name, this.about, this.fact, this.components, [this.names = const {}, this.sheet = false, this.mark]);
 }
 
 /// What an act does to the facts of the persons it binds, from the contract's effects: the predicates of the facts
@@ -175,7 +179,7 @@ class UiDescription {
       ], {
         for (final n in ((about?['names'] ?? const <String, dynamic>{}) as Map<String, dynamic>).entries)
           if (n.value is int) n.key: n.value as int
-      }, s['look'] == 'sheet');
+      }, s['look'] == 'sheet', s['mark'] as String?);
     }
     return UiDescription(j['start'] as String, screens, {
       for (final e in ((j['personPos'] ?? const <String, dynamic>{}) as Map<String, dynamic>).entries)
@@ -311,7 +315,13 @@ class DescribedHost {
   /// A program the device asks to show its screen of (OPENS from a list that STARTS it): set, and the screen opens
   /// about the item whose program has the same title; it is cleared once open.
   final ValueNotifier<GTerm?>? focus;
-  const DescribedHost({this.start, this.exit, this.share, this.waiting, this.programs = const [], this.focus});
+
+  /// A program's look: the symbol and the colour its contract gives it (its Look line); null where it has none.
+  final ({String icon, Color tone})? Function(GTerm program)? lookOf;
+
+  /// Makes contact with a person given by their code (SCANNED), wherever they are: the device's own way to reach them.
+  final Future<bool> Function(GTerm person)? reach;
+  const DescribedHost({this.start, this.exit, this.share, this.waiting, this.programs = const [], this.focus, this.lookOf, this.reach});
 }
 
 /// The key of a control of a described screen.
@@ -563,6 +573,9 @@ class DescribedCore {
       case 'key':
       case 'agent':
       case 'person':
+        // A person's key as a code gives it, quoted or not: its 64 hexadecimal digits, which may begin with a digit.
+        final q = t.replaceAll(RegExp(r"^'|'$"), '').toLowerCase();
+        if (RegExp(r'^[0-9a-f]{64}$').hasMatch(q)) return GAtom(q);
         final k = t.toLowerCase().replaceAll(' ', '_');
         return RegExp(r'^[a-z][a-z0-9_]*$').hasMatch(k) ? GAtom(k) : null;
       case 'set':
@@ -1027,20 +1040,45 @@ class _DescribedScreenState extends State<DescribedScreen> {
   /// The label of the action a hint sent the person to this screen for, drawn lit.
   String? _glow;
 
-  /// The person's code, for another phone to scan: her key, as the app says it.
-  void _myCode() => showModalBottomSheet<void>(
-      context: context,
-      builder: (ctx) => Padding(
-            key: describedKey('mycode:sheet'),
-            padding: const EdgeInsets.all(20),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Text('My code', style: Theme.of(ctx).textTheme.titleMedium),
-              const SizedBox(height: 12),
-              QrView(formatTerm(widget.state.me)),
-              const SizedBox(height: 8),
-              Text('Another phone scans it to give your key.', style: TextStyle(color: Colors.grey.shade700)),
-            ]),
-          ));
+  /// The person's code, for another phone to scan, and as text to copy and send: her key, as the app says it.
+  void _myCode() {
+    final code = widget.state.me is GAtom ? (widget.state.me as GAtom).name : formatTerm(widget.state.me);
+    showModalBottomSheet<void>(
+        context: context,
+        builder: (ctx) => Padding(
+              key: describedKey('mycode:sheet'),
+              padding: const EdgeInsets.all(20),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Text('My code', style: Theme.of(ctx).textTheme.titleMedium),
+                const SizedBox(height: 12),
+                QrView(code),
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+                  decoration: BoxDecoration(color: Colors.grey.shade100, borderRadius: BorderRadius.circular(10)),
+                  child: Row(children: [
+                    Expanded(
+                        child: SelectableText(code,
+                            key: describedKey('mycode:text'),
+                            maxLines: 2,
+                            style: const TextStyle(fontFamily: 'monospace', fontSize: 12))),
+                    TextButton.icon(
+                      key: describedKey('mycode:copy'),
+                      icon: const Icon(Icons.copy, size: 18),
+                      label: const Text('Copy'),
+                      onPressed: () {
+                        Clipboard.setData(ClipboardData(text: code));
+                        ScaffoldMessenger.maybeOf(ctx)?.showSnackBar(const SnackBar(content: Text('Copied'), duration: Duration(seconds: 2)));
+                      },
+                    ),
+                  ]),
+                ),
+                const SizedBox(height: 8),
+                Text('Another phone scans it, or you send the text and they paste it in Add someone by their code.',
+                    textAlign: TextAlign.center, style: TextStyle(color: Colors.grey.shade700)),
+              ]),
+            ));
+  }
 
   /// [button] lit, where a hint sent the person here for the action [label].
   Widget _lit(String label, Widget button) => label != _glow
@@ -1364,7 +1402,26 @@ class _DescribedScreenState extends State<DescribedScreen> {
         submit: (w, given) {
           final vals = {...w, ...given}, r = c0.request(act, vals);
           if (r == null) return false;
-          setState(() => _propose(r, c.label, then: c.then, thenIt: c.thenIt, rest: rest, named: _named(c, vals), subject: subject));
+          // A person given by their code was met face to face: the device makes contact with them first, and the
+          // act is proposed once they answer (an act put to one who cannot be reached would wait for them).
+          final met = [
+            for (final f in fields)
+              if (vals[f.place] != null && c.places[f.place]?.look?['as'] == 'scanned') vals[f.place]!
+          ];
+          final reach = widget.host?.reach;
+          if (met.isEmpty || reach == null) {
+            setState(() => _propose(r, c.label, then: c.then, thenIt: c.thenIt, rest: rest, named: _named(c, vals), subject: subject));
+            return true;
+          }
+          _note('Reaching ${met.map(c0.show).join(', ')}…');
+          Future.wait(met.map(reach)).then((ok) {
+            if (!mounted) return;
+            if (ok.every((x) => x)) {
+              setState(() => _propose(r, c.label, then: c.then, thenIt: c.thenIt, rest: rest, named: _named(c, vals), subject: subject));
+            } else {
+              _note('Could not reach them: they open the app, and you try again.', bad: true);
+            }
+          });
           return true;
         },
       ),
@@ -1379,15 +1436,14 @@ class _DescribedScreenState extends State<DescribedScreen> {
     // A program: its mark, as on the phone's home.
     final title = _utterance(t);
     if (title != null) {
-      final m = _appMark(title);
+      final m = widget.host?.lookOf?.call(t);
       return Container(
         width: r * 2,
         height: r * 2,
-        decoration: BoxDecoration(color: m?.$2 ?? Colors.blueGrey.shade400, borderRadius: BorderRadius.circular(r * .55)),
+        decoration: BoxDecoration(color: m?.tone ?? _toneOf(title), borderRadius: BorderRadius.circular(r * .55)),
         alignment: Alignment.center,
-        child: m != null
-            ? Icon(m.$1, color: Colors.white, size: r)
-            : Text(title.isEmpty ? '?' : title[0].toUpperCase(), style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: r * .9)),
+        child: Text(m?.icon ?? (title.isEmpty ? '?' : title[0].toUpperCase()),
+            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: m != null ? r : r * .9)),
       );
     }
     final mine = c0.same(t, s.me);
@@ -1702,10 +1758,10 @@ class _DescribedScreenState extends State<DescribedScreen> {
                   final prog = at != null && at <= xs.length ? xs[at - 1] : null;
                   final label = _titleOf(prog ?? (xs.isNotEmpty ? xs.first : it));
                   void openIt() => setState(() => _stack.add((opens!, it)));
-                  final mark = _appMark(label);
+                  final look = prog == null ? null : host?.lookOf?.call(prog);
                   return _appIcon(describedKey('icon:${c.key(it)}'), label,
-                      icon: mark?.$1,
-                      tone: mark?.$2,
+                      symbol: look?.icon,
+                      tone: look?.tone,
                       waiting: prog == null ? 0 : (host?.waiting?.call(prog) ?? 0),
                       onTap: prog != null && host?.start != null ? () => host!.start!(prog) : opens == null ? null : openIt,
                       onHold: opens == null ? null : openIt);
@@ -1881,16 +1937,15 @@ class _DescribedScreenState extends State<DescribedScreen> {
           if (comp.where == 'primary') {
             primary.add(_lit(
                 comp.label,
-                FilledButton.icon(
+                FilledButton(
                     key: k,
-                    style: FilledButton.styleFrom(minimumSize: const Size(0, 52), padding: const EdgeInsets.symmetric(horizontal: 20), shape: const StadiumBorder(), textStyle: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+                    style: FilledButton.styleFrom(minimumSize: const Size(0, 52), padding: const EdgeInsets.symmetric(horizontal: 28), shape: const StadiumBorder(), textStyle: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
                     onPressed: open ? go : null,
-                    icon: Icon(_actionMark(comp.label)),
-                    label: Text(comp.label, maxLines: 1, overflow: TextOverflow.ellipsis))));
+                    child: Text(comp.label, maxLines: 1, overflow: TextOverflow.ellipsis))));
           } else {
             // Two acts under one label are one row, the first.
             if (!rows.any((r) => r.label == comp.label)) {
-              rows.add((under: comp.under ?? (comp.where == 'menu' ? 'More' : null), label: comp.label, go: go, key: k, ends: _ends(comp.label)));
+              rows.add((under: comp.under ?? (comp.where == 'menu' ? 'More' : null), label: comp.label, go: go, key: k, ends: comp.kind == 'action' && ui.ends(act.schema)));
             }
           }
       }
@@ -1938,7 +1993,6 @@ class _DescribedScreenState extends State<DescribedScreen> {
         ListTile(
           key: r.key,
           enabled: open,
-          leading: Icon(_actionMark(r.label), color: r.ends ? Colors.red.shade700 : theme.colorScheme.primary),
           title: Text(r.label, style: TextStyle(color: r.ends ? Colors.red.shade700 : null, fontWeight: FontWeight.w500)),
           trailing: Icon(Icons.chevron_right, color: Colors.grey.shade400),
           onTap: r.go,
@@ -1995,7 +2049,7 @@ class _DescribedScreenState extends State<DescribedScreen> {
     // programs; every other screen goes back to it.
     final dock = name == ui.start && subject == null && ui.look['landmarks'] == 'icons'
         ? <Widget>[
-            for (final l in ui.landmarks) _appIcon(describedKey('landmark:$l'), l, icon: _markOf(l), tone: _toneOf(_markOf(l)), onTap: () => _land(l), small: true),
+            for (final l in ui.landmarks) _appIcon(describedKey('landmark:$l'), l, symbol: ui.screens[l]?.mark, onTap: () => _land(l), small: true),
             for (final d in widget.host?.programs ?? const <DeviceProgram>[])
               _appIcon(describedKey('device:${d.label}'), d.label, icon: d.icon, tone: Colors.blueGrey.shade600, onTap: d.start, small: true),
           ]
@@ -2232,30 +2286,16 @@ class _DescribedScreenState extends State<DescribedScreen> {
         ]);
       });
 
-  /// An app's mark and color, by the words of its name; null, and its first letter in a color of its own.
-  static (IconData, Color)? _appMark(String name) {
-    final n = name.toLowerCase();
-    if (RegExp(r'chess|checkers|game').hasMatch(n)) return (Icons.extension_rounded, const Color(0xFF5D4037));
-    if (RegExp(r'chat|message|talk').hasMatch(n)) return (Icons.chat_bubble_rounded, const Color(0xFF43A047));
-    if (RegExp(r'friend').hasMatch(n)) return (Icons.handshake_rounded, const Color(0xFFF4511E));
-    if (RegExp(r'group|communit|social').hasMatch(n)) return (Icons.groups_rounded, const Color(0xFF3949AB));
-    if (RegExp(r'coin|currenc|money|bank|wallet').hasMatch(n)) return (Icons.monetization_on_rounded, const Color(0xFFF9A825));
-    if (RegExp(r'^home$').hasMatch(n)) return (Icons.home_rounded, const Color(0xFF00897B));
-    return null;
+  /// A colour of a name's own, where nothing gives it one: the same name, the same colour.
+  static Color _toneOf(String name) {
+    const palette = [Color(0xFF1E88E5), Color(0xFF43A047), Color(0xFFF4511E), Color(0xFF8E24AA), Color(0xFF00897B), Color(0xFFE53935), Color(0xFF3949AB), Color(0xFFFB8C00)];
+    return palette[name.codeUnits.fold<int>(0, (a, b) => (a * 31 + b) & 0x7fffffff) % palette.length];
   }
 
-  /// A landmark's color, by its mark.
-  static Color _toneOf(IconData m) => m == Icons.people_alt_rounded
-      ? const Color(0xFFFB8C00)
-      : m == Icons.storefront_rounded
-          ? const Color(0xFF1E88E5)
-          : m == Icons.settings_rounded
-              ? const Color(0xFF757575)
-              : const Color(0xFF8E24AA);
-
-  Widget _appIcon(Key key, String label, {IconData? icon, Color? tone, int waiting = 0, VoidCallback? onTap, VoidCallback? onHold, bool small = false}) {
-    const palette = [Color(0xFF1E88E5), Color(0xFF43A047), Color(0xFFF4511E), Color(0xFF8E24AA), Color(0xFF00897B), Color(0xFFE53935), Color(0xFF3949AB), Color(0xFFFB8C00)];
-    final color = tone ?? palette[label.codeUnits.fold<int>(0, (a, b) => (a * 31 + b) & 0x7fffffff) % palette.length];
+  /// An icon: [symbol], the one its contract or the UI style gives it, else its initial, or the device's [icon].
+  Widget _appIcon(Key key, String label,
+      {String? symbol, IconData? icon, Color? tone, int waiting = 0, VoidCallback? onTap, VoidCallback? onHold, bool small = false}) {
+    final color = tone ?? (symbol != null ? Colors.white : _toneOf(label));
     final side = small ? 52.0 : 60.0;
     final mark = Container(
       width: side,
@@ -2263,11 +2303,14 @@ class _DescribedScreenState extends State<DescribedScreen> {
       decoration: BoxDecoration(
           color: color,
           borderRadius: BorderRadius.circular(17),
-          boxShadow: [BoxShadow(color: color.withValues(alpha: .35), blurRadius: 8, offset: const Offset(0, 3))]),
+          border: color == Colors.white ? Border.all(color: Colors.grey.shade300) : null,
+          boxShadow: [BoxShadow(color: (color == Colors.white ? Colors.black : color).withValues(alpha: color == Colors.white ? .08 : .35), blurRadius: 8, offset: const Offset(0, 3))]),
       alignment: Alignment.center,
       child: icon != null
           ? Icon(icon, color: Colors.white, size: side / 2)
-          : Text(label.isEmpty ? '?' : label[0].toUpperCase(), style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w700)),
+          : symbol != null
+              ? Text(symbol, style: TextStyle(fontSize: side * .5))
+              : Text(label.isEmpty ? '?' : label[0].toUpperCase(), style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w700)),
     );
     return SizedBox(
       width: small ? 70 : 80,
@@ -2286,46 +2329,6 @@ class _DescribedScreenState extends State<DescribedScreen> {
         ),
       ),
     );
-  }
-
-  /// A landmark's symbol, by the words of its name; a plain one where none fits.
-  static IconData _markOf(String name) {
-    final n = name.toLowerCase();
-    if (RegExp(r'people|persons|contacts|friends').hasMatch(n)) return Icons.people_alt_rounded;
-    if (RegExp(r'store|shop|market').hasMatch(n)) return Icons.storefront_rounded;
-    if (RegExp(r'settings|more|system|options').hasMatch(n)) return Icons.settings_rounded;
-    if (RegExp(r'games?|play').hasMatch(n)) return Icons.sports_esports_rounded;
-    if (RegExp(r'chats?|messages?|talk').hasMatch(n)) return Icons.chat_bubble_rounded;
-    return Icons.apps_rounded;
-  }
-
-  /// Whether an action ends something, by the first word of its label: drawn red, and last.
-  static bool _ends(String label) =>
-      RegExp(r'^(remove|end|leave|stop|delete|retire|resign|close|unfriend|untrust|delist|withdraw|block|quit|resign|forfeit)\b', caseSensitive: false)
-          .hasMatch(label.trim());
-
-  /// An action's symbol, by the words of its label; a plain arrow where none fits.
-  static IconData _actionMark(String label) {
-    final l = label.toLowerCase();
-    if (_ends(label)) return Icons.remove_circle_outline;
-    if (RegExp(r'\binvite\b').hasMatch(l)) return Icons.person_add_alt_1;
-    if (RegExp(r'\b(make friends|befriend|friends?)\b').hasMatch(l)) return Icons.handshake_outlined;
-    if (RegExp(r'\b(send|offer|share|forward)\b').hasMatch(l)) return Icons.send_outlined;
-    if (RegExp(r'\b(install|get)\b').hasMatch(l)) return Icons.download_rounded;
-    if (RegExp(r'\b(trust)\b').hasMatch(l)) return Icons.verified_user_outlined;
-    if (RegExp(r'\b(link)\b').hasMatch(l)) return Icons.link;
-    if (RegExp(r'\b(find|look|search|directory)\b').hasMatch(l)) return Icons.search;
-    if (RegExp(r'\b(meet|nearby|see me|visible)\b').hasMatch(l)) return Icons.wifi_tethering;
-    if (RegExp(r'\b(code|scan)\b').hasMatch(l)) return Icons.qr_code_scanner;
-    if (RegExp(r'\b(introduce)\b').hasMatch(l)) return Icons.group_add_outlined;
-    if (RegExp(r'\b(publish)\b').hasMatch(l)) return Icons.publish_outlined;
-    if (RegExp(r'\b(sign|signed)\b').hasMatch(l)) return Icons.draw_outlined;
-    if (RegExp(r'\b(game|play|move|chess)\b').hasMatch(l)) return Icons.sports_esports_outlined;
-    if (RegExp(r'\b(new|create|add|make|set up)\b').hasMatch(l)) return Icons.add_circle_outline;
-    if (RegExp(r'\b(write|say|message|chat|talk)\b').hasMatch(l)) return Icons.chat_bubble_outline;
-    if (RegExp(r'\b(ward|guardian)\b').hasMatch(l)) return Icons.shield_outlined;
-    if (RegExp(r'\b(store)\b').hasMatch(l)) return Icons.storefront_outlined;
-    return Icons.arrow_forward_rounded;
   }
 
   /// The look of the whole app: a theme's colors, and square corners.

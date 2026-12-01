@@ -519,11 +519,12 @@
       else if (what === 'A SHEET') r = {as: 'sheet'};
       else if ((q = what.match(/^UNDER "([^"]+)"$/))) r = {under: q[1]};
       else if ((q = what.match(/^EMPTY AS "([^"]+)"$/))) r = {empty: q[1]};
+      else if ((q = what.match(/^MARKED "([^"]+)"$/))) r = {mark: q[1]};
       else if (/^(IN THE MENU|IN THE BAR|PRIMARY)$/.test(what)) r = {as: what === 'PRIMARY' ? 'primary' : what === 'IN THE MENU' ? 'menu' : 'bar'};
-      else { err('not a style: LONG, SHORT, A SLIDER FROM 1 TO 100, A DATE, SCANNED, DRAWN BY a program, PICKED ON a program, A GRID, ROWS, CHIPS, ICONS, A SHEET, NEWEST FIRST, OLDEST FIRST, ALPHABETICAL, NEW AS Name1, CALLED "a label", UNDER "a heading", TOLD, IMPORTANT, IN THE MENU, IN THE BAR or PRIMARY'); continue; }
+      else { err('not a style: LONG, SHORT, A SLIDER FROM 1 TO 100, A DATE, SCANNED, DRAWN BY a program, PICKED ON a program, A GRID, ROWS, CHIPS, ICONS, A SHEET, NEWEST FIRST, OLDEST FIRST, ALPHABETICAL, NEW AS Name1, CALLED "a label", UNDER "a heading", EMPTY AS "words", MARKED "a symbol", TOLD, IMPORTANT, IN THE MENU, IN THE BAR or PRIMARY'); continue; }
       if (r.as === 'slider' && r.from >= r.to) { err('a slider goes from a smaller number to a larger one'); continue; }
       /* a list may have an order beside its look; anything else one style */
-      const had = out.of[name], extra = r.order ? 'order' : r.fresh ? 'fresh' : r.label ? 'label' : r.under ? 'under' : r.empty ? 'empty' : r.told ? 'told' : r.important ? 'important' : null;
+      const had = out.of[name], extra = r.order ? 'order' : r.fresh ? 'fresh' : r.label ? 'label' : r.under ? 'under' : r.empty ? 'empty' : r.mark ? 'mark' : r.told ? 'told' : r.important ? 'important' : null;
       if (had && (extra ? had[extra] : had.as)) { err(name + ' has a style already'); continue; }
       out.of[name] = extra ? {...(had || {line: n}), [extra]: r[extra], [extra + 'Line']: n} : {...(had || {}), ...r, line: n}; L.name = name;
     }
@@ -568,6 +569,8 @@
       if (r.label && !buttons[name] && !fields[name] && !fields[name.replace(/ ON [A-Z][\w-]*$/, '')] && !shown) err(r.labelLine, name + ' is no button of the description, no value it has TYPED and no fact it shows, so it cannot be called anything');
       if (r.under && !buttons[name]) err(r.underLine, name + ' is no button of the description, so it is under no heading');
       if (r.empty && !lists[name]) err(r.emptyLine, name + ' is no list of the description, so it is never empty');
+      /* a screen's symbol, where it is drawn as an icon (a landmark among icons) */
+      if (r.mark && !ui.containers[name]) err(r.markLine, name + ' is no screen of the description, so it has no symbol');
       if (r.important) {
         if (!buttons[name]) err(r.importantLine, name + ' is no button of the description, so it cannot be important');
         /* an important act's requirement that no act of anyone adds: its hint would have no way to show */
@@ -576,7 +579,7 @@
           for (const [pr] of (a ? a.req : [])) if (!spec.acts.some(x => x.addsAny.includes(pr)) && !(spec.personal || []).includes(pr)) warnings.push({line: r.importantLine, msg: name + ' needs ' + pr + ', which no act adds'});
         }
       }
-      if ((r.order || r.fresh || r.label || r.under || r.empty || r.important) && !r.as) continue;
+      if ((r.order || r.fresh || r.label || r.under || r.empty || r.mark || r.important) && !r.as) continue;
       if (r.as === 'sheet') {
         /* a screen drawn as a sheet is one opened from another: not the start screen or a landmark */
         if (!ui.containers[name]) err(r.line, name + ' is no screen of the description');

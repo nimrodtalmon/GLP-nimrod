@@ -49,6 +49,29 @@ class RelayConfig {
   }
 }
 
+/// The relay's configuration with the key of the bot served beside it, read off the bot's page (`/appbot/` at the
+/// relay's host, its `bot`): the bot may be given a new key without a new build of the app.  Where the page does not
+/// answer, the configuration as it was.
+Future<RelayConfig> withServedBot(RelayConfig c, {Uri? page}) async {
+  final poster = RelayPoster();
+  try {
+    final body = await poster.get(page ?? c.relay.resolve('/appbot/'));
+    final k = body == null ? null : (jsonDecode(body) as Map<String, dynamic>)['bot'];
+    if (k is! String || !RegExp(r'^[0-9a-f]{64}$').hasMatch(k) || c.peers.contains(k)) return c;
+    final names = {...c.names};
+    final old = [for (final p in c.peers) if (names[p] == 'Grassroots Bot') p];
+    for (final o in old) {
+      names.remove(o);
+    }
+    names[k] = 'Grassroots Bot';
+    return RelayConfig(c.relay, [for (final p in c.peers) if (!old.contains(p)) p, k], names);
+  } catch (_) {
+    return c;
+  } finally {
+    poster.close();
+  }
+}
+
 class RelayedGlpNetwork extends GlpNetwork {
   final GlpNetwork inner;
   final RelayConfig config;
@@ -233,6 +256,20 @@ class RelayedGlpNetwork extends GlpNetwork {
 
   /// Tells [hex] through the relay that this phone is near it: a greeting once while the place is open, or an
   /// answer to its greeting.
+  /// Greets [hex] through the relay, a person added by their code: they answer, and each finds the other as if nearby.
+  /// True once they have answered, within [wait].
+  Future<bool> greet(String hex, {Duration wait = const Duration(seconds: 60)}) async {
+    if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(hex) || hex == _me) return false;
+    _relayPeers.add(hex);
+    _sayNear(hex, again: true);
+    final end = DateTime.now().add(wait);
+    while (DateTime.now().isBefore(end)) {
+      if (heardWithin(hex, const Duration(minutes: 2))) return true;
+      await Future<void>.delayed(const Duration(seconds: 1));
+    }
+    return false;
+  }
+
   void _sayNear(String hex, {bool reply = false, bool again = false}) {
     if (!reply && !_toldNear.add(hex) && !again) return;
     unawaited(_post('/send', {
@@ -252,8 +289,10 @@ class RelayedGlpNetwork extends GlpNetwork {
   @override
   void putKnownPeer(PubKey pk) {
     inner.putKnownPeer(pk);
-    // A friend reached through the relay is reported connected over it.
-    if (_relayPeers.contains(pk.hex) && !inner.isPeerReachable(pk) && _connected.add(pk.hex)) {
+    // A friend reached through the relay is reported connected over it, again if it was reported before it was a
+    // friend: a report then, of a stranger, is not taken as the friend's.
+    if (_relayPeers.contains(pk.hex) && !inner.isPeerReachable(pk)) {
+      _connected.add(pk.hex);
       _later(() => onPeerConnected?.call(pk, Underlay.wan, null));
     }
   }
@@ -274,7 +313,9 @@ class RelayedGlpNetwork extends GlpNetwork {
   @override
   Future<String> send(PubKey pk, Uint8List payload) async {
     // Through the inner layer; a peer it cannot reach that the relay knows goes through the relay.
-    if (!relayAll && (inner.isPeerReachable(pk) || !_relayPeers.contains(pk.hex))) return inner.send(pk, payload);
+    // The inner layer where it reaches the peer; else the relay, for anyone: a peer added by their code may be
+    // nowhere near (a browser, a phone on another network).
+    if (!relayAll && inner.isPeerReachable(pk)) return inner.send(pk, payload);
     _relayPeers.add(pk.hex);
     final id = '${DateTime.now().microsecondsSinceEpoch}-${_seq++}';
     // A send the network drops is tried again, a few times, with the same id: a message lost would hold an act

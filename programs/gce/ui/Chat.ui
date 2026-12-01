@@ -2,6 +2,7 @@
 
 SCREEN Chats ABOUT Alice:
     QUESTIONS
+    SHOW Alice: identity, person
     LIST Chats: PERSONS WITH friend, knows OPENS Chat
     Establish: Alice may establish an identity
     Make friends: Acquaint AND Befriend, Bob TYPED
