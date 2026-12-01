@@ -15,6 +15,7 @@ import 'dart:js_interop';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:glp_runtime/multiagent/glp_network.dart' show PubKey;
 import 'package:glp_runtime/multiagent/simulation_network.dart' show generateKeyPair;
 import 'package:web/web.dart' as web;
@@ -142,6 +143,17 @@ class _WebScreenState extends State<WebScreen> {
     return kp;
   }
 
+  /// The key of the bot served beside the page, from its page; null where there is none.
+  Future<String?> _botKey() async {
+    try {
+      final r = await http.get(Uri.base.resolve('/appbot/')).timeout(const Duration(seconds: 8));
+      final k = (jsonDecode(r.body) as Map<String, dynamic>)['bot'];
+      return k is String && RegExp(r'^[0-9a-f]{64}$').hasMatch(k) ? k : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> _start() async {
     try {
       _say('Getting your phone ready…');
@@ -160,7 +172,18 @@ class _WebScreenState extends State<WebScreen> {
       // page's own origin, and the browser asks no leave of another.
       // A tester may name more peers, `?peer=<key>`, a bot of their own.
       final more = Uri.base.queryParametersAll['peer'] ?? const <String>[];
-      final config = read == null ? null : RelayConfig(Uri.base.resolve(read.relay.path), [...read.peers, ...more], read.names);
+      // The bot served beside the page says its key on its page (/appbot/): the one the page greets, whatever key
+      // relay.json was built with.
+      final bot = await _botKey();
+      final names = {...?read?.names};
+      final peers = [...?read?.peers];
+      if (bot != null && !peers.contains(bot)) {
+        final old = peers.where((k) => names[k] == 'Grassroots Bot').toList();
+        peers.removeWhere(old.contains);
+        peers.add(bot);
+        names[bot] = 'Grassroots Bot';
+      }
+      final config = read == null ? null : RelayConfig(Uri.base.resolve(read.relay.path), [...peers, ...more], names);
       if (config != null) PersonNames.names.addAll(config.names);
       final inner = WebNetwork(kp.pub, kp.priv);
       if (_fresh) await WebStateStore.forget();
@@ -203,7 +226,8 @@ class _WebScreenState extends State<WebScreen> {
       void hide() {
         if (hidden) return;
         hidden = true;
-        unawaited(host.save());
+        debugPrint('PAGE hidden: saving');
+        unawaited(host.save().then((ok) => debugPrint('PAGE saved: $ok')));
       }
       void show() {
         if (!hidden) return;
