@@ -29,7 +29,7 @@ class GrassrootsShell extends StatefulWidget {
   final Looks? looks;
 
   /// Makes contact with a person added by their code (the relay's greeting); null where the device has no way.
-  final void Function(String key)? reach;
+  final Future<bool> Function(String key)? reach;
 
   /// Whether App is installed as home at the first start (app_home.dart); if not, home is the System program
   /// until it is.
@@ -105,8 +105,10 @@ class GrassrootsShellState extends State<GrassrootsShell> {
     return null;
   }
 
-  void _reach(GTerm person) {
-    if (person is GAtom) widget.reach?.call(person.name);
+  Future<bool> _reach(GTerm person) async {
+    final r = widget.reach;
+    if (person is! GAtom || r == null) return true;
+    return r(person.name);
   }
 
   /// An app's look, from its contract's Look line, by the app's title; null where its contract has none.

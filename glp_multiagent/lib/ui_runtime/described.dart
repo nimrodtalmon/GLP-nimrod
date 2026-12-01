@@ -319,7 +319,7 @@ class DescribedHost {
   final ({String icon, Color tone})? Function(GTerm program)? lookOf;
 
   /// Makes contact with a person given by their code (SCANNED), wherever they are: the device's own way to reach them.
-  final void Function(GTerm person)? reach;
+  final Future<bool> Function(GTerm person)? reach;
   const DescribedHost({this.start, this.exit, this.share, this.waiting, this.programs = const [], this.focus, this.lookOf, this.reach});
 }
 
@@ -1376,12 +1376,26 @@ class _DescribedScreenState extends State<DescribedScreen> {
         submit: (w, given) {
           final vals = {...w, ...given}, r = c0.request(act, vals);
           if (r == null) return false;
-          // A person given by their code was met face to face: the device makes contact with them.
-          for (final f in fields) {
-            final v = vals[f.place];
-            if (v != null && c.places[f.place]?.look?['as'] == 'scanned') widget.host?.reach?.call(v);
+          // A person given by their code was met face to face: the device makes contact with them first, and the
+          // act is proposed once they answer (an act put to one who cannot be reached would wait for them).
+          final met = [
+            for (final f in fields)
+              if (vals[f.place] != null && c.places[f.place]?.look?['as'] == 'scanned') vals[f.place]!
+          ];
+          final reach = widget.host?.reach;
+          if (met.isEmpty || reach == null) {
+            setState(() => _propose(r, c.label, then: c.then, thenIt: c.thenIt, rest: rest, named: _named(c, vals), subject: subject));
+            return true;
           }
-          setState(() => _propose(r, c.label, then: c.then, thenIt: c.thenIt, rest: rest, named: _named(c, vals), subject: subject));
+          _note('Reaching ${met.map(c0.show).join(', ')}…');
+          Future.wait(met.map(reach)).then((ok) {
+            if (!mounted) return;
+            if (ok.every((x) => x)) {
+              setState(() => _propose(r, c.label, then: c.then, thenIt: c.thenIt, rest: rest, named: _named(c, vals), subject: subject));
+            } else {
+              _note('Could not reach them: they open the app, and you try again.', bad: true);
+            }
+          });
           return true;
         },
       ),

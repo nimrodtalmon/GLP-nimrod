@@ -257,10 +257,17 @@ class RelayedGlpNetwork extends GlpNetwork {
   /// Tells [hex] through the relay that this phone is near it: a greeting once while the place is open, or an
   /// answer to its greeting.
   /// Greets [hex] through the relay, a person added by their code: they answer, and each finds the other as if nearby.
-  void greet(String hex) {
-    if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(hex) || hex == _me) return;
+  /// True once they have answered, within [wait].
+  Future<bool> greet(String hex, {Duration wait = const Duration(seconds: 60)}) async {
+    if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(hex) || hex == _me) return false;
     _relayPeers.add(hex);
     _sayNear(hex, again: true);
+    final end = DateTime.now().add(wait);
+    while (DateTime.now().isBefore(end)) {
+      if (heardWithin(hex, const Duration(minutes: 2))) return true;
+      await Future<void>.delayed(const Duration(seconds: 1));
+    }
+    return false;
   }
 
   void _sayNear(String hex, {bool reply = false, bool again = false}) {
