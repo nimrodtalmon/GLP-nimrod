@@ -21,7 +21,7 @@ import 'dart:io';
 // these files reaches Flutter.
 import 'package:glp_runtime/multiagent/agent_state_store.dart';
 import 'package:glp_runtime/multiagent/glp_network.dart' show Application, GlpNetwork;
-import 'package:grassroots_networking_core/grassroots_networking_core.dart';
+import 'package:grassroots_networking_core/grassroots_networking_core.dart' hide Application;
 import 'package:grassroots_networking_core/src/headless/identity_file.dart';
 
 import '../../networking/glue/lib/headless_glp_network.dart';
