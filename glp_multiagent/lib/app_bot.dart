@@ -46,8 +46,7 @@ class AppBot {
 
   /// Whether a person is here now (heard lately); offers and standing proposals go only to one who is.  Null:
   /// everyone is.
-  bool Function(String key)? get present => home.present;
-  set present(bool Function(String key)? f) => home.present = f;
+  bool Function(String key)? present;
 
   AppBot(this.host, {this.publishes = const ['Chat', 'Chess', 'Friendship'], BotMind? mind, Set<String>? answered})
       : _mind = mind,

@@ -338,6 +338,10 @@ void main() {
     await wait(alice, () => alice.app('friendship') != null);
     await shot('Alice trusts the bot as a developer and installs Friendship: the system installs it');
 
+    // The bot invites her to Friendship, and she says yes, in App.
+    await yesAll(alice, 'app', () => has(alice, (a) => fact(a, 'participant', bob.key) && formatTerm(a).contains('Friendship')));
+    await shot('the bot invites Alice to Friendship; she says yes');
+
     String fv(_Phone p) => formatTerm(p.app('friendship')?.bridge.construct(0)?.view ?? const GList([]));
     await wait(bob, () => bob.app('friendship') != null);
     await tab(alice, 'friendship');

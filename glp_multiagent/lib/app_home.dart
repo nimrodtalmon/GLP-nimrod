@@ -41,9 +41,6 @@ class AppHome {
 
   AppHome(this.host, {Carried? carried}) : carried = carried ?? host.carried;
 
-  /// Whether a person is here now (connected lately, or heard through the relay); a standing proposal goes only to
-  /// one who is.  Null: everyone is.
-  bool Function(String key)? present;
 
   /// The compiler keys home was told to trust, each once.
   final Set<String> _trusted = {};
