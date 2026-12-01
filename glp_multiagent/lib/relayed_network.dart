@@ -257,18 +257,27 @@ class RelayedGlpNetwork extends GlpNetwork {
   /// Tells [hex] through the relay that this phone is near it: a greeting once while the place is open, or an
   /// answer to its greeting.
   /// Greets [hex] through the relay, a person added by their code: they answer, and each finds the other as if nearby.
-  /// True once they have answered, within [wait].
-  Future<bool> greet(String hex, {Duration wait = const Duration(seconds: 60)}) async {
+  /// True once the two are friends, the program having declared them a known peer ([putKnownPeer]), within
+  /// [wait]: an act put to one who is not yet a friend would wait for a link that is not there.  The greeting is
+  /// said again every few seconds, the relay dropping one now and then.
+  Future<bool> greet(String hex, {Duration wait = const Duration(seconds: 90)}) async {
     if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(hex) || hex == _me) return false;
     _relayPeers.add(hex);
-    _sayNear(hex, again: true);
     final end = DateTime.now().add(wait);
+    var said = DateTime(2000);
     while (DateTime.now().isBefore(end)) {
-      if (heardWithin(hex, const Duration(minutes: 2))) return true;
+      if (_known.contains(hex)) return true;
+      if (!heardWithin(hex, const Duration(minutes: 2)) && DateTime.now().difference(said) > const Duration(seconds: 8)) {
+        said = DateTime.now();
+        _sayNear(hex, again: true);
+      }
       await Future<void>.delayed(const Duration(seconds: 1));
     }
     return false;
   }
+
+  /// The peers the program declared known: its friends.
+  final Set<String> _known = {};
 
   void _sayNear(String hex, {bool reply = false, bool again = false}) {
     if (!reply && !_toldNear.add(hex) && !again) return;
@@ -289,6 +298,7 @@ class RelayedGlpNetwork extends GlpNetwork {
   @override
   void putKnownPeer(PubKey pk) {
     inner.putKnownPeer(pk);
+    _known.add(pk.hex);
     // A friend reached through the relay is reported connected over it, again if it was reported before it was a
     // friend: a report then, of a stranger, is not taken as the friend's.
     if (_relayPeers.contains(pk.hex) && !inner.isPeerReachable(pk)) {
