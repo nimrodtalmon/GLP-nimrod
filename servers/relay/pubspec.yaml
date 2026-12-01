@@ -1,0 +1,9 @@
+name: grassroots_relay
+description: A relay for Grassroots phones and browsers that are not near each other (an optional layer 2).
+publish_to: none
+environment:
+  sdk: ^3.5.0
+dependencies:
+  cryptography: ^2.7.0
+dev_dependencies:
+  test: ^1.25.0

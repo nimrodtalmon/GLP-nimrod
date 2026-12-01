@@ -64,6 +64,8 @@ done
 # configuration is a file of the repository the app reads when it is built"),
 # beside the program; SuperAppHost reads it (readServices).
 stage social/graph/core/services.json
+# The relay to phones not near each other, where one is configured (servers/relay/README.md); none by default.
+[ -f "$SRC/social/graph/core/relay.json" ] && stage social/graph/core/relay.json
 # Chess's declared functions, which the drawing program chessboard and the bot's program use.
 stage gce/chess/Chess-functions.glp
 # The drawing programs of the UI language (lib/ui_runtime/pictures.dart): GLP programs the device runs

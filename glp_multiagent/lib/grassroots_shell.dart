@@ -29,8 +29,7 @@ class GrassrootsShell extends StatefulWidget {
   /// The contracts' looks (their Look lines): each app's icon its contract's symbol, in its family's colour.
   final Looks? looks;
 
-  /// Makes contact with a person added by their code, where the device has a way of its own to reach them; null where
-  /// it has none, and the act is proposed at once.
+  /// Makes contact with a person added by their code (the relay's greeting); null where the device has no way.
   final Future<bool> Function(String key)? reach;
 
   /// The person's routing rules, one set for every app she opens (ui_runtime/routing.dart).

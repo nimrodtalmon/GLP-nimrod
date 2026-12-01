@@ -46,6 +46,8 @@ import 'manifests/superapp_ui.dart';
 import 'phone_network.dart';
 import 'scripted_person.dart';
 import 'app_home.dart';
+import 'relayed_network.dart';
+import 'ui_runtime/described.dart' show PersonNames;
 import 'grassroots_shell.dart';
 import 'ui_runtime/term.dart' show keyName;
 import 'ui_runtime/described_names.dart';
@@ -140,6 +142,8 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
 
   /// Chess's declared functions, computed on the phone; the chat lines it keeps (apps/).
 
+  /// The relay to phones not near this one (relayed_network.dart), where relay.json names one.
+  RelayedGlpNetwork? _relay;
 
   /// The app's own line, reported in a debuggable build.
   void _setStatus(String status) {
@@ -173,6 +177,7 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
   void dispose() {
     _background?.dispose();
     _appHome?.dispose();
+    _relay?.dispose();
     _host?.dispose();
     _net?.dispose();
     if (debugLogOn) {
@@ -232,7 +237,13 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
       // The app installed, as the platform names it, which the runtime keeps
       // with the program and self_app/2 assigns (app_identity.dart).
       final installed = await installedApp();
-      final network = net.network;
+      // Phones not near each other meet through the relay relay.json names (relayed_network.dart).
+      final read = RelayConfig.read(glp.coreDir);
+      final relayConfig = read == null ? null : await withServedBot(read);
+      if (relayConfig != null) PersonNames.names.addAll(relayConfig.names);
+      final network = relayConfig == null
+          ? net.network
+          : (_relay = RelayedGlpNetwork(net.network, relayConfig, peerApplication: installed));
       final host = SuperAppHost(
         agentId: _persona,
         program: glp.coreDir,
@@ -301,6 +312,7 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
       });
       try {
         await host.start();
+        _relay?.start();
       } finally {
         // The layer attests the version of the app whose program the agent
         // runs, which the runtime decided at its start (IGLP, Implementation
@@ -350,6 +362,7 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
                         rules: _rules,
                         appHome: _appHome != null,
                         looks: _looks,
+                        reach: _relay?.greet,
                         system: _look == null
                             ? AgentSurface(agentId: _persona, runtime: host.ui, bare: true)
                             : Theme(data: _look!.theme(), child: AgentSurface(agentId: _persona, runtime: host.ui, bare: true)),
