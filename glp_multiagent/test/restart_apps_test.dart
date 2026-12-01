@@ -35,7 +35,7 @@ void main() {
 
     Future<(SuperAppHost, AppHome)> launch() async {
       final h = SuperAppHost(agentId: 'a', program: '$programs/social/graph/core', rootSelfGlpPath: '$programs/self.glp',
-          network: AirNetwork(keys, Air()), manifest: superappManifest, stateStore: FileAgentStateStore('${dir.path}/state.bin'));
+          network: AirNetwork(keys, Air()), manifest: superappManifest, installedApp: airApp, stateStore: FileAgentStateStore('${dir.path}/state.bin'));
       h.onOutput = (l) { if (l.contains('ERROR')) print('OUT $l'); };
       await h.start();
       final p = AppHome(h)..onAct = (w) => print('POLICY $w');
