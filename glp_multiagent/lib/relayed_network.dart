@@ -277,11 +277,22 @@ class RelayedGlpNetwork extends GlpNetwork {
     if (!relayAll && (inner.isPeerReachable(pk) || !_relayPeers.contains(pk.hex))) return inner.send(pk, payload);
     _relayPeers.add(pk.hex);
     final id = '${DateTime.now().microsecondsSinceEpoch}-${_seq++}';
-    await _post('/send', {
-      'msgs': [
-        {'to': pk.hex, 'app': _app, 'id': id, 'nonce': '-', 'box': base64Encode(payload)}
-      ]
-    });
+    // A send the network drops is tried again, a few times, with the same id: a message lost would hold an act
+    // that waits for it.
+    for (var attempt = 1;; attempt++) {
+      try {
+        await _post('/send', {
+          'msgs': [
+            {'to': pk.hex, 'app': _app, 'id': id, 'nonce': '-', 'box': base64Encode(payload)}
+          ]
+        });
+        break;
+      } catch (e) {
+        if (attempt >= 5) rethrow;
+        onLog?.call('relay send to ${pk.hex.substring(0, 8)}: $e; again');
+        await Future<void>.delayed(Duration(seconds: attempt * 2));
+      }
+    }
     if (_connected.add(pk.hex)) _later(() => onPeerConnected?.call(pk, Underlay.wan, null));
     return id;
   }
