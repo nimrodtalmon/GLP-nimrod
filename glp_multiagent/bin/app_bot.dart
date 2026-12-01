@@ -20,7 +20,7 @@ import 'dart:io';
 // Imported by relative paths, so that a plain Dart package with no Flutter runs it too (servers/appbot): none of
 // these files reaches Flutter.
 import 'package:glp_runtime/multiagent/agent_state_store.dart';
-import 'package:glp_runtime/multiagent/glp_network.dart' show GlpNetwork;
+import 'package:glp_runtime/multiagent/glp_network.dart' show Application, GlpNetwork;
 import 'package:grassroots_networking_core/grassroots_networking_core.dart';
 import 'package:grassroots_networking_core/src/headless/identity_file.dart';
 
@@ -95,7 +95,10 @@ Future<void> _run(List<String> argv) async {
   final headless = HeadlessGlpNetwork(layer);
   // Phones not near it reach it through the relay relay.json names (relayed_network.dart).
   final relayConfig = RelayConfig.read(core);
-  final relay = relayConfig == null ? null : RelayedGlpNetwork(headless, relayConfig)
+  // A server has no attestation of the app it runs: the bot names its own, and the relay reports every peer as
+  // running an app of the same version, unverified (layer 2), so that the operating system adopts their channels.
+  const botApp = Application(developer: 'bot', name: 'grassroots.bot', version: 1);
+  final relay = relayConfig == null ? null : RelayedGlpNetwork(headless, relayConfig, peerApplication: botApp)
     ?..onLog = ((l) => stdout.writeln('RELAY $l'));
   final GlpNetwork network = relay ?? headless;
   final host = SuperAppHost(
@@ -106,6 +109,7 @@ Future<void> _run(List<String> argv) async {
     manifest: superappManifest,
     services: readServices(core),
     stateStore: FileAgentStateStore('${data.path}/state.bin'),
+    installedApp: botApp,
   );
   host.onOutput = (line) {
     if (line.startsWith('[ERROR]')) stderr.writeln(line);
