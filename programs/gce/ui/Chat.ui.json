@@ -153,6 +153,15 @@
      "kind": "questions"
     },
     {
+     "kind": "show",
+     "of": "me",
+     "pos": null,
+     "preds": [
+      "identity",
+      "person"
+     ]
+    },
+    {
      "kind": "list",
      "title": "Chats",
      "items": {
@@ -163,6 +172,8 @@
       "knows"
      ],
      "opens": "Chat",
+     "starts": null,
+     "empty": null,
      "look": null,
      "order": null,
      "told": false
@@ -180,6 +191,7 @@
      "covers": true,
      "where": null,
      "label": "Set up my identity",
+     "under": null,
      "important": false
     },
     {
@@ -208,6 +220,7 @@
        "covers": false,
        "where": "menu",
        "label": "Add a contact (no friendship)",
+       "under": null,
        "important": false
       },
       {
@@ -231,6 +244,7 @@
        "covers": false,
        "where": null,
        "label": "Make friends",
+       "under": null,
        "important": false
       }
      ],
@@ -238,6 +252,7 @@
      "thenIt": null,
      "important": true,
      "where": "primary",
+     "under": null,
      "places": {
       "2": {
        "typed": true,
@@ -269,6 +284,7 @@
      "covers": true,
      "where": "menu",
      "label": "Add a contact (no friendship)",
+     "under": null,
      "important": false
     },
     {
@@ -289,9 +305,12 @@
      "covers": true,
      "where": null,
      "label": "Make friends",
+     "under": null,
      "important": false
     }
-   ]
+   ],
+   "look": null,
+   "mark": null
   },
   "Chat": {
    "about": {
@@ -352,6 +371,7 @@
      "covers": true,
      "where": null,
      "label": "Write",
+     "under": null,
      "important": true
     },
     {
@@ -372,6 +392,7 @@
      "covers": true,
      "where": null,
      "label": "Make friends",
+     "under": null,
      "important": false
     },
     {
@@ -392,6 +413,7 @@
      "covers": true,
      "where": "menu",
      "label": "End friendship",
+     "under": null,
      "important": false
     },
     {
@@ -416,6 +438,7 @@
      "covers": true,
      "where": "menu",
      "label": "Introduce to a contact",
+     "under": null,
      "important": false
     },
     {
@@ -440,9 +463,12 @@
      "covers": true,
      "where": "menu",
      "label": "Introduce to a contact",
+     "under": null,
      "important": false
     }
-   ]
+   ],
+   "look": null,
+   "mark": null
   }
  },
  "personPos": {

@@ -13,6 +13,7 @@ import 'superapp_described.dart';
 import 'superapp_host.dart';
 import 'ui_runtime/agent_surface.dart';
 import 'ui_runtime/described.dart';
+import 'ui_runtime/look.dart';
 import 'ui_runtime/term.dart';
 
 class GrassrootsShell extends StatefulWidget {
@@ -24,11 +25,14 @@ class GrassrootsShell extends StatefulWidget {
   /// The super-app's own screen, home.vglp's: the System program.
   final Widget system;
 
+  /// The contracts' looks (their Look lines): each app's icon its contract's symbol, in its family's colour.
+  final Looks? looks;
+
   /// Whether App is installed as home at the first start (app_home.dart); if not, home is the System program
   /// until it is.
   final bool appHome;
 
-  const GrassrootsShell({super.key, required this.host, required this.described, required this.system, this.appHome = false});
+  const GrassrootsShell({super.key, required this.host, required this.described, required this.system, this.appHome = false, this.looks});
 
   @override
   State<GrassrootsShell> createState() => GrassrootsShellState();
@@ -96,6 +100,14 @@ class GrassrootsShellState extends State<GrassrootsShell> {
       }
     }
     return null;
+  }
+
+  /// An app's look, from its contract's Look line, by the app's title; null where its contract has none.
+  ({String icon, Color tone})? _lookOf(GTerm program) {
+    final t = _title(program), looks = widget.looks;
+    if (t == null || looks == null) return null;
+    final l = looks.of(t);
+    return l.icon == Looks.otherIcon ? null : (icon: l.icon, tone: l.colours.to);
   }
 
   /// How many questions wait for the person in an app: its constructs asking, but its request menu.
@@ -174,6 +186,7 @@ class GrassrootsShellState extends State<GrassrootsShell> {
                 return a == null ? 0 : _waiting(a);
               },
               focus: _focus,
+              lookOf: _lookOf,
               programs: [(label: 'System', icon: Icons.memory_rounded, start: () => setState(() => _at = systemName))],
             ));
       }

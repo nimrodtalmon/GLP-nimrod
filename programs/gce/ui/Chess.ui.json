@@ -392,6 +392,15 @@
      "kind": "questions"
     },
     {
+     "kind": "show",
+     "of": "me",
+     "pos": null,
+     "preds": [
+      "identity",
+      "person"
+     ]
+    },
+    {
      "kind": "list",
      "title": "Games",
      "items": {
@@ -400,6 +409,8 @@
      },
      "with": [],
      "opens": "Game",
+     "starts": null,
+     "empty": null,
      "look": null,
      "order": null,
      "told": false
@@ -417,6 +428,8 @@
       "drawn"
      ],
      "opens": "Person",
+     "starts": null,
+     "empty": null,
      "look": null,
      "order": null,
      "told": false
@@ -434,6 +447,7 @@
      "covers": true,
      "where": null,
      "label": "Set up my identity",
+     "under": null,
      "important": false
     },
     {
@@ -453,13 +467,13 @@
        "places": {
         "2": {
          "from": "everyone",
-         "look": null,
          "name": "Bob"
         }
        },
        "covers": false,
        "where": "menu",
        "label": "Add a contact (no friendship)",
+       "under": null,
        "important": false
       },
       {
@@ -474,13 +488,13 @@
        "places": {
         "2": {
          "from": "everyone",
-         "look": null,
          "name": "Bob"
         }
        },
        "covers": false,
        "where": null,
        "label": null,
+       "under": null,
        "important": false
       }
      ],
@@ -488,10 +502,10 @@
      "thenIt": null,
      "important": true,
      "where": "primary",
+     "under": null,
      "places": {
       "2": {
        "from": "everyone",
-       "look": null,
        "name": "Bob"
       }
      }
@@ -543,6 +557,7 @@
      "covers": true,
      "where": "primary",
      "label": "New game",
+     "under": null,
      "important": true
     },
     {
@@ -564,9 +579,12 @@
      "covers": true,
      "where": "menu",
      "label": "Add a contact (no friendship)",
+     "under": null,
      "important": false
     }
-   ]
+   ],
+   "look": null,
+   "mark": null
   },
   "Person": {
    "about": {
@@ -635,6 +653,7 @@
      "covers": true,
      "where": "primary",
      "label": "New game",
+     "under": null,
      "important": true
     },
     {
@@ -684,6 +703,7 @@
      "covers": true,
      "where": null,
      "label": "New game, I play black",
+     "under": null,
      "important": false
     },
     {
@@ -704,6 +724,7 @@
      "covers": true,
      "where": null,
      "label": null,
+     "under": null,
      "important": false
     },
     {
@@ -724,6 +745,7 @@
      "covers": true,
      "where": "menu",
      "label": "End friendship",
+     "under": null,
      "important": false
     },
     {
@@ -748,6 +770,7 @@
      "covers": true,
      "where": "menu",
      "label": null,
+     "under": null,
      "important": false
     },
     {
@@ -772,9 +795,12 @@
      "covers": true,
      "where": "menu",
      "label": null,
+     "under": null,
      "important": false
     }
-   ]
+   ],
+   "look": null,
+   "mark": null
   },
   "Game": {
    "about": {
@@ -843,6 +869,7 @@
      "covers": true,
      "where": "menu",
      "label": null,
+     "under": null,
      "important": false
     },
     {
@@ -884,6 +911,7 @@
      "covers": true,
      "where": "menu",
      "label": null,
+     "under": null,
      "important": false
     },
     {
@@ -916,6 +944,7 @@
      "covers": true,
      "where": "menu",
      "label": "Claim the win",
+     "under": null,
      "important": false
     },
     {
@@ -948,6 +977,7 @@
      "covers": true,
      "where": "menu",
      "label": "Claim on time",
+     "under": null,
      "important": false
     },
     {
@@ -980,6 +1010,7 @@
      "covers": true,
      "where": "menu",
      "label": null,
+     "under": null,
      "important": false
     },
     {
@@ -1012,6 +1043,7 @@
      "covers": true,
      "where": "menu",
      "label": "Offer a draw",
+     "under": null,
      "important": false
     },
     {
@@ -1044,9 +1076,12 @@
      "covers": true,
      "where": "menu",
      "label": null,
+     "under": null,
      "important": false
     }
-   ]
+   ],
+   "look": null,
+   "mark": null
   }
  },
  "personPos": {

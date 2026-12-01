@@ -128,6 +128,7 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
 
   /// The look of the Grassroots App's contract, once read; null until then.
   ContractLook? _look;
+  Looks? _looks;
 
   /// The UI descriptions of the mini-apps the phone carries (superapp_described.dart).
   CarriedDescriptions _described = CarriedDescriptions.none;
@@ -203,7 +204,8 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
       // ([superappContract]); a fault in reading it leaves the screen in the
       // plain theme and is reported, and the agent starts all the same.
       try {
-        _look = (await Looks.read(glp.rootSelfGlp)).of(superappContract);
+        _looks = await Looks.read(glp.rootSelfGlp);
+        _look = _looks!.of(superappContract);
       } catch (e, stack) {
         _caught(e, stack);
       }
@@ -344,6 +346,7 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
                         host: host,
                         described: _described,
                         appHome: _appHome != null,
+                        looks: _looks,
                         system: _look == null
                             ? AgentSurface(agentId: _persona, runtime: host.ui, bare: true)
                             : Theme(data: _look!.theme(), child: AgentSurface(agentId: _persona, runtime: host.ui, bare: true)),

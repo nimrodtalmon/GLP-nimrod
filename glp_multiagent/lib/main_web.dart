@@ -103,6 +103,7 @@ class _WebScreenState extends State<WebScreen> {
   AppHome? _appHome;
   RelayedGlpNetwork? _relay;
   ContractLook? _look;
+  Looks? _looks;
   CarriedDescriptions _described = CarriedDescriptions.none;
   Timer? _saver;
   AppLifecycleListener? _life;
@@ -149,7 +150,8 @@ class _WebScreenState extends State<WebScreen> {
       final programs = File(root).parent.path;
       final core = '$programs/social/graph/core';
       try {
-        _look = (await Looks.read(root)).of(superappContract);
+        _looks = await Looks.read(root);
+        _look = _looks!.of(superappContract);
       } catch (_) {}
       try {
         _described = CarriedDescriptions.read(programs);
@@ -240,6 +242,7 @@ class _WebScreenState extends State<WebScreen> {
       host: host,
       described: _described,
       appHome: true,
+      looks: _looks,
       system: _look == null ? system : Theme(data: _look!.theme(), child: system),
     );
   }

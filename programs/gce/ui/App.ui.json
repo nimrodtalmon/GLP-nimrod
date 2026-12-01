@@ -905,7 +905,8 @@
      "told": false
     }
    ],
-   "look": null
+   "look": null,
+   "mark": null
   },
   "People": {
    "about": null,
@@ -1051,7 +1052,8 @@
      "important": false
     }
    ],
-   "look": null
+   "look": null,
+   "mark": "👥"
   },
   "Store": {
    "about": null,
@@ -1141,7 +1143,8 @@
      "important": false
     }
    ],
-   "look": null
+   "look": null,
+   "mark": "🛍️"
   },
   "Settings": {
    "about": null,
@@ -1740,7 +1743,8 @@
      "important": false
     }
    ],
-   "look": null
+   "look": null,
+   "mark": "⚙️"
   },
   "App": {
    "about": {
@@ -1842,7 +1846,8 @@
      "important": false
     }
    ],
-   "look": "sheet"
+   "look": "sheet",
+   "mark": null
   },
   "Program": {
    "about": {
@@ -1932,7 +1937,8 @@
      "important": false
     }
    ],
-   "look": "sheet"
+   "look": "sheet",
+   "mark": null
   },
   "Person": {
    "about": {
@@ -2391,7 +2397,8 @@
      "important": false
     }
    ],
-   "look": null
+   "look": null,
+   "mark": null
   },
   "Shop": {
    "about": {
@@ -2469,7 +2476,8 @@
      "important": false
     }
    ],
-   "look": null
+   "look": null,
+   "mark": null
   }
  },
  "personPos": {

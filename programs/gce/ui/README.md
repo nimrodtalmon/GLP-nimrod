@@ -12,6 +12,8 @@ shown).
   refuses a UI style that loses an option the contract allows, such as a slider narrower than the values allowed.
 - `Groups.ui`, `Groups.style` and `Groups.ui.json`: Groups (GSN's app, `programs/apps/gsn`), conversations first:
   the person's groups and contacts on the start screen, a chat with each contact, a screen for each group.
+- `tools/reprint.sh` prints App, Friendship, Groups, Chess and Chat again (`--check`: compares); GCE's own contracts
+  (Chess, Chat) are read from their files under `programs/gce`, which their platforms were printed from.
 - `App.ui`, `App.style` and `App.ui.json`: the Grassroots App's own screens, home, from its contract App
   (`programs/social/graph/App.txt`, platform `cascade/App/platform.vglp`), laid out as a phone: the start screen
   the person's apps as icons, each started with a tap (`LIST Apps: ... STARTS App OPENS App`) and its sheet (invite
@@ -36,6 +38,10 @@ shown).
 - `X IS UNDER "heading".`: the action X drawn as a row under that heading; actions are rows, those that end
   something last and red, and the one PRIMARY action is the screen's big button at its foot.
 - `L ARE EMPTY AS "text".`: what an empty list says.
+- `S IS MARKED "👥".`: the symbol of the screen S where it is drawn as an icon (a landmark among icons); with none,
+  its initial.  An app's icon is its contract's symbol, from its `Look:` line, in its family's colour.
+- An act that only removes facts, by the contract's effects, is drawn red and last, and taken on a second tap; no
+  word of its label decides it.
 - `f IS CALLED "words".` names a fact the screen shows.
 
 ## Important acts, the way to them, and THEN IT
