@@ -292,5 +292,7 @@ void main() {
     alice.host.dispose();
     bob.host.dispose();
     await tester.runAsync(() => relayServer.close(force: true));
+    // The timers of the screens and the relay, set in the test's zone, run out.
+    await tester.pump(const Duration(seconds: 10));
   }, timeout: const Timeout(Duration(minutes: 8)));
 }
