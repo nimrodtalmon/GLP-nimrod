@@ -289,8 +289,10 @@ class RelayedGlpNetwork extends GlpNetwork {
   @override
   void putKnownPeer(PubKey pk) {
     inner.putKnownPeer(pk);
-    // A friend reached through the relay is reported connected over it.
-    if (_relayPeers.contains(pk.hex) && !inner.isPeerReachable(pk) && _connected.add(pk.hex)) {
+    // A friend reached through the relay is reported connected over it, again if it was reported before it was a
+    // friend: a report then, of a stranger, is not taken as the friend's.
+    if (_relayPeers.contains(pk.hex) && !inner.isPeerReachable(pk)) {
+      _connected.add(pk.hex);
       _later(() => onPeerConnected?.call(pk, Underlay.wan, null));
     }
   }
