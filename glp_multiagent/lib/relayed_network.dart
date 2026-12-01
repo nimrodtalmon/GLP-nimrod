@@ -1,5 +1,5 @@
 /// A layer-2 path between phones that are not near each other (fork prototype, not for the papers):
-/// the store-and-forward relay on talmonlab (talmonlab repo, server/gasrelay: POST /send, /inbox, /ack,
+/// a store-and-forward relay anyone may run (servers/relay: POST /send, /inbox, /ack,
 /// each request signed with the sender's Ed25519 key), over HTTPS, so it passes any NAT and any network
 /// that lets a browser out.
 ///
@@ -111,7 +111,12 @@ class RelayedGlpNetwork extends GlpNetwork {
 
   void _later(void Function() f) => _zone.run(() => Timer.run(f));
 
-  RelayedGlpNetwork(this.inner, this.config, {this.relayAll = false}) {
+  /// The app a peer reached through the relay is reported running: the relay carries no attestation (it is a layer
+  /// 2, outside the papers), so the person's own app, assumed of every peer, unverified; null, unattested, and the
+  /// operating system adopts no channel to the peer (GSA, Appendix "The Operating System").
+  final Application? peerApplication;
+
+  RelayedGlpNetwork(this.inner, this.config, {this.relayAll = false, this.peerApplication}) {
     _relayPeers.addAll(config.peers);
     inner.onPeerConnected = (pk, u, app) => onPeerConnected?.call(pk, u, app);
     inner.onPeerDisconnected = (pk, u) => onPeerDisconnected?.call(pk, u);
@@ -220,7 +225,7 @@ class RelayedGlpNetwork extends GlpNetwork {
           final payload = base64Decode(m['box'] as String);
           final sid = m['id'] as String;
           void give() {
-            if (first) onPeerConnected?.call(pk, Underlay.wan, null);
+            if (first) onPeerConnected?.call(pk, Underlay.wan, peerApplication);
             onMessageReceived?.call(pk, payload, id, sid, Underlay.wan);
           }
           if (fresh && _lanOpen) {
@@ -313,7 +318,7 @@ class RelayedGlpNetwork extends GlpNetwork {
     // friend: a report then, of a stranger, is not taken as the friend's.
     if (_relayPeers.contains(pk.hex) && !inner.isPeerReachable(pk)) {
       _connected.add(pk.hex);
-      _later(() => onPeerConnected?.call(pk, Underlay.wan, null));
+      _later(() => onPeerConnected?.call(pk, Underlay.wan, peerApplication));
     }
   }
 
@@ -354,7 +359,7 @@ class RelayedGlpNetwork extends GlpNetwork {
         await Future<void>.delayed(Duration(seconds: attempt * 2));
       }
     }
-    if (_connected.add(pk.hex)) _later(() => onPeerConnected?.call(pk, Underlay.wan, null));
+    if (_connected.add(pk.hex)) _later(() => onPeerConnected?.call(pk, Underlay.wan, peerApplication));
     return id;
   }
 

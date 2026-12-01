@@ -18,7 +18,7 @@ void main() {
         workingDirectory: Directory('$programs/../glp_runtime').absolute.path);
     expect('${out.stdout}', contains('chess.glpw'));
     final host = SuperAppHost(agentId: 'a', program: '$programs/social/graph/core', rootSelfGlpPath: '$programs/self.glp',
-        network: AirNetwork(generateKeyPair(), Air()), manifest: superappManifest);
+        network: AirNetwork(generateKeyPair(), Air()), manifest: superappManifest, installedApp: airApp);
     final lines = <String>[];
     host.onOutput = lines.add;
     await host.start();

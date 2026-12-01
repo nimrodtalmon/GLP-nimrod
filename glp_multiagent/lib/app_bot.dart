@@ -46,8 +46,7 @@ class AppBot {
 
   /// Whether a person is here now (heard lately); offers and standing proposals go only to one who is.  Null:
   /// everyone is.
-  bool Function(String key)? get present => home.present;
-  set present(bool Function(String key)? f) => home.present = f;
+  bool Function(String key)? present;
 
   AppBot(this.host, {this.publishes = const ['Chat', 'Chess', 'Friendship'], BotMind? mind, Set<String>? answered})
       : _mind = mind,
@@ -89,13 +88,15 @@ class AppBot {
     // An act whose effect has not come is proposed again after a while; offers and trusts once.
     // Offers and trusts, whose effect is the friend's or not seen here, are proposed again a few times.
     final at = _done[once];
-    final limited = once.startsWith('offer') || once.startsWith('trust');
+    final limited = once.startsWith('offer') || once.startsWith('trust') || once.startsWith('invite');
     final wait = limited ? const Duration(seconds: 40) : const Duration(seconds: 6);
     if (at != null && DateTime.now().difference(at) < wait) return false;
-    if (limited && (_tries[once] ?? 0) >= (once.startsWith('offer') ? 3 : 4)) return false;
-    // Offers one at a time, ten seconds apart: the machine takes one act at a time and refuses the next.
-    if (once.startsWith('offer') && DateTime.now().difference(_lastOffer) < const Duration(seconds: 10)) return false;
-    if (once.startsWith('offer')) _lastOffer = DateTime.now();
+    // An invitation is refused till the friend trusts it as a developer: tried longer.
+    if (limited && (_tries[once] ?? 0) >= (once.startsWith('offer') ? 3 : once.startsWith('invite') ? 10 : 4)) return false;
+    // Offers and invitations one at a time, ten seconds apart: the machine takes one act at a time and refuses the next.
+    final paced = once.startsWith('offer') || once.startsWith('invite');
+    if (paced && DateTime.now().difference(_lastOffer) < const Duration(seconds: 10)) return false;
+    if (paced) _lastOffer = DateTime.now();
     _tries[once] = (_tries[once] ?? 0) + 1;
     final r = host.apps[app];
     final m = r == null ? null : _menu(r);
@@ -131,6 +132,13 @@ class AppBot {
         onAct?.call('opened $app');
       }
     }
+    // Its own standing acts, as a scripted person's: its identity in App and in each app it has, and its place
+    // open in App (a person's phone takes none of these for her unless she chose it: ui_runtime/routing.dart).
+    for (final e in host.apps.entries) {
+      final st = AppHome.atomsOfView(e.value.bridge.construct(0)?.view);
+      if (st != null && !AppHome.holds(st, 'identity')) _propose(e.key, GStruct('establish', [GAtom(me)]), 'establish ${e.key}');
+    }
+    if (_has('identity') && !_has('open_place')) _propose('app', GStruct('open_place', [GAtom(me)]), 'open_place');
     final m = mind;
     if (m == null || !host.apps.containsKey('app') || _menu(host.apps['app']!) == null || !_has('identity')) return;
     // What it does, its program's (bot.glp, policy/8).
@@ -168,6 +176,14 @@ class AppBot {
           if (present != null && !present!(f)) continue;
           if (pending.any((p) => formatTerm(p).contains(f))) continue;
           offered = _propose('app', GStruct('offer', [GAtom(f), GAtom(me), _speech(arg(1)), GAtom(me)]), 'offer ${arg(1)} $f');
+      }
+    }
+    // Each friend invited to each app it installed, a few times, one at a time (App: Invite); the friend says yes
+    // or no on her phone.
+    for (final f in _persons('friend')) {
+      for (final t in _titles('installed')) {
+        if (offered || pending.any((p) => formatTerm(p).contains(f))) continue;
+        offered = _propose('app', GStruct('invite', [GAtom(f), GAtom(me), _speech(t), GAtom(me)]), 'invite $t $f');
       }
     }
     // Its chats answered, its games played.

@@ -118,6 +118,7 @@ void main() {
         rootSelfGlpPath: '$programs/self.glp',
         network: AirNetwork(generateKeyPair(), air),
         manifest: superappManifest,
+        installedApp: air.application,
       );
       await host.start();
       final p = _Phone(name, host);

@@ -15,7 +15,7 @@ import 'dart:js_interop';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:glp_runtime/multiagent/glp_network.dart' show PubKey;
+import 'package:glp_runtime/multiagent/glp_network.dart' show Application, PubKey;
 import 'package:glp_runtime/multiagent/simulation_network.dart' show generateKeyPair;
 import 'package:web/web.dart' as web;
 
@@ -29,6 +29,7 @@ import 'ui_runtime/agent_surface.dart';
 import 'ui_runtime/described_names.dart';
 import 'ui_runtime/look.dart';
 import 'ui_runtime/plain_look.dart';
+import 'ui_runtime/routing.dart';
 import 'ui_runtime/term.dart' show keyName;
 import 'web/web_files.dart';
 import 'web/web_network.dart';
@@ -105,6 +106,9 @@ class _WebScreenState extends State<WebScreen> {
   ContractLook? _look;
   Looks? _looks;
   CarriedDescriptions _described = CarriedDescriptions.none;
+
+  /// The person's routing rules (ui_runtime/routing.dart).
+  RoutingRules _rules = RoutingRules();
   Timer? _saver;
   AppLifecycleListener? _life;
 
@@ -169,7 +173,10 @@ class _WebScreenState extends State<WebScreen> {
       final inner = WebNetwork(kp.pub, kp.priv);
       if (_fresh) await WebStateStore.forget();
       final store = await WebStateStore.open();
-      final relay = config == null ? null : RelayedGlpNetwork(inner, config, relayAll: true);
+      // A browser has no attestation of the app it runs: the web app names itself, its version the build's, and
+      // the relay reports every peer as running an app of that version, unverified (layer 2).
+      const webApp = Application(developer: 'web', name: 'grassroots.web', version: 1);
+      final relay = config == null ? null : RelayedGlpNetwork(inner, config, relayAll: true, peerApplication: webApp);
       _relay = relay;
       // The relay's events in the browser's console, for whoever looks.
       relay?.onLog = (l) => debugPrint('RELAY $l');
@@ -181,6 +188,7 @@ class _WebScreenState extends State<WebScreen> {
         manifest: superappManifest,
         services: readServices(core),
         stateStore: store,
+        installedApp: webApp,
       );
       // What the agent says, and what home does for the person, in the browser's console.
       host.onOutput = (l) => debugPrint('AGENT $l');
@@ -196,7 +204,17 @@ class _WebScreenState extends State<WebScreen> {
       _say('Starting your agent…');
       await host.start();
       relay?.start();
-      final home = AppHome(host)..onAct = (w) => debugPrint('HOME $w');
+      // The person's routing rules, kept in the browser's storage, and the script that follows them in the apps she
+      // opens (ui_runtime/routing.dart); nothing is taken for her unless she chose it.
+      _rules = RoutingRules.fromJson(WebKept.get('rules')).keptBy((j) => WebKept.set('rules', j));
+      final routing = RoutingScript(_rules);
+      final home = AppHome(host)
+        ..onAct = (w) {
+          debugPrint('HOME $w');
+        }
+        ..afterTick = () {
+          routing.runAll(host.apps, _described.byApp, together: _appHome?.together);
+        };
       home.start();
       _appHome = home;
       // The agent's state is kept when the page is hidden or left, as a phone keeps it when the app goes to the
@@ -231,6 +249,7 @@ class _WebScreenState extends State<WebScreen> {
     return GrassrootsShell(
       host: host,
       described: _described,
+      rules: _rules,
       appHome: true,
       looks: _looks,
       reach: _relay?.greet,

@@ -9,6 +9,7 @@ import 'dart:io';
 import 'package:flutter/widgets.dart';
 
 import 'ui_runtime/described.dart';
+import 'ui_runtime/routing.dart';
 
 class CarriedDescriptions {
   final Map<String, UiDescription> byApp;
@@ -34,10 +35,17 @@ class CarriedDescriptions {
   }
 
   /// The mini-app's surface, wrapped in its description where it has one.
-  Widget wrap(String app, Widget surface, {List<String> where = const [], DescribedHost? host}) {
+  Widget wrap(String app, Widget surface, {List<String> where = const [], DescribedHost? host, RoutingRules? rules}) {
     final d = byApp[app];
     return d == null
         ? surface
-        : DescribedUi(key: ValueKey('described:$app'), ui: d, pictures: pictures, where: where, host: host, child: KeyedSubtree(key: ValueKey('app:$app'), child: surface));
+        : DescribedUi(
+            key: ValueKey('described:$app'),
+            ui: d,
+            pictures: pictures,
+            where: where,
+            host: host,
+            rules: rules,
+            child: KeyedSubtree(key: ValueKey('app:$app'), child: surface));
   }
 }
