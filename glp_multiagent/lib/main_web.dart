@@ -200,27 +200,17 @@ class _WebScreenState extends State<WebScreen> {
       home.start();
       _appHome = home;
       // The agent's state is kept when the page is hidden or left, as a phone keeps it when the app goes to the
-      // background (the running mark cleared, so that the next start is not taken for a crash, which retires every
-      // link); it takes events again when the page is seen again.  And every minute, in case the browser ends the
-      // page with no word.
-      var hidden = false;
-      void hide() {
-        if (hidden) return;
-        hidden = true;
-        debugPrint('PAGE hidden: saving');
-        unawaited(host.save().then((ok) => debugPrint('PAGE saved: $ok')));
-      }
-      void show() {
-        if (!hidden) return;
-        hidden = false;
-        unawaited(host.resume());
+      // background, and the agent goes on: a page in another tab, or behind a locked screen, still answers the
+      // people it knows while the browser lets it run.  And every minute, in case the browser ends the page with no
+      // word.
+      void keep(String why) {
+        debugPrint('PAGE $why: saving');
+        unawaited(host.save().then((ok) => host.resume()));
       }
       web.document.addEventListener(
-          'visibilitychange', ((web.Event _) => web.document.visibilityState == 'hidden' ? hide() : show()).toJS);
-      web.window.addEventListener('pagehide', ((web.Event _) => hide()).toJS);
-      _saver = Timer.periodic(const Duration(minutes: 1), (_) {
-        if (!hidden) unawaited(host.save().then((_) => host.resume()));
-      });
+          'visibilitychange', ((web.Event _) { if (web.document.visibilityState == 'hidden') keep('hidden'); }).toJS);
+      web.window.addEventListener('pagehide', ((web.Event _) => keep('left')).toJS);
+      _saver = Timer.periodic(const Duration(minutes: 1), (_) => keep('minute'));
       setState(() => _host = host);
     } catch (e, st) {
       _say('Could not start: $e\n${st.toString().split('\n').take(4).join('\n')}');
