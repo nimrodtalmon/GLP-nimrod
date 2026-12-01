@@ -57,7 +57,8 @@ void useMemoryFiles() {
 Future<String> layOutBundle({void Function(int done, int all)? progress}) async {
   final manifest = await rootBundle.loadString('assets/glp/manifest.txt', cache: false);
   final files = <String, String>{};
-  for (final line in manifest.split('\n')) {
+  // A server that rewrote the line ends (a Windows checkout) leaves a carriage return at each: taken off.
+  for (final line in manifest.split('\n').map((l) => l.trimRight())) {
     final tab = line.indexOf('\t');
     if (tab < 0) continue;
     files[line.substring(tab + 1)] = 'assets/glp/bundle/${line.substring(0, tab)}';

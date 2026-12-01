@@ -232,7 +232,8 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
       // with the program and self_app/2 assigns (app_identity.dart).
       final installed = await installedApp();
       // Phones not near each other meet through the relay relay.json names (relayed_network.dart).
-      final relayConfig = RelayConfig.read(glp.coreDir);
+      final read = RelayConfig.read(glp.coreDir);
+      final relayConfig = read == null ? null : await withServedBot(read);
       if (relayConfig != null) PersonNames.names.addAll(relayConfig.names);
       final network = relayConfig == null
           ? net.network

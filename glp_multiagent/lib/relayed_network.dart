@@ -49,6 +49,29 @@ class RelayConfig {
   }
 }
 
+/// The relay's configuration with the key of the bot served beside it, read off the bot's page (`/appbot/` at the
+/// relay's host, its `bot`): the bot may be given a new key without a new build of the app.  Where the page does not
+/// answer, the configuration as it was.
+Future<RelayConfig> withServedBot(RelayConfig c, {Uri? page}) async {
+  final poster = RelayPoster();
+  try {
+    final body = await poster.get(page ?? c.relay.resolve('/appbot/'));
+    final k = body == null ? null : (jsonDecode(body) as Map<String, dynamic>)['bot'];
+    if (k is! String || !RegExp(r'^[0-9a-f]{64}$').hasMatch(k) || c.peers.contains(k)) return c;
+    final names = {...c.names};
+    final old = [for (final p in c.peers) if (names[p] == 'Grassroots Bot') p];
+    for (final o in old) {
+      names.remove(o);
+    }
+    names[k] = 'Grassroots Bot';
+    return RelayConfig(c.relay, [for (final p in c.peers) if (!old.contains(p)) p, k], names);
+  } catch (_) {
+    return c;
+  } finally {
+    poster.close();
+  }
+}
+
 class RelayedGlpNetwork extends GlpNetwork {
   final GlpNetwork inner;
   final RelayConfig config;

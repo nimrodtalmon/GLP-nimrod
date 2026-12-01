@@ -17,5 +17,17 @@ class RelayPoster {
     return (res.statusCode, await res.transform(utf8.decoder).join());
   }
 
+  /// The body of the page at [url], or null where it does not answer.
+  Future<String?> get(Uri url) async {
+    try {
+      final req = await _http.getUrl(url).timeout(const Duration(seconds: 8));
+      final res = await req.close().timeout(const Duration(seconds: 8));
+      if (res.statusCode != 200) return null;
+      return await res.transform(utf8.decoder).join().timeout(const Duration(seconds: 8));
+    } catch (_) {
+      return null;
+    }
+  }
+
   void close() => _http.close(force: true);
 }
