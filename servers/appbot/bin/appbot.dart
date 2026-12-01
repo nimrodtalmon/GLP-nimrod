@@ -5,6 +5,10 @@
 ///
 /// The bot is given a copy of --programs with each text file's line ends made LF, in --data: GLP's linker does not
 /// read sources with CRLF line ends, which Git on Windows may check out.
+///
+/// A bot whose acts wait for people who left (it says so, "BOT acts wait for ones who left") answers no one new: the
+/// runner then starts a new bot, a new person with a key of its own, in a fresh directory under --data, g1, g2, ...,
+/// the generation kept in --data/generation.txt.  The page gives the new key, and the apps read it there.
 library;
 
 import 'dart:async';
@@ -58,14 +62,33 @@ Future<void> main(List<String> argv) async {
     args[pi + 1] = to.path;
   }
 
+  // The bot's own directory: a generation of it under --data.
+  final base = di >= 0 && di + 1 < args.length ? args[di + 1] : 'app-bot-data';
+  final genFile = File('$base${Platform.pathSeparator}generation.txt');
+  var gen = genFile.existsSync() ? int.tryParse(genFile.readAsStringSync().trim()) ?? 1 : 1;
+  Process? bot;
+  var wedged = false;
+  void watch(String l) {
+    line(l);
+    if (l.startsWith('BOT acts wait for ones who left') && !wedged) {
+      wedged = true;
+      gen++;
+      genFile.writeAsStringSync('$gen\n');
+      line('runner: the bot waits for ones who left; a new bot, generation $gen');
+      bot?.kill();
+    }
+  }
+
   while (true) {
     runs++;
+    wedged = false;
+    if (di >= 0 && di + 1 < args.length) args[di + 1] = '$base${Platform.pathSeparator}g$gen';
     since = DateTime.now().toUtc();
     state = 'starting';
     line('runner: starting the bot (run $runs)');
     try {
-      final p = await Process.start(Platform.resolvedExecutable, ['run', 'bin/bot.dart', ...args]);
-      p.stdout.transform(utf8.decoder).transform(const LineSplitter()).listen(line);
+      final p = bot = await Process.start(Platform.resolvedExecutable, ['run', 'bin/bot.dart', ...args]);
+      p.stdout.transform(utf8.decoder).transform(const LineSplitter()).listen(watch);
       p.stderr.transform(utf8.decoder).transform(const LineSplitter()).listen((l) => line('ERR $l'));
       final code = await p.exitCode;
       line('runner: the bot ended with $code');
@@ -74,7 +97,7 @@ Future<void> main(List<String> argv) async {
       line('runner: $e');
       state = 'could not start: $e';
     }
-    await Future<void>.delayed(const Duration(minutes: 1));
+    if (!wedged) await Future<void>.delayed(const Duration(minutes: 1));
   }
 }
 
