@@ -76,8 +76,9 @@ class PackageStore {
   }
 
   void addRelease(Release r) {
-    if (!r.verifies(get(r.hash)))
+    if (!r.verifies(get(r.hash))) {
       throw StoreError('release of ${r.name}@${r.version} does not verify');
+    }
     File(
       '${root.path}/releases/${r.hash}.${r.developer.substring(0, 16)}.json',
     ).writeAsStringSync(r.toCanonical());

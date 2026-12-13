@@ -38,7 +38,7 @@ class ValueType {
   static const string = ValueType('String');
   bool get isKind => name != 'Integer' && name != 'Real' && name != 'String';
   @override
-  bool operator ==(Object o) => o is ValueType && o.name == name;
+  bool operator ==(Object other) => other is ValueType && other.name == name;
   @override
   int get hashCode => name.hashCode;
   @override
@@ -91,7 +91,7 @@ class Version implements Comparable<Version> {
   bool operator <(Version o) => compareTo(o) < 0;
   bool operator >(Version o) => compareTo(o) > 0;
   @override
-  bool operator ==(Object o) => o is Version && compareTo(o) == 0;
+  bool operator ==(Object other) => other is Version && compareTo(other) == 0;
   @override
   int get hashCode => Object.hash(major, minor, patch);
   @override
@@ -181,8 +181,9 @@ class Manifest {
         break;
       case PackageKind.view:
         if (language != PackageLanguage.wasm) fail('a view package is WebAssembly');
-        if (draws == null || !draws!.contains('.'))
+        if (draws == null || !draws!.contains('.')) {
           fail('a view package draws one kind, package.kind');
+        }
         if (kinds.isNotEmpty || functions.isNotEmpty) fail('a view package provides nothing');
         if (!interfaces.contains('canvas')) fail('a view package uses the canvas');
         if (!requires.any((r) => r.name == draws!.split('.').first)) {

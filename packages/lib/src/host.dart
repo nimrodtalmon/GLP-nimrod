@@ -126,18 +126,21 @@ class PackageHost {
       final a = args[i];
       switch (t.name) {
         case 'Integer':
-          if (a is! int)
+          if (a is! int) {
             throw PackageCallError('argument ${i + 1} of ${decl.name} is not an integer');
+          }
           raw.add(a);
           break;
         case 'Real':
-          if (a is! double)
+          if (a is! double) {
             throw PackageCallError('argument ${i + 1} of ${decl.name} is not a real');
+          }
           raw.add(f64RawBits(a));
           break;
         default:
-          if (a is! String)
+          if (a is! String) {
             throw PackageCallError('argument ${i + 1} of ${decl.name} is not a string');
+          }
           final bytes = utf8.encode(a);
           final ptr = inst.invoke('gpm_alloc', [bytes.length], fuel: fuel).single;
           fuel -= inst.fuelUsed;
@@ -158,8 +161,9 @@ class PackageHost {
           break;
         case 'Real':
           final v = f64Value(out[i]);
-          if (!v.isFinite)
+          if (!v.isFinite) {
             throw PackageCallError('${decl.name} gave ${v.isNaN ? 'no number' : 'an infinity'}');
+          }
           results.add(v);
           break;
         default:
