@@ -1,0 +1,9 @@
+{
+  "name": "sinsq",
+  "version": "1.0.0",
+  "kind": "type",
+  "language": "wasm",
+  "functions": [
+    {"name": "sinsq", "params": ["Real"], "results": ["Real"]}
+  ]
+}
