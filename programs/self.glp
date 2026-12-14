@@ -982,12 +982,13 @@ hash(S, H?) :-
   ground(S?) |
   '_hash'(S?, H).
 
-% package_call(P, F, Args, V): V is the value of the function F of the type
-% package P, which the program's lock pins by hash, at the arguments Args, a
-% list of integers, reals and strings (a value of a package's kind is a
-% string); the package host runs it, the same at every participant, and the
-% kernel aborts where the call has no value (GPM, the tech report "GLP Package
-% Manager").  V is of the type its reader expects, as string_to_term's is.
+% package_call(P, F, Args, V): V is the value of the function F of the logic
+% package P, which the program's package map pins by hash, at the arguments
+% Args, a list of integers, reals and strings (a value of a type the package
+% declares is a string); the package manager runs it, the same at every
+% participant, and the kernel aborts where the call has no value (GPM, the
+% tech report "GLP Package Manager").  V is of the type its reader expects,
+% as string_to_term's is.
 procedure(X) package_call(String?, String?, List(Constant)?, X).
 package_call(P, F, Args, V?) :-
   string(P?), string(F?), ground(Args?) |

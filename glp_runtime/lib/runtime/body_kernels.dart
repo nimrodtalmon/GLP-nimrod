@@ -2201,16 +2201,22 @@ Term? _groundTermOf(ast.Term t) {
 /// argument that is no string is out of the kernel's domain, and it aborts.
 /// The package host's entry, the third channel of the VM beside the screen
 /// and the network (GPM, the tech report "GLP Package Manager"): the value of
-/// function [function] of the type package [package], pinned by the
-/// program's lock, at [args] --- integers, reals and strings --- one Dart
+/// function [function] of the logic package [package], pinned by the
+/// program's package map, at [args] --- integers, reals and strings --- one Dart
 /// value for each of the function's results.  It throws where the call has
-/// no value: the package is not in the lock, an argument is not of its
+/// no value: the package is not in the package map, an argument is not of its
 /// declared type, the package traps or its fuel runs out.
 typedef PackageCaller = List<Object> Function(
     String package, String function, List<Object> args);
 
+/// The package manager of this process, which a runtime with no caller of
+/// its own uses: an app or the REPL sets it once, for every agent it runs
+/// (the REPL from the environment's GLP_PACKAGE_MAP, bin/glp_repl.dart).
+PackageCaller? processPackageCaller;
+
 /// Installs [call] as the body kernel `'_package_call'`/4, or, with null, a
-/// kernel that aborts for want of a package host.  The kernel binds its
+/// kernel that calls [processPackageCaller], and aborts for want of a package
+/// host where that is null too.  The kernel binds its
 /// fourth argument to the call's value, the one value of a function of one
 /// result and the list of its values otherwise, and aborts where the package
 /// or the function is no string, the arguments no list of integers, reals
@@ -2221,7 +2227,8 @@ void installPackageCaller(BodyKernelRegistry registry, PackageCaller? call) {
     if (args.length != 4) {
       return kernelAbort('[ABORT] $name: expected 4 arguments, got ${args.length}');
     }
-    if (call == null) return kernelAbort('[ABORT] $name: no package host');
+    final caller = call ?? processPackageCaller;
+    if (caller == null) return kernelAbort('[ABORT] $name: no package host');
     final p = _deref(rt, args[0]);
     final f = _deref(rt, args[1]);
     if (p is! ConstTerm || p.value is! String || f is! ConstTerm || f.value is! String) {
@@ -2239,7 +2246,7 @@ void installPackageCaller(BodyKernelRegistry registry, PackageCaller? call) {
     }
     final List<Object> out;
     try {
-      out = call(p.value as String, f.value as String, values);
+      out = caller(p.value as String, f.value as String, values);
     } catch (e) {
       return kernelAbort('[ABORT] $name: ${p.value}.${f.value}: $e');
     }

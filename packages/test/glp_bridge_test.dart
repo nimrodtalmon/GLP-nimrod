@@ -1,5 +1,5 @@
 // The package host as the GLP VM's third channel: a GLP program calls a
-// type package by package_call/4 (root programs/self.glp), and the kernel
+// logic package by package_call/4 (root programs/self.glp), and the kernel
 // '_package_call'/4 hands the call to the host.
 import 'package:glp_packages/glp_packages.dart';
 import 'package:glp_runtime/engine/glp_engine.dart';
@@ -16,7 +16,7 @@ GlpEngine engineWith(List<Package> ps) {
   }
   final host = PackageHost(
       store,
-      Lock(PackageHost.coreVersion,
+      PackageMap(PackageHost.coreVersion,
           [for (final p in ps) Pin(p.manifest.name, p.manifest.version, p.hash)]));
   final engine = GlpEngine(rootSelfGlpPath: '../programs/self.glp');
   installPackageCaller(engine.runtime.bodyKernels, host.call);
@@ -26,7 +26,7 @@ GlpEngine engineWith(List<Package> ps) {
 Object? valueOf(ExecutionResult r, String v) => (r.bindings[v] as ConstTerm?)?.value;
 
 void main() {
-  test('a GLP procedure computes sin(x²) by a WebAssembly type package', () async {
+  test('a GLP procedure computes sin(x²) by a WebAssembly logic package', () async {
     final e = engineWith([examplePackage('sinsq')]);
     expect(
         e.loadSource('''
@@ -39,7 +39,7 @@ sinsq(X, Y?) :- real(X?) | package_call('sinsq', 'sinsq', [X?], Y).
     expect(valueOf(r, 'Y'), 0.7780731968879212);
   });
 
-  test('a value of a kind travels as a string', () async {
+  test('a value of a declared type travels as a string', () async {
     final e = engineWith([examplePackage('vectors')]);
     expect(
         e.loadSource('''
@@ -58,7 +58,7 @@ sum(A, B, C?) :- string(A?), string(B?) | package_call('vectors', 'add', [A?, B?
     expect(r.succeeded, isFalse);
   });
 
-  test('a package not in the lock is not called', () async {
+  test('a package not in the package map is not called', () async {
     final e = engineWith([examplePackage('vectors')]);
     final r = await e.runGoal("package_call('sinsq', 'sinsq', [1.5], V)");
     expect(r.succeeded, isFalse);

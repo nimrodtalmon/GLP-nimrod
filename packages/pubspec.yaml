@@ -1,5 +1,5 @@
 name: glp_packages
-description: Packages for GLP programs --- type packages, view packages and helpers --- with their manifests, store, lock, version resolution, and a deterministic WebAssembly interpreter (GPM).
+description: Packages for GLP programs --- logic packages, UI packages and helpers --- with their manifests, store, lock, version resolution, and a deterministic WebAssembly interpreter (GPM).
 version: 0.1.0
 publish_to: none
 
