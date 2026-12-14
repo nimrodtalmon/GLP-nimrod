@@ -134,7 +134,7 @@ Map<String, Object> homeAsks(UiRuntime home, String Function(String key) name, {
       final (f, xs) = ctorArgs(args[2]);
       if (f == 'invitation' && xs.length == 1) {
         final t = displayText(xs.single);
-        link = linkHost == null ? t : '$linkHost${Uri.encodeComponent(t)}';
+        link = linkHost == null || t.startsWith('https://') ? t : '$linkHost${Uri.encodeComponent(t)}';
       }
       // What the agent told her that is not a question (home.vglp; self.glp, AgentContent), in words.
       final note = switch ((f, xs.length)) {
