@@ -8,14 +8,36 @@
 /// respond_invite/4), drawn with the rest of home.
 library;
 
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import 'superapp_host.dart';
 import 'ui_runtime/agent_surface.dart';
+import 'ui_runtime/described.dart';
 
 /// The mini-apps the app carries, by the name the person installs them under (home.vglp,
 /// install), and the name the person reads.
-const Map<String, String> carriedTitles = {'friendship': 'Friendship', 'groups': 'Groups', 'coins': 'Coins'};
+const Map<String, String> carriedTitles = {'friendship': 'Friendship', 'groups': 'Groups', 'coins': 'Coins', 'chess': 'Chess'};
+
+/// The mini-apps whose screens the app draws from a description, the UI structure and UI style compiled
+/// (programs/gce/ui/<Title>.ui.json; the UI layer), by the title the person reads: Chess, whose board its UI
+/// style draws by a UI package.  Every other mini-app draws its own screens.
+const Set<String> describedTitles = {'Chess'};
+
+/// The descriptions of [describedTitles] beside the root [rootSelfGlp], those the app carries.
+Map<String, UiDescription> describedApps(String rootSelfGlp) {
+  final programs = File(rootSelfGlp).parent.path;
+  return {
+    for (final t in describedTitles)
+      if (File('$programs/gce/ui/$t.ui.json').existsSync())
+        t: UiDescription.parse(File('$programs/gce/ui/$t.ui.json').readAsStringSync()),
+  };
+}
+
+/// A mini-app's [surface] drawn from its description [ui], with the device's UI packages, where it has one.
+Widget describedScreen(UiDescription? ui, Pictures? pictures, Widget surface) =>
+    ui == null ? surface : DescribedUi(ui: ui, pictures: pictures, child: surface);
 
 /// How a mini-app's screen is drawn: its surface, which a host may wrap, as with a description of
 /// its screens; by default the surface as it is.

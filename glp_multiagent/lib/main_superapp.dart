@@ -46,6 +46,7 @@ import 'scripted_person.dart';
 import 'superapp_apps.dart';
 import 'superapp_host.dart';
 import 'ui_runtime/agent_surface.dart';
+import 'ui_runtime/described.dart';
 import 'ui_runtime/look.dart';
 import 'ui_runtime/plain_look.dart';
 
@@ -121,6 +122,12 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
   /// The look of the Grassroots App's contract, once read; null until then.
   ContractLook? _look;
 
+  /// The mini-apps drawn from a description of their screens, by the name the person reads
+  /// (programs/gce/ui/<Title>.ui.json), and the device's UI packages, which a description names
+  /// (superapp_apps.dart, [describedScreen]).
+  Map<String, UiDescription> _described = const {};
+  Pictures? _pictures;
+
   /// The app's own line, reported in a debuggable build.
   void _setStatus(String status) {
     _status = status;
@@ -181,6 +188,13 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
       // plain theme and is reported, and the agent starts all the same.
       try {
         _look = (await Looks.read(glp.rootSelfGlp)).of(superappContract);
+      } catch (e, stack) {
+        _caught(e, stack);
+      }
+      // The descriptions of the mini-apps' screens the app carries, and the device's UI packages.
+      try {
+        _described = describedApps(glp.rootSelfGlp);
+        if (glp.storeDir != null) _pictures = Pictures(glp.storeDir!);
       } catch (e, stack) {
         _caught(e, stack);
       }
@@ -306,6 +320,8 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
                       // (superapp_apps.dart).
                       child: SuperAppScreens(
                         host: host,
+                        appScreen: (app, title, surface) =>
+                            describedScreen(_described[title], _pictures, surface),
                         home: _look == null
                             ? AgentSurface(agentId: _persona, runtime: host.ui)
                             : Theme(

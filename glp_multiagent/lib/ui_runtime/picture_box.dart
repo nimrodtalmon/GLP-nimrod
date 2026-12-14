@@ -90,7 +90,10 @@ class _PictureBoxState extends State<PictureBox> {
         key: ValueKey('ui:pic:${widget.keyName}'),
         behavior: HitTestBehavior.opaque,
         onTapUp: (d) => _tap(w, d.localPosition),
-        child: SizedBox(width: w.toDouble(), height: h.toDouble(), child: CustomPaint(painter: _Ops(ops))),
+        child: SizedBox(
+            width: w.toDouble(),
+            height: h.toDouble(),
+            child: CustomPaint(painter: _Ops(ops, Theme.of(context).textTheme.titleMedium ?? DefaultTextStyle.of(context).style))),
       );
     });
   }
@@ -100,7 +103,10 @@ Color _color(String hex) => Color(0xFF000000 | int.parse(hex.substring(1), radix
 
 class _Ops extends CustomPainter {
   final List<DrawOp> ops;
-  _Ops(this.ops);
+
+  /// The screen's text style, which text is drawn in, at the size and color the package gives.
+  final TextStyle textStyle;
+  _Ops(this.ops, this.textStyle);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -119,7 +125,7 @@ class _Ops extends CustomPainter {
           final tp = TextPainter(
               text: TextSpan(
                   text: text,
-                  style: TextStyle(
+                  style: textStyle.copyWith(
                       fontSize: size.toDouble(), height: 1, color: _color(fill), fontFamilyFallback: const ['ChessGlyphs'])),
               textDirection: TextDirection.ltr)
             ..layout();

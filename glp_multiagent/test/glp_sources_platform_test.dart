@@ -147,6 +147,11 @@ void main() {
       }
     }
     expected.add('servers/peoplesweb/web/about.json');
+    // The compiled UI descriptions of the mini-apps (programs/gce/ui/<Title>.ui.json), which the app draws
+    // their screens from.
+    for (final f in Directory('$programs/gce/ui').listSync().whereType<File>()) {
+      if (f.path.endsWith('.ui.json')) expected.add(rel(f.path));
+    }
     // The packages the programs pin, each program's store/, which seed the
     // device's store (GPM): one file per hash.
     for (final f in Directory(programs).listSync(recursive: true).whereType<File>()) {

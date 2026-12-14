@@ -96,10 +96,18 @@ fi
                                    ../programs/currencies/sovereign/denominated \
                                    ../programs/currencies/bonds/dated \
                                    ../programs/apps/gsg \
-                                   ../programs/apps/gsn; do
+                                   ../programs/apps/gsn \
+                                   ../programs/gce/chess/chess; do
     printf ':artefact %s %s\n:quit\n' \
       "$prog" "../glp_multiagent/$DST/social/graph/core" | bin/glpc
   done ) | grep -E '(✓ Wrote|Artefact failed|Error:)' || true
+
+# The UI structures and styles of the mini-apps that have them, compiled
+# (programs/gce/ui/<Title>.ui.json; the UI layer): the app draws a mini-app's
+# screens from its description where it carries one (superapp_apps.dart).
+for f in "$SRC"/gce/ui/*.ui.json; do
+  [ -f "$f" ] && stage "${f#"$SRC"/}"
+done
 
 # The packages the programs pin (GPM, the tech report "GLP Package Manager"):
 # every package of a program's store/, the device's store seeded with them,
@@ -123,7 +131,7 @@ while read -r p; do
   printf '%s\t%s\n' "$name" "$p" >> "$OUT/manifest.txt"
 done < <(cd "$OUT" && find programs servers store -type f | sort)
 
-for a in pingapp currency denominated dated gsg gsn; do
+for a in pingapp currency denominated dated gsg gsn chess; do
   test -s "$DST/social/graph/core/$a.glpw" \
     || { echo "sync_glp_assets: $a.glpw was not written" >&2; exit 1; }
 done
