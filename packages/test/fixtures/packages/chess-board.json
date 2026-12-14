@@ -1,7 +1,7 @@
 {
   "name": "chess-board",
   "version": "1.0.0",
-  "kind": "view",
+  "kind": "ui",
   "language": "wasm",
   "draws": "chess.Position",
   "picks": "chess.Move",

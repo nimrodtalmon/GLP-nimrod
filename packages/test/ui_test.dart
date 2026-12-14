@@ -14,9 +14,9 @@ const first =
     '24, 22, 23, 25, 26, 23, 22, 24], 1, cas(1, 1, 1, 1), -1, 0, [], 0)';
 
 void main() {
-  final view = ViewHost(examplePackage('chess-board'));
+  final view = UiHost(examplePackage('chess-board'));
 
-  test('the view draws and picks the kinds its manifest names', () {
+  test('the UI package draws and picks the kinds its manifest names', () {
     expect(view.draws, 'chess.Position');
     expect(view.picks, 'chess.Move');
   });
@@ -60,7 +60,7 @@ void main() {
     expect(ops.single, isA<TextOp>());
   });
 
-  test('a view package is not a type package', () {
-    expect(() => ViewHost(examplePackage('sinsq')), throwsA(anything));
+  test('a UI package is not a logic package', () {
+    expect(() => UiHost(examplePackage('sinsq')), throwsA(anything));
   });
 }

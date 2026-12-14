@@ -2,7 +2,7 @@ import 'package:glp_packages/glp_packages.dart';
 import 'package:test/test.dart';
 
 /// A catalog of manifests written as `name@version: dep>=min, ...`.
-Catalog catalogOf(Map<String, List<String>> deps, {String kind = 'type'}) {
+Catalog catalogOf(Map<String, List<String>> deps, {String kind = 'logic'}) {
   return (String name, Version v) {
     final key = '$name@$v';
     final ds = deps[key];
@@ -12,7 +12,7 @@ Catalog catalogOf(Map<String, List<String>> deps, {String kind = 'type'}) {
       version: v,
       kind: PackageKind.values.byName(kind),
       language: PackageLanguage.wasm,
-      kinds: kind == 'type' ? const ['T'] : const [],
+      types: kind == 'logic' ? const ['T'] : const [],
       requires: [
         for (final d in ds) Requirement(d.split('>=').first, Version.parse(d.split('>=').last)),
       ],
@@ -77,13 +77,13 @@ void main() {
     );
   });
 
-  test('a lock pins type packages, sorted, and its hash is stable', () {
+  test('a package map pins logic packages, sorted, and its hash is stable', () {
     final c = catalogOf({
       'z@1.0.0': ['a>=1.0.0'],
       'a@1.0.0': [],
     });
-    final l1 = lockFor('1', [req('z>=1.0.0')], c);
-    final l2 = Lock.parse(l1.toCanonical());
+    final l1 = packageMapFor('1', [req('z>=1.0.0')], c);
+    final l2 = PackageMap.parse(l1.toCanonical());
     expect(l1.packages.map((p) => p.name), ['a', 'z']);
     expect(l2.hash, l1.hash);
     expect(
@@ -93,13 +93,13 @@ void main() {
     );
   });
 
-  test('a lock refuses a view or a helper', () {
+  test('a package map refuses a UI package or a helper', () {
     final c = catalogOf({'v@1.0.0': []}, kind: 'helper');
-    expect(() => lockFor('1', [req('v>=1.0.0')], c), throwsA(isA<ResolveError>()));
+    expect(() => packageMapFor('1', [req('v>=1.0.0')], c), throwsA(isA<ResolveError>()));
   });
 
   test("a person's view resolves against the program's pins", () {
-    final pinned = Lock('1', [Pin('chess', Version.parse('1.1.0'), 'h-chess@1.1.0')]);
+    final pinned = PackageMap('1', [Pin('chess', Version.parse('1.1.0'), 'h-chess@1.1.0')]);
     final c = catalogOf({
       'board@1.0.0': ['chess>=1.0.0'],
       'board@2.0.0': ['chess>=1.2.0'],

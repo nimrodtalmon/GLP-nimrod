@@ -4,16 +4,14 @@
 ///
 /// The ABI between the package host and a package:
 ///  * `Integer` is an `i64`, `Real` an `f64`;
-///  * `String` and every kind are UTF-8 text in the package's memory: a
+///  * `String` and every declared type are UTF-8 text in the package's memory: a
 ///    parameter is two `i32`s, its address and its length; a result is one
 ///    `i64`, its address times 2^32 plus its length;
 ///  * a package that takes or returns text exports its memory as `memory`
 ///    and `gpm_alloc(len: i32) -> i32`, which the host calls to place a
 ///    parameter's text;
 ///  * each declared function is exported under its own name.
-/// A view package exports `view_draw(value, selection, width, height)` and
-/// `view_tap(value, selection, width, height, x, y)`, both returning text
-/// (view.dart).
+/// A UI package exports `ui_draw` and `ui_tap`, both returning text (ui.dart).
 library;
 
 import 'dart:typed_data';
@@ -41,23 +39,18 @@ ValType abiResult(ValueType t) => switch (t.name) {
   _ => ValType.i64,
 };
 
-const viewDraw = FuncType(
-  [ValType.i32, ValType.i32, ValType.i32, ValType.i32, ValType.i32, ValType.i32],
-  [ValType.i64],
-);
-const viewTap = FuncType(
-  [
-    ValType.i32,
-    ValType.i32,
-    ValType.i32,
-    ValType.i32,
-    ValType.i32,
-    ValType.i32,
-    ValType.i32,
-    ValType.i32,
-  ],
-  [ValType.i64],
-);
+/// `ui_draw(value, selection, settings, width, height)` and
+/// `ui_tap(value, selection, settings, width, height, x, y)`: three texts, the
+/// value drawn, the selection so far and the package's settings (the app's UI
+/// style), then the canvas and the point tapped.
+const uiDraw = FuncType([
+  ValType.i32, ValType.i32, ValType.i32, ValType.i32, ValType.i32, ValType.i32, //
+  ValType.i32, ValType.i32,
+], [ValType.i64]);
+const uiTap = FuncType([
+  ValType.i32, ValType.i32, ValType.i32, ValType.i32, ValType.i32, ValType.i32, //
+  ValType.i32, ValType.i32, ValType.i32, ValType.i32,
+], [ValType.i64]);
 
 /// Checks [code], a WebAssembly module, against [m]'s kind; returns the
 /// decoded module.
@@ -76,8 +69,8 @@ WasmModule checkProfile(Manifest m, List<int> code) {
   }
   void fail(String s) => throw ProfileError('${m.name}: $s');
 
-  // No package imports anything: a type package must compute the same
-  // everywhere, and a view or helper reaches its interfaces only through
+  // No package imports anything: a logic package must compute the same
+  // everywhere, and a UI package or helper reaches its interfaces only through
   // what it returns to the host (a display list, a result).
   if (mod.imports.isNotEmpty) {
     final i = mod.imports.first;
@@ -96,7 +89,7 @@ WasmModule checkProfile(Manifest m, List<int> code) {
   }
 
   switch (m.kind) {
-    case PackageKind.type:
+    case PackageKind.logic:
     case PackageKind.helper:
       for (final f in m.functions) {
         final params = [for (final p in f.params) ...abiParams(p)];
@@ -108,10 +101,10 @@ WasmModule checkProfile(Manifest m, List<int> code) {
         expectExport(f.name, FuncType(params, results));
       }
       break;
-    case PackageKind.view:
+    case PackageKind.ui:
       needsText = true;
-      expectExport('view_draw', viewDraw);
-      expectExport('view_tap', viewTap);
+      expectExport('ui_draw', uiDraw);
+      expectExport('ui_tap', uiTap);
       break;
   }
   if (needsText) {

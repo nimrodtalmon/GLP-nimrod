@@ -1,9 +1,9 @@
 {
   "name": "chess",
   "version": "1.0.0",
-  "kind": "type",
+  "kind": "logic",
   "language": "glp",
-  "kinds": ["Position", "Move"],
+  "types": ["Position", "Move"],
   "functions": [
     {"name": "first", "params": [], "results": ["Position"]},
     {"name": "side", "params": ["Position"], "results": ["Integer"]},

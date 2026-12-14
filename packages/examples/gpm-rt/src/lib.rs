@@ -6,7 +6,7 @@
 
 use core::cell::UnsafeCell;
 
-const HEAP_SIZE: usize = 1 << 20;
+const HEAP_SIZE: usize = 4 << 20;
 
 struct Heap {
     bytes: UnsafeCell<[u8; HEAP_SIZE]>,
@@ -98,6 +98,29 @@ impl Out {
     pub fn give(&self) -> i64 {
         ((self.buf as u32 as i64) << 32) | (self.len as i64)
     }
+}
+
+/// With the feature `alloc`, the heap is also Rust's global allocator, so that
+/// a package may use `alloc` (vectors, strings, a JSON parser); nothing is
+/// freed, the instance being thrown away after the call.
+#[cfg(feature = "alloc")]
+mod global {
+    use core::alloc::{GlobalAlloc, Layout};
+    struct Bump;
+    unsafe impl GlobalAlloc for Bump {
+        unsafe fn alloc(&self, l: Layout) -> *mut u8 {
+            let next = &mut *super::HEAP.next.get();
+            let start = (*next + l.align() - 1) & !(l.align() - 1);
+            if start + l.size() > super::HEAP_SIZE {
+                return core::ptr::null_mut();
+            }
+            *next = start + l.size();
+            (super::HEAP.bytes.get() as *mut u8).add(start)
+        }
+        unsafe fn dealloc(&self, _: *mut u8, _: Layout) {}
+    }
+    #[global_allocator]
+    static A: Bump = Bump;
 }
 
 #[cfg(target_arch = "wasm32")]

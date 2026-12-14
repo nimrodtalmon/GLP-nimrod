@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
 OUT=test/fixtures/packages
 mkdir -p "$OUT"
 status=0
-for dir in sinsq vectors chess-board; do
+for dir in sinsq vectors chess-board tictactoe tictactoe-board standard-ui; do
   (cd "examples/$dir" && cargo build --quiet --release --target wasm32-unknown-unknown)
   crate=$(echo "$dir" | tr '-' '_')
   built="examples/$dir/target/wasm32-unknown-unknown/release/$crate.wasm"
