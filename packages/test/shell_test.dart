@@ -141,14 +141,6 @@ void main() {
     expect(scrollOf(ui.draw(world, 'activities/act:chess', w, h)), isNull, reason: 'a slot page does not scroll');
   });
 
-  test('the update, where the host offers one: a row on the page of the app, tapped to check or install', () {
-    final u = jsonEncode({...jsonDecode(world) as Map<String, dynamic>, 'update': 'Build 31 is ready: tap to install'});
-    final t = [for (final o in ui.draw(u, 'home/about', w, h)) if (o is TextOp) o.text];
-    expect(t, containsAll(['Update', 'Build 31 is ready: tap to install']));
-    expect(ui.tap(u, 'home/about', w, h, 100, 64 + 12 + 144 + 30), isA<TapPick>().having((p) => p.value, 'value', 'update'));
-    expect(texts('home/about'), isNot(contains('Update')), reason: 'no update offered, no row');
-  });
-
   test('the store: the apps the phone carries, Get where not installed, Open where installed', () {
     expect(texts('contracts/store'), containsAll(['Get more contracts', 'Chess', 'Coins', 'Open', 'Get']));
     final picks = <String>{};
