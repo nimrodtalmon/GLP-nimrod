@@ -65,7 +65,17 @@ Future<void> main(List<String> argv) async {
     });
   }
   try {
-    await _run(opt('programs'), opt('data') ?? 'gbot-data');
+    // What the layer prints goes on the page too, a handshake's retransmissions counted rather than each shown: they
+    // tell whether the rendezvous server and the phones answer.
+    var retransmits = 0;
+    await runZoned(() => _run(opt('programs'), opt('data') ?? 'gbot-data'),
+        zoneSpecification: ZoneSpecification(print: (self, parent, zone, line) {
+      if (line.contains('Retransmitting handshake')) {
+        if (++retransmits % 50 == 1) _line('LAYER handshake retransmissions so far: $retransmits ($line)');
+        return;
+      }
+      _line('LAYER $line');
+    }));
   } catch (e, st) {
     _state = 'stopped: $e';
     _line('STOPPED $e ${st.toString().split('\n').take(6).join(' | ')}');
