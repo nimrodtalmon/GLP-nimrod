@@ -66,7 +66,8 @@ void main() {
   });
 
   test("a person's page and a contract's page; adding someone is the app's own questions", () {
-    expect(texts('people/person:bob'), containsAll(['Bob', 'ACTIVITIES', 'Start something']));
+    expect(texts('people/person:bob'), containsAll(['Bob', 'START SOMETHING', 'Invite Bob']));
+    expect(tap('people/person:bob', 150, 64 + 4 + 36 + 36), 'pick:invite:chess:bob', reason: 'what waits first');
     expect(texts('contracts/contract:chess'), containsAll(['Chess', 'contract']));
     final add = ui.draw(world, 'people/add', w, h).whereType<SlotOp>().single;
     expect(add.index, 2);

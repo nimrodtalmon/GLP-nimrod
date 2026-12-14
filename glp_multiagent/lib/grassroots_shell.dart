@@ -13,6 +13,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:glp_packages/glp_packages.dart';
 
+import 'ui_runtime/bridge.dart' show questionAt;
 import 'ui_runtime/display_list.dart';
 import 'ui_runtime/runtime.dart';
 import 'ui_runtime/term.dart';
@@ -40,6 +41,28 @@ List<String> connectedOf(UiRuntime home) {
     }
   }
   return out;
+}
+
+/// Ask the super-app's program [request], as the person would on its request form: the one question open on
+/// [home] that takes a stream of requests (home.vglp, Request), granted the request as its next element.
+/// False where no such question is open.
+bool requestOf(UiRuntime home, GTerm request) {
+  for (final c in home.bridge.constructs) {
+    final p = questionAt(c.view);
+    if (p != null && ctorArgs(c.widget).$1 == 'input_box') {
+      home.bridge.grant(c.id, p, request);
+      return true;
+    }
+  }
+  return false;
+}
+
+/// The value a pick of the standard UI package names, as a request to the super-app's program:
+/// `invite:<app>:<person>`, invite(App, Friend).  Null for any other.
+GTerm? requestOfPick(String pick) {
+  final parts = pick.split(':');
+  if (parts.length == 3 && parts[0] == 'invite') return GStruct('invite', [GString(parts[1]), GAtom(parts[2])]);
+  return null;
 }
 
 /// The person's world, the value the standard UI package draws the shell from.
@@ -79,10 +102,19 @@ class GrassrootsShell extends StatefulWidget {
   /// Told the slots the person opens, by index: the host begins an activity she opens for the first time.
   final void Function(int index)? onOpen;
 
+  /// Told what the person's taps pick: a request for the super-app's program ([requestOfPick]).
+  final void Function(String pick)? onPick;
+
   /// The UI style's lines, the package's settings.
   final String style;
   const GrassrootsShell(
-      {super.key, required this.standard, required this.world, required this.slot, this.onOpen, this.style = ''});
+      {super.key,
+      required this.standard,
+      required this.world,
+      required this.slot,
+      this.onOpen,
+      this.onPick,
+      this.style = ''});
 
   @override
   State<GrassrootsShell> createState() => _GrassrootsShellState();
@@ -98,7 +130,14 @@ class _GrassrootsShellState extends State<GrassrootsShell> {
     } on Exception {
       return;
     }
-    if (r case TapSelect(:final selection)) setState(() => _at = selection.isEmpty ? 'home' : selection);
+    switch (r) {
+      case TapSelect(:final selection):
+        setState(() => _at = selection.isEmpty ? 'home' : selection);
+      case TapPick(:final value):
+        widget.onPick?.call(value);
+      case TapNothing() || TapSlot():
+        break;
+    }
   }
 
   @override
