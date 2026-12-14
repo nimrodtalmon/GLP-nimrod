@@ -10,7 +10,12 @@
 //!    "people": [{"id", "name", "waiting"}],
 //!    "contracts": [{"id", "name", "icon", "waiting", "line"}],
 //!    "home": {"waiting"},
-//!    "about": [lines]}   the About page, its first line its title
+//!    "about": [lines],   the About page's lines, its first line its title
+//!    "key": "<hex>", "themes": [{"name", "title"}], "theme": "<name>",
+//!    "packages": [{"name", "version", "kind", "what", "hash", "size"}]}
+//! and in "home", what the super-app's program asks of the person:
+//!    "asks": [{"cid", "who", "name", "text", "answers"}], "nearby": [{"cid", "id", "name"}],
+//!    "introduce": [{"cid", "a", "name", "text"}], "link".
 //! An activity is, as GSA stands, one installed contract (the gap of the
 //! design's README).  The selection is where the person is: the pages from
 //! her tab's start, joined by `/` (`people/person:bob/act:chess`).  The
@@ -20,21 +25,54 @@
 //! Slots: the activity of contract `i` is slot `i`; the super-app's own
 //! questions (adding someone, the store) are the slot after the contracts.
 //! Picks: `invite:<contract>:<person>`, an invitation to the contract the
-//! host asks the super-app's program to send.
+//! host asks the super-app's program to send; `answer:<construct>:<value>`,
+//! the person's answer to one of the program's questions; `request:<act>`, a
+//! request to it; `copy:<text>`, `paste-link`, `input:me`,
+//! `input:person:<key>` and `theme:<package>`, the host's own.
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use serde_json::{json, Value};
 
-const BG: &str = "#eef0f3";
-const SURF: &str = "#ffffff";
-const SURF2: &str = "#f3f4f6";
-const INK: &str = "#111418";
-const MUT: &str = "#6b7280";
-const LINE: &str = "#e5e7eb";
-const ACC: &str = "#0f8a4a";
-const RED: &str = "#ef4444";
-const ON_ACC: &str = "#ffffff";
+/// The look: one palette per theme, each theme its own UI package built from
+/// this source (Cargo features `night`, `paper`; tool/build_examples.sh).
+struct Palette {
+    bg: &'static str,
+    surf: &'static str,
+    surf2: &'static str,
+    ink: &'static str,
+    mute: &'static str,
+    line: &'static str,
+    acc: &'static str,
+    red: &'static str,
+    on_acc: &'static str,
+}
+
+#[cfg(not(any(feature = "night", feature = "paper")))]
+const P: Palette = Palette {
+    bg: "#eef0f3", surf: "#ffffff", surf2: "#f3f4f6", ink: "#111418", mute: "#6b7280",
+    line: "#e5e7eb", acc: "#0f8a4a", red: "#ef4444", on_acc: "#ffffff",
+};
+#[cfg(feature = "night")]
+const P: Palette = Palette {
+    bg: "#0f1115", surf: "#171a21", surf2: "#232733", ink: "#e8eaed", mute: "#9aa0aa",
+    line: "#2a2f3a", acc: "#3ddc84", red: "#ff5c5c", on_acc: "#0f1115",
+};
+#[cfg(feature = "paper")]
+const P: Palette = Palette {
+    bg: "#f4efe6", surf: "#fbf8f2", surf2: "#ece5d8", ink: "#2b2620", mute: "#7a6f60",
+    line: "#e0d7c6", acc: "#b5542d", red: "#c0392b", on_acc: "#ffffff",
+};
+
+const BG: &str = P.bg;
+const SURF: &str = P.surf;
+const SURF2: &str = P.surf2;
+const INK: &str = P.ink;
+const MUT: &str = P.mute;
+const LINE: &str = P.line;
+const ACC: &str = P.acc;
+const RED: &str = P.red;
+const ON_ACC: &str = P.on_acc;
 
 const HEAD: i64 = 64;
 const BAR: i64 = 64;
@@ -152,7 +190,7 @@ impl Draw {
     }
     fn avatar(&mut self, cx: i64, cy: i64, r: i64, name: &str, id: &str) {
         self.circle(cx, cy, r, colour(id));
-        self.text(cx, cy, r, ON_ACC, &initial(name));
+        self.text(cx, cy, r, "#ffffff", &initial(name));
     }
     fn badge(&mut self, cx: i64, cy: i64, k: i64) {
         if k > 0 {
@@ -168,7 +206,7 @@ impl Draw {
             Mark::Person(name, id) => self.avatar(40, y + ROW / 2, 22, name, id),
             Mark::Icon(icon, id) => {
                 self.round(18, y + ROW / 2 - 22, 44, 44, 12, colour(id));
-                self.text(40, y + ROW / 2, 22, ON_ACC, icon);
+                self.text(40, y + ROW / 2, 22, "#ffffff", icon);
             }
             Mark::Plus => {
                 self.circle(40, y + ROW / 2, 22, SURF2);
@@ -185,6 +223,20 @@ impl Draw {
         self.line(76, y + ROW, w, y + ROW);
         self.hit(0, y, w, ROW, does);
         y + ROW
+    }
+    /// A button at the right end of the row just drawn at [y].
+    fn action(&mut self, y: i64, label: &str, does: String, filled: bool) {
+        let pw = 24 + label.chars().count() as i64 * 9;
+        let x = self.w - pw - 16;
+        self.round(x, y + ROW / 2 - 17, pw, 34, 17, if filled { ACC } else { SURF2 });
+        self.text(x + pw / 2, y + ROW / 2, 14, if filled { ON_ACC } else { INK }, label);
+        self.hit(x, y + ROW / 2 - 22, pw, 44, does);
+    }
+    /// A box of the picture of how the app is built: a title and a line.
+    fn boxed(&mut self, x: i64, y: i64, w: i64, title: &str, sub: &str, strong: bool) {
+        self.round(x, y, w, 56, 12, if strong { ACC } else { SURF2 });
+        self.text(x + w / 2, y + 20, 14, if strong { ON_ACC } else { INK }, title);
+        self.text(x + w / 2, y + 40, 11, if strong { ON_ACC } else { MUT }, sub);
     }
     fn section(&mut self, y: i64, t: &str) -> i64 {
         self.bold(16, y + 22, 13, MUT, &t.to_uppercase());
@@ -244,6 +296,15 @@ pub fn layout(world: &Value, sel: &str, settings: &str, w: i64, h: i64) -> Shell
 
     // The page.
     let contract_of = |id: &str| contracts.iter().position(|c| s(&c["id"]) == id);
+    // A page of the shell's own scrolls: it is drawn below the screen, from h on, and seen through the window
+    // between the head and the bar (the display list's scroll region).  A page that is a slot does not.
+    let scrolls = !(page.starts_with("act:") || page == "more" || page == "store");
+    let si = d.ops.len();
+    if scrolls {
+        d.ops.push(Value::Null);
+        d.ops.push(Value::Null);
+    }
+    let body = if scrolls { h } else { body };
     let mut y = body;
     let mut title = String::from(tab_title(tab));
     let mut subtitle = String::new();
@@ -325,6 +386,7 @@ pub fn layout(world: &Value, sel: &str, settings: &str, w: i64, h: i64) -> Shell
         let name = p.map(|p| s(&p["name"])).unwrap_or(id);
         title = String::from(name);
         mark = Some((String::from(name), String::from(id), true));
+        y = d.row(y + 8, Mark::Plus, "Give them a name", "Only you see it", 0, format!("pick:input:person:{}", id));
         y = d.section(y + 4, "Start something");
         for &i in &order {
             let c = &contracts[i];
@@ -350,11 +412,57 @@ pub fn layout(world: &Value, sel: &str, settings: &str, w: i64, h: i64) -> Shell
             slot(&mut d, i, body);
         }
     } else if page == "about" {
-        // The app's About page, its lines as the host gives them: the first its title, a line with no full stop
-        // a heading, every other a paragraph.
-        let lines: Vec<&str> = world["about"].as_array().map(|a| a.iter().map(s).collect()).unwrap_or_default();
-        title = String::from(lines.first().copied().unwrap_or("About"));
+        // You and this app: who you are here, the look, how the app is built, and what in it is grassroots.
+        let key = s(&world["key"]);
+        title = String::from("You and this app");
+        y += 12;
+        d.round(16, y, w - 32, 132, 16, SURF);
+        d.avatar(56, y + 40, 26, me, if key.is_empty() { me } else { key });
+        d.bold(94, y + 30, 20, INK, me);
+        d.left(94, y + 54, 12, MUT, "Tap to change the name you see here");
+        d.hit(16, y, w - 32, 72, String::from("pick:input:me"));
+        if !key.is_empty() {
+            d.left(32, y + 86, 11, MUT, "YOUR KEY, WHICH IS YOU ON THE NETWORK");
+            let short = if key.len() > 24 { format!("{} … {}", &key[..12], &key[key.len() - 12..]) } else { String::from(key) };
+            d.left(32, y + 110, 14, INK, &short);
+            let pw = 64;
+            d.round(w - 32 - pw - 8, y + 94, pw, 30, 15, SURF2);
+            d.text(w - 32 - pw / 2 - 8, y + 109, 13, INK, "Copy");
+            d.hit(w - 32 - pw - 8, y + 88, pw, 42, format!("pick:copy:{}", key));
+        }
+        y += 144;
+        let themes = world["themes"].as_array().cloned().unwrap_or_default();
+        if themes.len() > 1 {
+            y = d.section(y, "Look");
+            for t in &themes {
+                let on = s(&t["name"]) == s(&world["theme"]);
+                d.rect(0, y, w, 52, SURF);
+                d.circle(32, y + 26, 10, if on { ACC } else { SURF2 });
+                if on {
+                    d.circle(32, y + 26, 4, ON_ACC);
+                }
+                d.bold(56, y + 26, 15, INK, s(&t["title"]));
+                d.left(w - 16 - 7 * s(&t["name"]).len() as i64, y + 26, 12, MUT, s(&t["name"]));
+                d.line(56, y + 52, w, y + 52);
+                d.hit(0, y, w, 52, format!("pick:theme:{}", s(&t["name"])));
+                y += 52;
+            }
+            y += 8;
+        }
+        y = d.section(y, "How it is built");
+        let bw = (w - 48) / 2;
+        d.boxed(16, y, w - 32, "Screen", "drawn by a UI package, WebAssembly", false);
+        d.line(w / 2, y + 56, w / 2, y + 72);
+        d.boxed(16, y + 72, w - 32, "Your agent", "GLP on this phone: people, contracts, acts", true);
+        d.line(16 + bw / 2, y + 128, 16 + bw / 2, y + 144);
+        d.line(32 + bw + bw / 2, y + 128, 32 + bw + bw / 2, y + 144);
+        d.boxed(16, y + 144, bw, "Logic packages", "WebAssembly, no network", false);
+        d.boxed(32 + bw, y + 144, bw, "Friends' agents", "phone to phone", false);
+        y += 212;
+        let pk = world["packages"].as_array().map(|a| a.len()).unwrap_or(0) as i64;
+        y = d.row(y, Mark::Plus, "Packages on this phone", &plural(pk, "package", "packages"), 0, go("packages"));
         y += 8;
+        let lines: Vec<&str> = world["about"].as_array().map(|a| a.iter().map(s).collect()).unwrap_or_default();
         for l in lines.iter().skip(1) {
             if l.trim().is_empty() {
                 continue;
@@ -365,9 +473,117 @@ pub fn layout(world: &Value, sel: &str, settings: &str, w: i64, h: i64) -> Shell
                 y = d.section(y, l);
             }
         }
-    } else if page == "add" || page == "store" {
-        title = String::from(if page == "add" { "Add someone" } else { "Get more contracts" });
+    } else if page == "packages" {
+        title = String::from("Packages");
+        y = d.para(16, y + 20, w - 32, 13, MUT, "Code this phone runs beside GLP, each named by its hash: logic packages that contracts call, and UI packages that draw.") + 4;
+        let pkgs = world["packages"].as_array().cloned().unwrap_or_default();
+        for p in &pkgs {
+            let name = format!("{} {}", s(&p["name"]), s(&p["version"]));
+            let hash = s(&p["hash"]);
+            let short = if hash.len() > 10 { &hash[..10] } else { hash };
+            let sub = format!("{} · {} · {}", s(&p["what"]), short, s(&p["size"]));
+            let icon = if s(&p["kind"]) == "ui" { "▦" } else { "ƒ" };
+            y = d.row(y, Mark::Icon(icon, s(&p["name"])), &name, &sub, 0, format!("pick:copy:{}", hash));
+        }
+    } else if page == "add" {
+        title = String::from("Add someone");
+        let hm = &world["home"];
+        let asks = hm["asks"].as_array().cloned().unwrap_or_default();
+        if !asks.is_empty() {
+            y = d.section(y + 4, "Asking you");
+            for a in &asks {
+                let who = s(&a["who"]);
+                let top = y;
+                d.rect(0, y, w, 8, SURF);
+                d.avatar(40, y + 32, 22, s(&a["name"]), who);
+                let yy = d.para(76, y + 22, w - 92, 15, INK, s(&a["text"]));
+                let by = yy.max(y + 58) + 4;
+                d.rect(0, y + 8, w, by + 48 - y - 8, SURF);
+                d.avatar(40, y + 32, 22, s(&a["name"]), who);
+                d.para(76, y + 22, w - 92, 15, INK, s(&a["text"]));
+                let answers: Vec<&str> = a["answers"].as_array().map(|v| v.iter().map(s).collect()).unwrap_or_default();
+                let mut x = 76;
+                for (k, ans) in answers.iter().enumerate() {
+                    let label = match *ans { "yes" => "Yes", "no" => "No", other => other };
+                    let pw = 24 + label.chars().count() as i64 * 9;
+                    d.round(x, by, pw.max(72), 34, 17, if k == 0 { ACC } else { SURF2 });
+                    d.text(x + pw.max(72) / 2, by + 17, 14, if k == 0 { ON_ACC } else { INK }, label);
+                    d.hit(x, by - 4, pw.max(72), 42, format!("pick:answer:{}:{}", s(&a["cid"]), ans));
+                    x += pw.max(72) + 10;
+                }
+                y = by + 48;
+                d.line(76, y, w, y);
+                let _ = top;
+            }
+        }
+        y = d.section(y + 8, "Nearby");
+        let top = y;
+        y = d.row(y, Mark::Plus, "Let people nearby find you", "While you meet, then close it", 0, String::from("pick:request:open_place"));
+        d.action(top, "Open", String::from("pick:request:open_place"), true);
+        let top = y;
+        y = d.row(y, Mark::Plus, "Stop being findable", "Close your place", 0, String::from("pick:request:close_place"));
+        d.action(top, "Close", String::from("pick:request:close_place"), false);
+        let nearby = hm["nearby"].as_array().cloned().unwrap_or_default();
+        if nearby.is_empty() {
+            y = d.para(16, y + 18, w - 32, 13, MUT, "No one you have met is near. When you and someone both open your place, you meet here, and can become friends.") + 4;
+        }
+        for p in &nearby {
+            let top = y;
+            y = d.row(y, Mark::Person(s(&p["name"]), s(&p["id"])), s(&p["name"]), "Nearby", 0, String::new());
+            d.action(top, "Befriend", format!("pick:answer:{}:befriend", s(&p["cid"])), true);
+        }
+        y = d.section(y + 8, "By link");
+        let link = s(&hm["link"]);
+        if link.is_empty() {
+            let top = y;
+            y = d.row(y, Mark::Plus, "Make an invitation link", "Send it to someone far away", 0, String::from("pick:request:invite_link"));
+            d.action(top, "Make", String::from("pick:request:invite_link"), true);
+        } else {
+            d.rect(0, y, w, 8, SURF);
+            let yy = d.para(16, y + 22, w - 120, 12, INK, link);
+            d.rect(0, y + 8, w, yy - y + 4, SURF);
+            d.para(16, y + 22, w - 120, 12, INK, link);
+            d.round(w - 96, y + 14, 80, 34, 17, ACC);
+            d.text(w - 56, y + 31, 14, ON_ACC, "Copy");
+            d.hit(w - 96, y + 10, 80, 42, format!("pick:copy:{}", link));
+            y = yy + 12;
+            d.line(16, y, w, y);
+        }
+        let top = y;
+        y = d.row(y, Mark::Plus, "Open a link you got", "Copy it, then tap Paste", 0, String::from("pick:paste-link"));
+        d.action(top, "Paste", String::from("pick:paste-link"), false);
+        let intros = hm["introduce"].as_array().cloned().unwrap_or_default();
+        if !intros.is_empty() {
+            y = d.section(y + 8, "Introduce your friends");
+            for i in &intros {
+                let top = y;
+                y = d.row(y, Mark::Person(s(&i["name"]), s(&i["a"])), s(&i["text"]), "", 0, String::new());
+                d.action(top, "Introduce", format!("pick:answer:{}:introduce", s(&i["cid"])), false);
+            }
+        }
+        y += 8;
+        d.row(y, Mark::Plus, "More", "Trust a compiler, install, the directory", 0, go("more"));
+    } else if page == "more" || page == "store" {
+        title = String::from(if page == "more" { "More" } else { "Get more contracts" });
         slot(&mut d, contracts.len(), body);
+    }
+
+    if scrolls {
+        let mut end = h;
+        for o in &d.ops[si + 2..] {
+            let b = match s(&o["op"]) {
+                "rect" => n(&o["y"]) + n(&o["h"]),
+                "circle" => n(&o["y"]) + n(&o["r"]),
+                "text" => n(&o["y"]) + n(&o["size"]),
+                "line" => n(&o["y1"]).max(n(&o["y2"])),
+                _ => 0,
+            };
+            end = end.max(b);
+        }
+        end += 24;
+        d.ops[si] = json!({"op": "scroll", "x": 0, "y": HEAD, "w": w, "h": foot - HEAD, "from": h, "to": end});
+        d.ops[si + 1] = json!({"op": "rect", "x": 0, "y": h, "w": w, "h": end - h, "fill": BG});
+        d.ops.push(json!({"op": "end"}));
     }
 
     // The head: on a tab's start, a big title; deeper, a back arrow and what the
@@ -387,7 +603,7 @@ pub fn layout(world: &Value, sel: &str, settings: &str, w: i64, h: i64) -> Shell
             d.avatar(x + 20, HEAD / 2, 19, g, id);
         } else {
             d.round(x, HEAD / 2 - 19, 38, 38, 10, colour(id));
-            d.text(x + 19, HEAD / 2, 20, ON_ACC, g);
+            d.text(x + 19, HEAD / 2, 20, "#ffffff", g);
         }
         x += 50;
     }

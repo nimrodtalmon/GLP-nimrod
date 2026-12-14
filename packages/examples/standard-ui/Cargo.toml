@@ -16,3 +16,7 @@ serde_json = { version = "=1.0.133", default-features = false, features = ["allo
 opt-level = "s"
 lto = true
 panic = "abort"
+
+[features]
+night = []
+paper = []

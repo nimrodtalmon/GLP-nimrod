@@ -85,6 +85,8 @@ class _PictureBoxState extends State<PictureBox> {
           LineOp(:final y1, :final y2) => y1 > y2 ? y1 : y2,
           ButtonOp(:final y, h: final oh) => y + oh,
           SlotOp(:final y, h: final oh) => y + oh,
+          ScrollOp(:final y, h: final oh) => y + oh,
+          EndOp() => 0,
         };
         if (bottom > h) h = bottom;
       }

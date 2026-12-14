@@ -38,6 +38,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:glp_multiagent/grassroots_shell.dart';
 import 'package:glp_multiagent/manifests/superapp_ui.dart';
 import 'package:glp_multiagent/superapp_host.dart';
 import 'package:glp_multiagent/ui_runtime/bridge.dart';
@@ -295,6 +296,30 @@ void main() {
     await alice.until(() => alice.notices().contains('nearby([$bc])'));
     await bob.until(() => bob.notices().contains('nearby([$ac])'));
     expect(carol.errors, isEmpty);
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
+  test('the standard UI package\'s world (grassroots_shell.dart): carol sees '
+      'alice and bob nearby, befriends alice by the answer befriend, alice is '
+      'asked and answers yes, and both are told they are friends', () async {
+    final carol = phones.last;
+    String name(String k) => k == alice.key ? 'Alice' : k == carol.key ? 'Carol' : 'Bob';
+    await carol.until(() => (homeAsks(carol.ui, name)['nearby'] as List).length == 2);
+    final near = homeAsks(carol.ui, name)['nearby'] as List;
+    expect([for (final n in near) (n as Map)['id']]..sort(), [alice.key, bob.key]..sort());
+    final toAlice = near.firstWhere((n) => (n as Map)['id'] == alice.key) as Map;
+    expect(toAlice['cid'], '${carol.nearbyCard(alice.key)!.id}');
+    expect(answerOf(carol.ui, int.parse(toAlice['cid'] as String), 'befriend'), isTrue);
+    await alice.until(() => (homeAsks(alice.ui, name)['asks'] as List).isNotEmpty);
+    final ask = (homeAsks(alice.ui, name)['asks'] as List).single as Map;
+    expect(ask['who'], carol.key);
+    expect(ask['text'], 'Carol wants to be your friend.');
+    expect(ask['answers'], ['yes', 'no']);
+    expect(answerOf(alice.ui, int.parse(ask['cid'] as String), 'yes'), isTrue);
+    await alice.until(() => alice.notices().contains('connected(${carol.key})'));
+    await carol.until(() => carol.notices().contains('connected(${alice.key})'));
+    expect(homeAsks(alice.ui, name)['asks'], isEmpty);
+    expect(carol.errors, isEmpty);
+    expect(alice.errors, isEmpty);
   }, timeout: const Timeout(Duration(minutes: 3)));
 
   test('alice closes the place (GPE:1): the trust of both underlays is '

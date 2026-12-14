@@ -21,7 +21,26 @@ final world = jsonEncode({
     {'id': 'groups', 'name': 'Groups', 'icon': '💬', 'waiting': 0, 'line': ''},
     {'id': 'chess', 'name': 'Chess', 'icon': '♟', 'waiting': 1, 'line': '1 question waits for you'},
   ],
-  'home': {'waiting': 0},
+  'home': {
+    'waiting': 1,
+    'asks': [
+      {'cid': '7', 'who': 'carol', 'name': 'Carol', 'text': 'Carol wants to be your friend.', 'answers': ['yes', 'no']}
+    ],
+    'nearby': [
+      {'cid': '9', 'id': 'eve', 'name': 'Eve'}
+    ],
+    'introduce': [],
+    'link': '',
+  },
+  'key': 'ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12',
+  'themes': [
+    {'name': 'standard-ui', 'title': 'Standard'},
+    {'name': 'night-ui', 'title': 'Night'},
+  ],
+  'theme': 'standard-ui',
+  'packages': [
+    {'name': 'chess', 'version': '1.0.0', 'kind': 'logic', 'what': '11 functions', 'hash': 'fa576538de0de0c1', 'size': '120 KB'},
+  ],
   'about': ['About this app', 'This is a test build.', 'What is grassroots here', 'Your phone runs your own agent.'],
 });
 
@@ -66,17 +85,60 @@ void main() {
     expect(slot.h, h - 64 - 64);
   });
 
-  test("a person's page and a contract's page; adding someone is the app's own questions", () {
+  test("a person's page and a contract's page; adding someone draws what home asks", () {
     expect(texts('people/person:bob'), containsAll(['Bob', 'START SOMETHING', 'Invite Bob']));
-    expect(tap('people/person:bob', 150, 64 + 4 + 36 + 36), 'pick:invite:chess:bob', reason: 'what waits first');
+    expect(tap('people/person:bob', 150, 64 + 8 + 72 + 4 + 36 + 36), 'pick:invite:chess:bob', reason: 'what waits first');
+    expect(tap('people/person:bob', 150, 64 + 8 + 30), 'pick:input:person:bob');
     expect(texts('contracts/contract:chess'), containsAll(['Chess', 'contract']));
-    final add = ui.draw(world, 'people/add', w, h).whereType<SlotOp>().single;
-    expect(add.index, 2);
+    expect(texts('people/add'), contains('Add someone'));
+    expect(ui.draw(world, 'people/add/more', w, h).whereType<SlotOp>().single.index, 2);
   });
 
   test('the About page, from Home: its title, headings, and paragraphs', () {
     expect(tap('', w - 30, 32), 'sel:home/about');
-    expect(texts('home/about'), containsAll(['About this app', 'WHAT IS GRASSROOTS HERE', 'This is a test build.']));
+    final t = texts('home/about');
+    expect(t, containsAll(['You and this app', 'Alice', 'Copy', 'LOOK', 'Standard', 'Night', 'Your agent', 'Packages on this phone', 'WHAT IS GRASSROOTS HERE', 'This is a test build.']));
+    expect(t, contains('ab12cd34ef56 … cd34ef56ab12'));
+    expect(tap('home/about', 100, 64 + 12 + 30), 'pick:input:me');
+    expect(tap('home/about', 340, 64 + 12 + 108), startsWith('pick:copy:ab12'));
+    expect(tap('home/about', 100, 64 + 12 + 144 + 36 + 52 + 20), 'pick:theme:night-ui');
+    final ops = ui.draw(world, 'home/about', w, 1400);
+    File('build/shell-about.svg').writeAsStringSync(toSvg(ops, w, 1400));
+  });
+
+  test('Add someone: what home asks, nearby, by link, and More', () {
+    final t = texts('home/add');
+    expect(t, containsAll(['ASKING YOU', 'Carol wants to be your friend.', 'Yes', 'No', 'NEARBY', 'Eve', 'Befriend', 'BY LINK', 'Make an invitation link', 'Open a link you got', 'More']));
+    final ops = ui.draw(world, 'home/add', w, h);
+    File('build/shell-add.svg').writeAsStringSync(toSvg(ops, w, h));
+    final picks = <String>{};
+    for (var y = 64; y < h - 64; y += 4) {
+      for (var x = 4; x < w; x += 12) {
+        final r = tap('home/add', x, y);
+        if (r.startsWith('pick:')) picks.add(r);
+      }
+    }
+    expect(picks, containsAll(['pick:answer:7:yes', 'pick:answer:7:no', 'pick:answer:9:befriend', 'pick:request:open_place',
+        'pick:request:close_place', 'pick:request:invite_link', 'pick:paste-link']));
+    expect(ui.draw(world, 'home/add/more', w, h).whereType<SlotOp>().single.index, 2);
+  });
+
+  test('a long page scrolls: drawn below the screen, seen through the window between head and bar', () {
+    final ops = ui.draw(world, 'home/about', w, h);
+    final sc = scrollOf(ops)!;
+    expect([sc.y, sc.h, sc.from], [64, h - 128, h]);
+    expect(sc.most, greaterThan(0));
+    // Packages on this phone, below the window at first, is tapped once the page is scrolled to its end.
+    final row = ops.whereType<TextOp>().firstWhere((t) => t.text == 'Packages on this phone');
+    final at = row.y - sc.from + sc.y - sc.most;
+    final r = ui.tap(world, 'home/about', w, h, 100, at, scroll: sc.most);
+    expect(r is TapSelect && r.selection == 'home/about/packages', isTrue);
+    expect(ops.last is TextOp || ops.any((o) => o is EndOp), isTrue);
+    expect(scrollOf(ui.draw(world, 'activities/act:chess', w, h)), isNull, reason: 'a slot page does not scroll');
+  });
+
+  test('packages: each with its version, what it is, its hash', () {
+    expect(texts('home/about/packages'), containsAll(['Packages', 'chess 1.0.0', '11 functions · fa576538de · 120 KB']));
   });
 
   test('the tabs the style keeps', () {

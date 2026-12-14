@@ -141,4 +141,6 @@ DrawOp _moved(DrawOp o, int dx, int dy) => switch (o) {
       TextOp() => TextOp(o.x + dx, o.y + dy, o.size, o.fill, o.text, left: o.left, bold: o.bold),
       ButtonOp() => ButtonOp(o.id, o.label, o.x + dx, o.y + dy, o.w, o.h, o.primary, o.enabled),
       SlotOp() => SlotOp(o.index, o.x + dx, o.y + dy, o.w, o.h),
+      ScrollOp() => ScrollOp(o.x + dx, o.y + dy, o.w, o.h, o.from, o.to),
+      EndOp() => o,
     };

@@ -58,6 +58,10 @@ sealed class DrawOp {
         return ButtonOp(id, l, n('x'), n('y'), n('w'), n('h'), n('primary') == 1, n('enabled') == 1);
       case 'slot':
         return SlotOp(n('index'), n('x'), n('y'), n('w'), n('h'));
+      case 'scroll':
+        return ScrollOp(n('x'), n('y'), n('w'), n('h'), n('from'), n('to'));
+      case 'end':
+        return const EndOp();
       case 'text':
         final t = j['text'];
         if (t is! String) throw DisplayListError('text is not a string');
@@ -103,6 +107,36 @@ class ButtonOp extends DrawOp {
 class SlotOp extends DrawOp {
   final int index, x, y, w, h;
   const SlotOp(this.index, this.x, this.y, this.w, this.h);
+}
+
+/// The start of a region that scrolls: the ops up to the next [EndOp] are drawn in the package's units from
+/// [from] to [to], seen through the window at ([x], [y]), [w] by [h], from [from] plus the host's offset on.
+/// The package draws them below the screen, at [from] (its height) on, so that no place in them is a place
+/// of the screen outside the window, and a tap in the window, moved by the offset, means one thing only.
+class ScrollOp extends DrawOp {
+  final int x, y, w, h, from, to;
+  const ScrollOp(this.x, this.y, this.w, this.h, this.from, this.to);
+
+  /// The largest offset: the region's height beyond the window, or 0.
+  int get most => (to - from - h).clamp(0, 1 << 30);
+
+  bool holds(int px, int py) => px >= x && px < x + w && py >= y && py < y + h;
+
+  /// A place of the window, in the package's units, at [offset].
+  int down(int py, int offset) => from + (py - y) + offset;
+}
+
+/// The end of a region that scrolls.
+class EndOp extends DrawOp {
+  const EndOp();
+}
+
+/// The region that scrolls in [ops], where there is one.
+ScrollOp? scrollOf(List<DrawOp> ops) {
+  for (final o in ops) {
+    if (o is ScrollOp) return o;
+  }
+  return null;
 }
 
 /// Text centered on (x, y), or, [left], beginning at x, centered on y; [bold]
@@ -155,6 +189,10 @@ String toSvg(List<DrawOp> ops, int width, int height) {
             'text-anchor="middle" dominant-baseline="central" font-family="sans-serif">${esc(o.label)}</text>');
       case SlotOp():
         b.write('<rect x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" fill="none" stroke="#d0d0d0"/>');
+      case ScrollOp():
+        b.write('<svg x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" viewBox="0 ${o.from} ${o.w} ${o.h}">');
+      case EndOp():
+        b.write('</svg>');
       case TextOp():
         b.write(
           '<text x="${o.x}" y="${o.y}" font-size="${o.size}" fill="${o.fill}" '
@@ -242,8 +280,12 @@ class UiHost {
   List<DrawOp> draw(String value, String selection, int width, int height, {String style = ''}) =>
       parseDisplayList(_run('ui_draw', value, selection, style, [width, height]));
 
+  /// What a tap at ([x], [y]) does; [scroll], the offset of the region that scrolls, where the display list
+  /// has one ([ScrollOp]): a tap in its window is moved into it.
   TapResult tap(String value, String selection, int width, int height, int x, int y,
-      {String style = ''}) {
+      {String style = '', int scroll = 0}) {
+    final sc = scrollOf(draw(value, selection, width, height, style: style));
+    if (sc != null && sc.holds(x, y)) y = sc.down(y, scroll.clamp(0, sc.most));
     final r = _run('ui_tap', value, selection, style, [width, height, x, y]);
     if (r.isEmpty) return const TapNothing();
     if (r.startsWith('sel:')) return TapSelect(r.substring(4));
