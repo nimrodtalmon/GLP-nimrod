@@ -32,6 +32,8 @@
 /// `main_superapp_ui.dart`.
 library;
 
+import 'dart:io';
+
 import 'app_identity.dart' show installedApp;
 import 'package:flutter/material.dart';
 import 'package:glp_runtime/multiagent/agent_state_store.dart';
@@ -134,6 +136,9 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
   UiHost? _standard;
   Looks? _looks;
 
+  /// The app's About page, what this build is and what in it is grassroots (programs/gce/ui/about.txt).
+  List<String> _about = const [];
+
   /// The mini-apps begun here, once each, when the person first opens one.
   final Set<String> _begun = {};
 
@@ -206,6 +211,8 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
         if (glp.storeDir != null) _pictures = Pictures(glp.storeDir!);
         _standard = _pictures?.of('standard-ui');
         _looks = Looks.readSync(glp.rootSelfGlp);
+        final about = File('${File(glp.rootSelfGlp).parent.path}/gce/ui/about.txt');
+        if (about.existsSync()) _about = about.readAsLinesSync();
       } catch (e, stack) {
         _caught(e, stack);
       }
@@ -324,7 +331,7 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
         ];
     return GrassrootsShell(
       standard: standard,
-      world: () => shellWorld('Me', host.ui, apps()),
+      world: () => shellWorld('Me', host.ui, apps(), about: _about),
       slot: (i) {
         final as = apps();
         if (i >= as.length) return _homeSurface(host);

@@ -9,7 +9,8 @@
 //!   {"kind": "shell", "me": "Alice",
 //!    "people": [{"id", "name", "waiting"}],
 //!    "contracts": [{"id", "name", "icon", "waiting", "line"}],
-//!    "home": {"waiting"}}
+//!    "home": {"waiting"},
+//!    "about": [lines]}   the About page, its first line its title
 //! An activity is, as GSA stands, one installed contract (the gap of the
 //! design's README).  The selection is where the person is: the pages from
 //! her tab's start, joined by `/` (`people/person:bob/act:chess`).  The
@@ -348,6 +349,22 @@ pub fn layout(world: &Value, sel: &str, settings: &str, w: i64, h: i64) -> Shell
             mark = Some((String::from(s(&c["icon"])), String::from(id), false));
             slot(&mut d, i, body);
         }
+    } else if page == "about" {
+        // The app's About page, its lines as the host gives them: the first its title, a line with no full stop
+        // a heading, every other a paragraph.
+        let lines: Vec<&str> = world["about"].as_array().map(|a| a.iter().map(s).collect()).unwrap_or_default();
+        title = String::from(lines.first().copied().unwrap_or("About"));
+        y += 8;
+        for l in lines.iter().skip(1) {
+            if l.trim().is_empty() {
+                continue;
+            }
+            if l.trim_end().ends_with('.') {
+                y = d.para(16, y + 4, w - 32, 14, INK, l) + 6;
+            } else {
+                y = d.section(y, l);
+            }
+        }
     } else if page == "add" || page == "store" {
         title = String::from(if page == "add" { "Add someone" } else { "Get more contracts" });
         slot(&mut d, contracts.len(), body);
@@ -382,6 +399,12 @@ pub fn layout(world: &Value, sel: &str, settings: &str, w: i64, h: i64) -> Shell
     }
     if deeper {
         d.line(0, HEAD, w, HEAD);
+    }
+    // On Home, what this app is: its About page.
+    if page == "home" && world["about"].is_array() {
+        d.circle(w - 30, HEAD / 2, 14, SURF2);
+        d.text(w - 30, HEAD / 2, 16, MUT, "i");
+        d.hit(w - 52, 0, 52, HEAD, go("about"));
     }
 
     // The bar at the foot: Home and the tabs kept, the one she is on marked,

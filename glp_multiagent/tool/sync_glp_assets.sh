@@ -104,8 +104,10 @@ fi
 
 # The UI structures and styles of the mini-apps that have them, compiled
 # (programs/gce/ui/<Title>.ui.json; the UI layer): the app draws a mini-app's
-# screens from its description where it carries one (superapp_apps.dart).
-for f in "$SRC"/gce/ui/*.ui.json; do
+# screens from its description where it carries one (superapp_apps.dart); and
+# the app's About page, what this build is and what in it is grassroots
+# (grassroots_shell.dart).
+for f in "$SRC"/gce/ui/*.ui.json "$SRC"/gce/ui/about.txt; do
   [ -f "$f" ] && stage "${f#"$SRC"/}"
 done
 
