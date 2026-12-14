@@ -144,15 +144,17 @@ class GrassrootsBot {
       _linkAsked = true;
       _request(const GAtom('invite_link'));
     }
+    // The last link made: one made again replaces it.
+    String? last;
     for (final n in _notices()) {
       if (ctorArgs(n) case ('invitation', [final t])) {
         final text = displayText(t);
-        final link = text.startsWith('https://') ? text : 'https://peoplesweb.org/i#${Uri.encodeComponent(text)}';
-        if (link != _link) {
-          _link = link;
-          onAct?.call('LINK $link');
-        }
+        last = text.startsWith('https://') ? text : 'https://peoplesweb.org/i#${Uri.encodeComponent(text)}';
       }
+    }
+    if (last != null && last != _link) {
+      _link = last;
+      onAct?.call('LINK $last');
     }
     for (final e in host.apps.entries) {
       if (e.value.bridge.constructs.isEmpty && _activated.add(e.key)) {
