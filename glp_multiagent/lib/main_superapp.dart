@@ -39,6 +39,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'debuglog/app_reporting.dart';
 import 'glp_sources.dart';
+import 'grassroots_shell.dart';
 import 'invitation_link.dart';
 import 'manifests/superapp_ui.dart';
 import 'phone_network.dart';
@@ -128,6 +129,14 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
   Map<String, UiDescription> _described = const {};
   Pictures? _pictures;
 
+  /// The standard UI package, which draws the app's own screens (grassroots_shell.dart), where the device holds
+  /// it; the looks of the contracts, whose icons it shows.
+  UiHost? _standard;
+  Looks? _looks;
+
+  /// The mini-apps begun here, once each, when the person first opens one.
+  final Set<String> _begun = {};
+
   /// The app's own line, reported in a debuggable build.
   void _setStatus(String status) {
     _status = status;
@@ -195,6 +204,8 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
       try {
         _described = describedApps(glp.rootSelfGlp);
         if (glp.storeDir != null) _pictures = Pictures(glp.storeDir!);
+        _standard = _pictures?.of('standard-ui');
+        _looks = Looks.readSync(glp.rootSelfGlp);
       } catch (e, stack) {
         _caught(e, stack);
       }
@@ -239,6 +250,9 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
           reportHost(reporter, host, screen);
         }
       }
+      host.onAppsChange = () {
+        if (mounted) setState(() {});
+      };
       host.ui.onChange = () {
         // A link the phone handed the app is sent once the request form is
         // on the screen (invitation_link.dart).
@@ -291,6 +305,41 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
     }
   }
 
+  /// Home's own screen, as the super-app's program draws it: its questions, trust and install among them.
+  Widget _homeSurface(SuperAppHost host) => _look == null
+      ? AgentSurface(agentId: _persona, runtime: host.ui)
+      : Theme(data: _look!.theme(), child: AgentSurface(agentId: _persona, runtime: host.ui, icon: _look!.icon));
+
+  /// The app's own screens drawn by the standard UI package: each installed mini-app an activity, its page
+  /// the mini-app's screen, drawn from its description where it carries one; and home's own questions.
+  Widget _shell(SuperAppHost host, UiHost standard) {
+    List<ShellApp> apps() => [
+          for (final e in host.apps.entries)
+            (
+              name: e.key,
+              title: carriedTitles[e.key] ?? e.key,
+              icon: _looks?.of(carriedTitles[e.key] ?? e.key).icon ?? '•',
+              screen: e.value
+            )
+        ];
+    return GrassrootsShell(
+      standard: standard,
+      world: () => shellWorld('Me', host.ui, apps()),
+      slot: (i) {
+        final as = apps();
+        if (i >= as.length) return _homeSurface(host);
+        final a = as[i];
+        return describedScreen(_described[a.title], _pictures, AgentSurface(agentId: host.agentId, runtime: a.screen));
+      },
+      onOpen: (i) {
+        final as = apps();
+        if (i < as.length && as[i].screen.bridge.constructs.isEmpty && _begun.add(as[i].name)) {
+          host.activate(as[i].name);
+        }
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final host = _host;
@@ -318,19 +367,13 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
                       key: _surface,
                       // Home, and each mini-app the person installed on a screen of its own
                       // (superapp_apps.dart).
-                      child: SuperAppScreens(
-                        host: host,
-                        appScreen: (app, title, surface) =>
-                            describedScreen(_described[title], _pictures, surface),
-                        home: _look == null
-                            ? AgentSurface(agentId: _persona, runtime: host.ui)
-                            : Theme(
-                                data: _look!.theme(),
-                                child: AgentSurface(
-                                    agentId: _persona,
-                                    runtime: host.ui,
-                                    icon: _look!.icon)),
-                      ),
+                      child: _standard == null
+                          ? SuperAppScreens(
+                              host: host,
+                              appScreen: (app, title, surface) =>
+                                  describedScreen(_described[title], _pictures, surface),
+                              home: _homeSurface(host))
+                          : _shell(host, _standard!),
                     ),
                   ),
                 ],

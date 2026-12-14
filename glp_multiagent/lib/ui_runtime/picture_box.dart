@@ -5,6 +5,8 @@ library;
 import 'package:flutter/material.dart';
 import 'package:glp_packages/glp_packages.dart';
 
+import 'display_list.dart';
+
 class PictureBox extends StatefulWidget {
   final UiHost program;
 
@@ -93,49 +95,8 @@ class _PictureBoxState extends State<PictureBox> {
         child: SizedBox(
             width: w.toDouble(),
             height: h.toDouble(),
-            child: CustomPaint(painter: _Ops(ops, Theme.of(context).textTheme.titleMedium ?? DefaultTextStyle.of(context).style))),
+            child: CustomPaint(painter: DisplayListPainter(ops, Theme.of(context).textTheme.titleMedium ?? DefaultTextStyle.of(context).style))),
       );
     });
   }
-}
-
-Color _color(String hex) => Color(0xFF000000 | int.parse(hex.substring(1), radix: 16));
-
-class _Ops extends CustomPainter {
-  final List<DrawOp> ops;
-
-  /// The screen's text style, which text is drawn in, at the size and color the package gives.
-  final TextStyle textStyle;
-  _Ops(this.ops, this.textStyle);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    for (final o in ops) {
-      switch (o) {
-        case RectOp(:final x, :final y, :final w, :final h, :final fill):
-          canvas.drawRect(Rect.fromLTWH(x.toDouble(), y.toDouble(), w.toDouble(), h.toDouble()), Paint()..color = _color(fill));
-        case CircleOp(:final x, :final y, :final r, :final fill):
-          canvas.drawCircle(Offset(x.toDouble(), y.toDouble()), r.toDouble(), Paint()..color = _color(fill));
-        case LineOp(:final x1, :final y1, :final x2, :final y2, :final stroke, :final width):
-          canvas.drawLine(Offset(x1.toDouble(), y1.toDouble()), Offset(x2.toDouble(), y2.toDouble()),
-              Paint()
-                ..color = _color(stroke)
-                ..strokeWidth = width.toDouble());
-        case TextOp(:final x, :final y, :final size, :final fill, :final text):
-          final tp = TextPainter(
-              text: TextSpan(
-                  text: text,
-                  style: textStyle.copyWith(
-                      fontSize: size.toDouble(), height: 1, color: _color(fill), fontFamilyFallback: const ['ChessGlyphs'])),
-              textDirection: TextDirection.ltr)
-            ..layout();
-          tp.paint(canvas, Offset(x - tp.width / 2, y - tp.height / 2));
-        case ButtonOp() || SlotOp():
-          break;
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_Ops old) => old.ops != ops;
 }

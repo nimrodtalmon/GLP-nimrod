@@ -15,6 +15,7 @@ import 'package:flutter/material.dart';
 import 'package:glp_runtime/packages/package_channel.dart' show connectPackageStore;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:glp_multiagent/grassroots_shell.dart';
 import 'package:glp_multiagent/isolate_protocol.dart' show runtimeTermOf, screenTermOf;
 import 'package:glp_multiagent/ui_runtime/agent_surface.dart';
 import 'package:glp_multiagent/ui_runtime/bridge.dart';
@@ -49,7 +50,12 @@ Future<void> _loadFonts() async {
   await roboto.load();
   await (FontLoader('MaterialIcons')..addFont(bytes('$dir/MaterialIcons-Regular.otf'))).load();
   final glyphs = Platform.environment['CHESS_GLYPHS'];
-  if (glyphs != null) await (FontLoader('ChessGlyphs')..addFont(bytes(glyphs))).load();
+  if (glyphs != null) {
+    final g = FontLoader('ChessGlyphs')..addFont(bytes(glyphs));
+    final emoji = Platform.environment['CHESS_EMOJI'];
+    if (emoji != null) g.addFont(bytes(emoji));
+    await g.load();
+  }
 }
 
 class _Person {
@@ -219,6 +225,51 @@ void main() {
         return data!.buffer.asUint8List();
       });
       File(_shot!).writeAsBytesSync(png!);
+    }
+
+    // The same game in the Grassroots App's own screens, drawn by the standard UI package: Home, and the
+    // activity's page, the game's own screen in its slot.
+    if (_shot != null) {
+      final standard = Pictures('$programs/gce/ui/store').of('standard-ui')!;
+      final apps = <ShellApp>[
+        (name: 'groups', title: 'Groups', icon: '💬', screen: _Person('x', alice.grants, alice.draws).ui),
+        (name: 'chess', title: 'Chess', icon: '♟', screen: alice.ui),
+      ];
+      final shells = [GlobalKey(), GlobalKey()];
+      Widget phone(int k) => RepaintBoundary(
+          key: shells[k],
+          child: SizedBox.fromSize(
+              size: _phone,
+              child: GrassrootsShell(
+                standard: standard,
+                world: () => shellWorld('Alice', bob.ui, apps),
+                slot: (i) => i == 1
+                    ? DescribedUi(ui: ui, pictures: pictures, child: AgentSurface(agentId: 'alice', runtime: alice.ui, muteNotices: true))
+                    : const SizedBox(),
+              )));
+      await tester.pumpWidget(MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(fontFamily: 'Roboto', useMaterial3: true),
+          home: Scaffold(body: Row(children: [phone(0), phone(1)]))));
+      await tester.pumpAndSettle();
+      final o = tester.getTopLeft(find.byKey(shells[1]));
+      await tester.tapAt(o + Offset(_phone.width * 7 / 8, _phone.height - 30));
+      await tester.pumpAndSettle();
+      await tester.tapAt(o + const Offset(150, 64 + 72 + 36));
+      await tester.pumpAndSettle();
+      final png = await tester.runAsync(() async {
+        final images = [
+          for (final k in shells) await (k.currentContext!.findRenderObject()! as RenderRepaintBoundary).toImage(pixelRatio: 2)
+        ];
+        final rec = dui.PictureRecorder();
+        final c = Canvas(rec);
+        c.drawImage(images[0], Offset.zero, Paint());
+        c.drawImage(images[1], Offset(images[0].width.toDouble() + 20, 0), Paint());
+        final img = await rec.endRecording().toImage(images[0].width * 2 + 20, images[0].height);
+        final data = await img.toByteData(format: dui.ImageByteFormat.png);
+        return data!.buffer.asUint8List();
+      });
+      File(_shot!.replaceAll('.png', '-shell.png')).writeAsBytesSync(png!);
     }
   }, timeout: Timeout.none);
 }

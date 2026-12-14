@@ -1,0 +1,67 @@
+/// The Grassroots App's own screens drawn by the standard UI package (lib/grassroots_shell.dart): Home sums up
+/// her world, the tabs move between People, Contracts and Activities, and an activity's page is the mini-app's
+/// own screen, in the slot the package leaves for it, begun when she first opens it.
+library;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:glp_multiagent/grassroots_shell.dart';
+import 'package:glp_multiagent/ui_runtime/manifest.dart';
+import 'package:glp_multiagent/ui_runtime/pictures.dart';
+import 'package:glp_multiagent/ui_runtime/runtime.dart';
+
+import 'programs_dir.dart';
+
+UiRuntime screen(String name) => UiRuntime(
+    manifest: Manifest(title: name, panels: [Panel(id: name, name: name, constructs: true)], activity: const []),
+    onSend: (_) {});
+
+void main() {
+  testWidgets('Home, the tabs, and an activity opened in its slot', (tester) async {
+    final standard = Pictures('${programsDir()}/gce/ui/store').of('standard-ui')!;
+    final home = screen('home');
+    final apps = <ShellApp>[
+      (name: 'groups', title: 'Groups', icon: '💬', screen: screen('groups')),
+      (name: 'chess', title: 'Chess', icon: '♟', screen: screen('chess')),
+    ];
+    final opened = <int>[];
+    tester.view.physicalSize = const Size(390, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: GrassrootsShell(
+          standard: standard,
+          world: () => shellWorld('Alice', home, apps),
+          slot: (i) => Text(i < apps.length ? 'the screen of ${apps[i].title}' : 'home', key: ValueKey('slot$i')),
+          onOpen: opened.add,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('slot1')), findsNothing);
+
+    // The Activities tab, at the foot: four tabs across 390.
+    await tester.tapAt(const Offset(390 * 7 / 8, 800 - 30));
+    await tester.pumpAndSettle();
+    // Its first row, Groups (nothing waits on either, so the order is the apps').
+    await tester.tapAt(const Offset(150, 64 + 36));
+    await tester.pumpAndSettle();
+    expect(find.text('the screen of Groups'), findsOneWidget);
+    expect(opened, contains(0));
+    // Back.
+    await tester.tapAt(const Offset(20, 32));
+    await tester.pumpAndSettle();
+    expect(find.text('the screen of Groups'), findsNothing);
+    await tester.tapAt(const Offset(150, 64 + 72 + 36));
+    await tester.pumpAndSettle();
+    expect(find.text('the screen of Chess'), findsOneWidget);
+  });
+
+  test('the world: no one yet, two contracts, nothing waiting', () {
+    final w = shellWorld('Alice', screen('home'), [(name: 'chess', title: 'Chess', icon: '♟', screen: screen('chess'))]);
+    expect(w, contains('"people":[]'));
+    expect(w, contains('"name":"Chess"'));
+    expect(w, contains('"waiting":0'));
+  });
+}
