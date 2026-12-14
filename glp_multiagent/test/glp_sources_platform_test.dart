@@ -150,7 +150,7 @@ void main() {
     // The compiled UI descriptions of the mini-apps (programs/gce/ui/<Title>.ui.json), which the app draws
     // their screens from.
     for (final f in Directory('$programs/gce/ui').listSync().whereType<File>()) {
-      if (f.path.endsWith('.ui.json') || f.path.endsWith('/about.txt')) expected.add(rel(f.path));
+      if (f.path.endsWith('.ui.json') || f.path.endsWith('/about.txt') || f.path.endsWith('/catalog.json')) expected.add(rel(f.path));
     }
     // The packages the programs pin, each program's store/, which seed the
     // device's store (GPM): one file per hash.

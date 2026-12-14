@@ -125,6 +125,7 @@ Map<String, Object> homeAsks(UiRuntime home, String Function(String key) name, {
     }
   }
   var link = '';
+  final notes = <String>[];
   final v = home.bridge.construct(0)?.view;
   if (v is GList) {
     for (final m in v.items) {
@@ -135,9 +136,26 @@ Map<String, Object> homeAsks(UiRuntime home, String Function(String key) name, {
         final t = displayText(xs.single);
         link = linkHost == null ? t : '$linkHost${Uri.encodeComponent(t)}';
       }
+      // What the agent told her that is not a question (home.vglp; self.glp, AgentContent), in words.
+      final note = switch ((f, xs.length)) {
+        ('verify', 1) => 'The directory sent a mail to ${displayText(xs.single)}: open it to be listed.',
+        ('listed', 1) => 'You are listed in the directory as ${displayText(xs.single)}.',
+        ('rejected', _) => 'A request of yours was refused.',
+        ('not_a_friend', 1) => '${name(key(xs.single))} is not your friend, so nothing was sent.',
+        ('unfriended', 1) => '${name(key(xs.single))} ended the friendship.',
+        ('known', 1) => 'You and ${name(key(xs.single))} now know each other.',
+        _ => null,
+      };
+      if (note != null) notes.add(note);
     }
   }
-  return {'asks': asks, 'nearby': nearby, 'introduce': introduce, 'link': link};
+  return {
+    'asks': asks,
+    'nearby': nearby,
+    'introduce': introduce,
+    'link': link,
+    'notes': notes.length > 5 ? notes.sublist(notes.length - 5) : notes,
+  };
 }
 
 /// What the person set on this phone alone, which no one else sees and the agent does not read: the name she
@@ -197,7 +215,8 @@ String shellWorld(String me, UiRuntime home, List<ShellApp> apps,
     String? linkHost,
     List<Map<String, Object>> themes = const [],
     String theme = '',
-    List<Map<String, Object>> packages = const []}) {
+    List<Map<String, Object>> packages = const [],
+    List<Map<String, Object>> catalog = const []}) {
   String name(String k) => nameOf?.call(k) ?? (k.length > 12 ? '${k.substring(0, 8)}…' : k);
   final asked = homeAsks(home, name, linkHost: linkHost);
   return jsonEncode({
@@ -205,6 +224,7 @@ String shellWorld(String me, UiRuntime home, List<ShellApp> apps,
     'themes': themes,
     'theme': theme,
     'packages': packages,
+    'catalog': catalog,
     'kind': 'shell',
     'me': me,
     'people': [

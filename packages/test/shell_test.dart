@@ -41,6 +41,10 @@ final world = jsonEncode({
   'packages': [
     {'name': 'chess', 'version': '1.0.0', 'kind': 'logic', 'what': '11 functions', 'hash': 'fa576538de0de0c1', 'size': '120 KB'},
   ],
+  'catalog': [
+    {'name': 'chess', 'title': 'Chess', 'line': 'Play chess with a friend', 'icon': '♟', 'installed': true},
+    {'name': 'coins', 'title': 'Coins', 'line': 'Your own coins', 'icon': '🪙', 'installed': false},
+  ],
   'about': ['About this app', 'This is a test build.', 'What is grassroots here', 'Your phone runs your own agent.'],
 });
 
@@ -91,13 +95,13 @@ void main() {
     expect(tap('people/person:bob', 150, 64 + 8 + 30), 'pick:input:person:bob');
     expect(texts('contracts/contract:chess'), containsAll(['Chess', 'contract']));
     expect(texts('people/add'), contains('Add someone'));
-    expect(ui.draw(world, 'people/add/more', w, h).whereType<SlotOp>().single.index, 2);
+    expect(texts('people/add/more'), containsAll(['THE DIRECTORY', 'List me', 'Unlist me', 'ADVANCED', 'Trust a compiler']));
   });
 
   test('the About page, from Home: its title, headings, and paragraphs', () {
     expect(tap('', w - 30, 32), 'sel:home/about');
     final t = texts('home/about');
-    expect(t, containsAll(['You and this app', 'Alice', 'Copy', 'LOOK', 'Standard', 'Night', 'Your agent', 'Packages on this phone', 'WHAT IS GRASSROOTS HERE', 'This is a test build.']));
+    expect(t, containsAll(['You and this app', 'Alice', 'Copy', 'LOOK AND LAYOUT', 'Standard', 'Night', 'Your agent', 'Packages on this phone', 'WHAT IS GRASSROOTS HERE', 'This is a test build.']));
     expect(t, contains('ab12cd34ef56 … cd34ef56ab12'));
     expect(tap('home/about', 100, 64 + 12 + 30), 'pick:input:me');
     expect(tap('home/about', 340, 64 + 12 + 108), startsWith('pick:copy:ab12'));
@@ -112,15 +116,15 @@ void main() {
     final ops = ui.draw(world, 'home/add', w, h);
     File('build/shell-add.svg').writeAsStringSync(toSvg(ops, w, h));
     final picks = <String>{};
-    for (var y = 64; y < h - 64; y += 4) {
-      for (var x = 4; x < w; x += 12) {
+    for (var y = 64; y < h - 64; y += 8) {
+      for (var x = 4; x < w; x += 24) {
         final r = tap('home/add', x, y);
         if (r.startsWith('pick:')) picks.add(r);
       }
     }
     expect(picks, containsAll(['pick:answer:7:yes', 'pick:answer:7:no', 'pick:answer:9:befriend', 'pick:request:open_place',
         'pick:request:close_place', 'pick:request:invite_link', 'pick:paste-link']));
-    expect(ui.draw(world, 'home/add/more', w, h).whereType<SlotOp>().single.index, 2);
+    expect(ui.draw(world, 'home/add/more', w, h).whereType<SlotOp>(), isEmpty, reason: 'no form of the program drawn raw');
   });
 
   test('a long page scrolls: drawn below the screen, seen through the window between head and bar', () {
@@ -135,6 +139,38 @@ void main() {
     expect(r is TapSelect && r.selection == 'home/about/packages', isTrue);
     expect(ops.last is TextOp || ops.any((o) => o is EndOp), isTrue);
     expect(scrollOf(ui.draw(world, 'activities/act:chess', w, h)), isNull, reason: 'a slot page does not scroll');
+  });
+
+  test('the store: the apps the phone carries, Get where not installed, Open where installed', () {
+    expect(texts('contracts/store'), containsAll(['Get more contracts', 'Chess', 'Coins', 'Open', 'Get']));
+    final picks = <String>{};
+    for (var y = 64; y < h - 64; y += 8) {
+      for (var x = 300; x < w; x += 30) {
+        picks.add(tap('contracts/store', x, y));
+      }
+    }
+    expect(picks, containsAll(['pick:get:coins', 'sel:contracts/store/act:chess']));
+  });
+
+  test('More: the directory and the advanced requests, each asked by a form the host shows', () {
+    final picks = <String>{};
+    for (var y = 64; y < h - 64; y += 8) {
+      for (var x = 300; x < w; x += 30) {
+        picks.add(tap('home/add/more', x, y));
+      }
+    }
+    expect(picks, containsAll(['pick:ask:list:Email/t,Name/t', 'pick:request:unlist', 'pick:ask:trust:Compiler key/k']));
+  });
+
+  test('the grid layout: apps as tiles and people as faces on home, no bar at the foot', () {
+    final g = UiHost(examplePackage('grid-ui'));
+    final t = [for (final o in g.draw(world, '', w, h)) if (o is TextOp) o.text];
+    expect(t, containsAll(['Hello, Alice', 'APPS', 'Groups', 'Chess', 'Get more', 'PEOPLE', 'Bob', 'Dana', 'Add']));
+    expect(t, isNot(contains('Activities')), reason: 'no bar');
+    expect(t, contains('2 things wait for you'));
+    final r = g.tap(world, '', w, h, 16 + 1 * ((w - 32) ~/ 4) + 20, 64 + 12 + 40 + 56 + 36 + 20);
+    expect(r is TapSelect && r.selection == 'home/act:chess', isTrue);
+    File('build/grid-home.svg').writeAsStringSync(toSvg(g.draw(world, '', w, h), w, h));
   });
 
   test('packages: each with its version, what it is, its hash', () {

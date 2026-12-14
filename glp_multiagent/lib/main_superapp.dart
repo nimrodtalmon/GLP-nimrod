@@ -32,12 +32,14 @@
 /// `main_superapp_ui.dart`.
 library;
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'app_identity.dart' show installedApp;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:glp_runtime/multiagent/agent_state_store.dart';
+import 'package:glp_runtime/wire/artefact.dart' show Artefact;
 import 'package:path_provider/path_provider.dart';
 
 import 'debuglog/app_reporting.dart';
@@ -144,6 +146,11 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
   /// What the person set on this phone alone (grassroots_shell.dart): her own name, the names she gave others,
   /// her theme; the device's store, listed; and her key.
   ShellSettings? _settings;
+
+  /// The apps the app carries, which the store offers (programs/gce/ui/catalog.json), and the directory of their
+  /// certified artefacts.
+  List<Map<String, dynamic>> _catalog = const [];
+  String? _core;
   String? _storeDir;
   String _key = '';
 
@@ -223,6 +230,9 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
         _looks = Looks.readSync(glp.rootSelfGlp);
         final about = File('${File(glp.rootSelfGlp).parent.path}/gce/ui/about.txt');
         if (about.existsSync()) _about = about.readAsLinesSync();
+        final catalog = File('${File(glp.rootSelfGlp).parent.path}/gce/ui/catalog.json');
+        if (catalog.existsSync()) _catalog = (jsonDecode(catalog.readAsStringSync()) as List).cast<Map<String, dynamic>>();
+        _core = glp.coreDir;
       } catch (e, stack) {
         _caught(e, stack);
       }
@@ -351,6 +361,16 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
             linkHost: 'https://$invitationHost$invitationPath#',
             nameOf: st == null ? null : (k) => st.names[k] ?? (k.length > 12 ? '${k.substring(0, 8)}…' : k),
             packages: pkgs,
+            catalog: [
+              for (final c in _catalog)
+                {
+                  'name': c['name'] as String,
+                  'title': c['title'] as String,
+                  'line': c['line'] as String,
+                  'icon': _looks?.of(c['title'] as String).icon ?? '•',
+                  'installed': host.apps.containsKey(c['name']),
+                }
+            ],
             themes: themes,
             theme: st?.theme ?? 'standard-ui');
       },
@@ -393,6 +413,26 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
         final uri = Uri.tryParse(t);
         final link = (uri == null ? null : invitationLinkText(uri)) ?? t;
         if (link.isNotEmpty) requestOf(host.ui, GStruct('open_link', [GString(link)]));
+      case 'get':
+        // Get an app the app carries: trust the compiler its certificate names, then install it (home.vglp,
+        // trust and install), as the person would on home's form.
+        final c = _catalog.where((c) => c['name'] == rest).firstOrNull;
+        final core = _core;
+        if (c == null || core == null) return;
+        final file = File('$core/${c['file']}');
+        final compiler = file.existsSync() ? Artefact.certifiedFromBytes(file.readAsBytesSync())?.certificate.compilerKey : null;
+        if (compiler != null) requestOf(host.ui, GStruct('trust', [GAtom(compiler.hex)]));
+        requestOf(host.ui, GStruct('install', [GAtom(rest), GString(c['file'] as String)]));
+      case 'ask':
+        // A request whose arguments the person types: `ask:<request>:<label>/<t|k>,...`, t a text, k a key or name.
+        final j = rest.indexOf(':');
+        if (j < 0) return;
+        final fields = [for (final f in rest.substring(j + 1).split(',')) f.split('/')];
+        final got = await _askAll(fields.map((f) => f[0]).toList());
+        if (got == null) return;
+        requestOf(host.ui, GStruct(rest.substring(0, j), [
+          for (var k = 0; k < fields.length; k++) fields[k].length > 1 && fields[k][1] == 'k' ? GAtom(got[k]) : GString(got[k])
+        ]));
       case 'theme':
         if (st != null && _pictures?.of(rest) != null) {
           st.theme = rest;
@@ -415,6 +455,23 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
         st.save();
     }
     if (mounted) setState(() {});
+  }
+
+  /// The fields [labels] the person types, or null where she cancels.
+  Future<List<String>?> _askAll(List<String> labels) {
+    final cs = [for (final _ in labels) TextEditingController()];
+    return showDialog<List<String>>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+              content: Column(mainAxisSize: MainAxisSize.min, children: [
+                for (var k = 0; k < labels.length; k++)
+                  TextField(controller: cs[k], autofocus: k == 0, decoration: InputDecoration(labelText: labels[k])),
+              ]),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+                TextButton(onPressed: () => Navigator.pop(ctx, [for (final c in cs) c.text.trim()]), child: const Text('Send')),
+              ],
+            ));
   }
 
   /// A name the person types, or null where she cancels.
