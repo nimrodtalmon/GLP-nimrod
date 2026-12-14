@@ -10,7 +10,7 @@ Link ::= String.
 Email ::= String.
 Name ::= String.
 Person ::= Key.
-Request ::= trust(CompilerKey) ; install(AppName, Artefact) ; invite(AppName, Friend) ; open_place ; close_place ; invite_link ; open_link(Link) ; list(Email, Name) ; list_unlisted(Email, Name) ; unlist ; acquaint(Person).
+Request ::= trust(CompilerKey) ; install(AppName, Artefact) ; invite(AppName, Friend) ; open_place ; close_place ; invite_link ; open_link(Link) ; list(Email, Name) ; list_unlisted(Email, Name) ; unlist ; acquaint(Person) ; vouch(Person).
 Invite ::= invite.
 Invitation ::= invitation(Friend, MiniApp, Invite?).
 FriendRequest ::= from(Friend, Decision?).
@@ -177,6 +177,7 @@ serve([open_link(L) | Reqs], Id, Cd, Outs, Cmds?, Os?, D?) :- ground(Id?), groun
 serve([list(E, N) | Reqs], Id, Cd, Outs, Cmds?, Os?, D?) :- ground(Id?), ground(E?), ground(N?) | place_act(list(E?, N?), Id?, Cd?, Reqs?, Outs?, Cmds, Os, D).
 serve([list_unlisted(E, N) | Reqs], Id, Cd, Outs, Cmds?, Os?, D?) :- ground(Id?), ground(E?), ground(N?) | place_act(list_unlisted(E?, N?), Id?, Cd?, Reqs?, Outs?, Cmds, Os, D).
 serve([unlist | Reqs], Id, Cd, Outs, Cmds?, Os?, D?) :- ground(Id?) | place_act(unlist, Id?, Cd?, Reqs?, Outs?, Cmds, Os, D).
+serve([vouch(P) | Reqs], Id, Cd, Outs, Cmds?, Os?, D?) :- ground(Id?), ground(P?) | place_act(vouch(P?), Id?, Cd?, Reqs?, Outs?, Cmds, Os, D).
 serve([acquaint(P) | Reqs], Id, Cd, Outs, Cmds?, Os?, D?) :- ground(Id?), ground(P?) | place_act(acquaint(P?), Id?, Cd?, Reqs?, Outs?, Cmds, Os, D).
 
 procedure trust_act(String?, Key?, List(Key)?, Stream(Request)?, AgentToUserStream?, Stream(UserInMsg), Stream(Opened), Stream(Ask(Question))).
@@ -292,7 +293,7 @@ construct(Id, invitation_w(X), Gs, Ds?) :- present_invitation([], X?, Gs1?, _, V
 construct(Id, introRequest_w(X), Gs, Ds?) :- present_introRequest([], X?, Gs1?, _, Vs, Done), run_introRequest_w(Id?, named(approval_sentence, form(approval, [field('IntroParties', form(intro, [field('Introducer', shown), field('Other', shown)])), field('List(Word)', thread(menu([form(text, [field('String', shown)]), form(person, [field('Key', shown)])]))), field('Decision', buttons([yes, no]))])), Vs?, Done?, Gs?, Gs1, Ds).
 construct(Id, nearbyPerson_w(X), Gs, Ds?) :- present_nearbyPerson([], X?, Gs1?, _, Vs, Done), run_nearbyPerson_w(Id?, form(nearby, [field('Friend', shown), field('Befriend', button(befriend))]), Vs?, Done?, Gs?, Gs1, Ds).
 construct(Id, introduction_w(X), Gs, Ds?) :- present_introduction([], X?, Gs1?, _, Vs, Done), run_introduction_w(Id?, form(introduction, [field('Friend', shown), field('Other', shown), field('Introduce', button(introduce))]), Vs?, Done?, Gs?, Gs1, Ds).
-construct(Id, stream_request_r(X?), Gs, Ds?) :- answer_stream_request([], X, Gs1?, _, Done), run_stream_request_r(Id?, input_box(menu([form(trust, [field('CompilerKey', peer)]), form(install, [field('AppName', text), field('Artefact', text)]), form(invite, [field('AppName', text), field('Friend', peer)]), button(open_place), button(close_place), button(invite_link), form(open_link, [field('Link', text)]), form(list, [field('Email', text), field('Name', text)]), form(list_unlisted, [field('Email', text), field('Name', text)]), button(unlist), form(acquaint, [field('Person', peer)])])), [input([])], Done?, Gs?, Gs1, Ds).
+construct(Id, stream_request_r(X?), Gs, Ds?) :- answer_stream_request([], X, Gs1?, _, Done), run_stream_request_r(Id?, input_box(menu([form(trust, [field('CompilerKey', peer)]), form(install, [field('AppName', text), field('Artefact', text)]), form(invite, [field('AppName', text), field('Friend', peer)]), button(open_place), button(close_place), button(invite_link), form(open_link, [field('Link', text)]), form(list, [field('Email', text), field('Name', text)]), form(list_unlisted, [field('Email', text), field('Name', text)]), button(unlist), form(acquaint, [field('Person', peer)]), form(vouch, [field('Person', peer)])])), [input([])], Done?, Gs?, Gs1, Ds).
 
 procedure output(Widget(Drawn)?, Stream(Output)?, Inputs(Drawn)?, Stream(Draw(Drawn))).
 output(W, Ms, Gs, [draw(0, W?, output([])) | Ds?]) :- ground(W?) | output_more(W?, Ms?, [], Gs?, Ds).
@@ -563,6 +564,10 @@ procedure join_request_acquaint_1(Formed(Person)?, Formed(Request)).
 join_request_acquaint_1(formed(X1), formed(acquaint(X1?))).
 join_request_acquaint_1(refused, refused).
 
+procedure join_request_vouch_1(Formed(Person)?, Formed(Request)).
+join_request_vouch_1(formed(X1), formed(vouch(X1?))).
+join_request_vouch_1(refused, refused).
+
 procedure form_request(Drawn?, Formed(Request)).
 form_request(trust(R1), F?) :- form_string(R1?, F1), join_request_trust_1(F1?, F).
 form_request(install(R1, R2), F?) :- form_string(R1?, F1), form_string(R2?, F2), join_request_install_2(F1?, F2?, F).
@@ -575,6 +580,7 @@ form_request(list(R1, R2), F?) :- form_string(R1?, F1), form_string(R2?, F2), jo
 form_request(list_unlisted(R1, R2), F?) :- form_string(R1?, F1), form_string(R2?, F2), join_request_list_unlisted_2(F1?, F2?, F).
 form_request(unlist, formed(unlist)).
 form_request(acquaint(R1), F?) :- form_string(R1?, F1), join_request_acquaint_1(F1?, F).
+form_request(vouch(R1), F?) :- form_string(R1?, F1), join_request_vouch_1(F1?, F).
 form_request(_, refused) :- otherwise | true.
 
 procedure answer_stream_request(Path?, Stream(Request), Inputs(Drawn)?, Inputs(Drawn), Done).

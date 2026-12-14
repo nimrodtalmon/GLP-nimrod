@@ -197,8 +197,9 @@ void main() {
   final air = Air();
   final phones = <_Phone>[];
 
-  Future<_Phone> phone(String name) async {
+  Future<_Phone> phone(String name, {bool unattested = false}) async {
     final kp = generateKeyPair();
+    if (unattested) air.unattested.add(kp.pub.hex);
     final net = AirNetwork(kp, air);
     final host = SuperAppHost(
       agentId: name,
@@ -245,7 +246,8 @@ void main() {
               "button(invite_link), form(open_link, [field('Link', text)]), "
               "form(list, [field('Email', text), field('Name', text)]), "
               "form(list_unlisted, [field('Email', text), field('Name', text)]), "
-              "button(unlist), form(acquaint, [field('Person', peer)])]))"));
+              "button(unlist), form(acquaint, [field('Person', peer)]), "
+              "form(vouch, [field('Person', peer)])]))"));
       await p.host.idle;
       expect(p.net.declared, ['pan closed', 'lan closed'],
           reason: 'both trusts are declared closed at start, and stay so '
@@ -331,5 +333,28 @@ void main() {
       'lan closed'
     ]);
     expect(alice.errors, isEmpty);
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
+  test('an unattested agent (a server\'s, with no secure element) is met only by '
+      'a person who accepts it (vouch): alice accepts dave, both open the place, '
+      'each meets the other, alice befriends dave and dave says yes; carol, who '
+      'did not accept him, does not meet him', () async {
+    final carol = phones[2];
+    final dave = await phone('dave', unattested: true);
+    alice.request(GStruct('vouch', [GAtom(dave.key)]));
+    alice.request(const GAtom('open_place'));
+    dave.request(const GAtom('open_place'));
+    await alice.until(() => alice.nearbyCard(dave.key) != null);
+    await dave.until(() => dave.nearbyCard(alice.key) != null);
+    alice.befriend(dave.key);
+    await dave.until(() => dave.card() != null);
+    dave.yes();
+    await alice.until(() => alice.notices().contains('connected(${dave.key})'));
+    await dave.until(() => dave.notices().contains('connected(${alice.key})'));
+    await carol.host.idle;
+    expect(carol.nearbyCard(dave.key), isNull);
+    expect(alice.errors, isEmpty);
+    expect(dave.errors, isEmpty);
+    expect(carol.errors, isEmpty);
   }, timeout: const Timeout(Duration(minutes: 3)));
 }

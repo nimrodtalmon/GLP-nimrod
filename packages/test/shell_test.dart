@@ -159,7 +159,7 @@ void main() {
         picks.add(tap('home/add/more', x, y));
       }
     }
-    expect(picks, containsAll(['pick:ask:list:Email/t,Name/t', 'pick:request:unlist', 'pick:ask:trust:Compiler key/k']));
+    expect(picks, containsAll(['pick:ask:list:Email/t,Name/t', 'pick:request:unlist', 'pick:ask:trust:Compiler key/k', 'pick:ask:vouch:Key/k']));
   });
 
   test('the grid layout: apps as tiles and people as faces on home, no bar at the foot', () {
