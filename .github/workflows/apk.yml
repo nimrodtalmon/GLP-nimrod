@@ -1,6 +1,6 @@
 # The Grassroots App for Android, built from this branch (nimrodtalmon/GLP-nimrod, branch apk-build, which
 # follows gpm-integration): the GLP bundle printed and the mini-apps certified (tool/sync_glp_assets.sh), then a
-# debug APK of lib/main.dart, the Grassroots App on the real network.  The APK is the run's artifact,
+# release APK of lib/main.dart for 64-bit ARM phones (signed with Flutter's debug key), the Grassroots App on the real network.  The APK is the run's artifact,
 # grassroots-app-apk, on the run's page under Actions.  Only on Nimrod's fork; not for EShapiro2/GLP.
 name: Android APK
 on:
@@ -28,8 +28,8 @@ jobs:
           bash tool/sync_glp_assets.sh
       - name: The APK
         working-directory: glp_multiagent
-        run: flutter build apk --debug
+        run: flutter build apk --release --target-platform android-arm64
       - uses: actions/upload-artifact@v4
         with:
           name: grassroots-app-apk
-          path: glp_multiagent/build/app/outputs/flutter-apk/app-debug.apk
+          path: glp_multiagent/build/app/outputs/flutter-apk/app-release.apk
