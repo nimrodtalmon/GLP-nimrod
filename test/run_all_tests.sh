@@ -11983,7 +11983,7 @@ check "GCE: Disputes concurrency_control.py exits 0" "^exit 0$" "$gce_dc"
 # The drawing programs of the UI layer (programs/gce/ui/pictures; The Grassroots UI Layer, "The UI Style"):
 # a UI style names one to draw a value as a picture of cells, or to give a value by taps on it.  tens draws an
 # amount as ten coins and gives the worth of the coin tapped; chessboard draws a position of Chess, rank 8 at
-# the top, and gives the position after a move from two taps, the square from and the square to, and a third
+# the top, and gives a move from two taps, the square from and the square to, and a third
 # tap, the piece chosen, when a pawn reaches the last rank.  It loads on its own: the rules it reads positions
 # by are a copy of Chess-functions.glp's, which tools/rules.py makes and checks (GUI's review of GLP #229).
 gce_tens=$("$REPL_RUN" <<HEREDOC
@@ -12024,13 +12024,13 @@ check "GCE: chessboard says who is to move" "Pb = picture(8, .*, 'White to move 
 check "GCE: chessboard marks the square tapped and the squares its piece may go to" "Pb12 = .*cell('', hint, 28), .*cell('', hint, 20), .*cell('♙', on, 12)," "$gce_board"
 check "GCE: chessboard waits for the second tap" "Vone = more$" "$gce_board"
 check "GCE: chessboard gives nothing for one square tapped twice" "Vsame = none$" "$gce_board"
-check "GCE: chessboard gives the position after e2-e4 from e2 and e4" "Ve4 = value('pos(\[14, 12, 13, 15, 16, 13, 12, 14, 11, 11, 11, 11, 0, 11, 11, 11, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 11, 0, .*\], 2, cas(1, 1, 1, 1), 20, 0, \[\], 1)')$" "$gce_board"
+check "GCE: chessboard gives the move e2-e4 from e2 and e4" "Ve4 = value('mv(12, 28, 0)')$" "$gce_board"
 check "GCE: chessboard asks which piece a pawn reaching the last rank becomes" "Vpromo = more$" "$gce_board"
 check "GCE: chessboard offers a queen, a knight, a rook and a bishop on the pawn's file" "Pq = picture(8, \[cell('♕', hint, 56), .*cell('♘', hint, 48), .*cell('♖', hint, 40), .*cell('♗', hint, 32)," "$gce_board"
-check "GCE: chessboard promotes to the queen tapped" "Vq = value('pos(\[.*, 15, 0, 0, 0, 26, 0, 0, 0\], 2, .*" "$gce_board"
-check "GCE: chessboard promotes to the knight tapped" "Vn = value('pos(\[.*, 12, 0, 0, 0, 26, 0, 0, 0\], 2, .*" "$gce_board"
-check "GCE: chessboard promotes to the rook tapped" "Vr = value('pos(\[.*, 14, 0, 0, 0, 26, 0, 0, 0\], 2, .*" "$gce_board"
-check "GCE: chessboard promotes to the bishop tapped" "Vb = value('pos(\[.*, 13, 0, 0, 0, 26, 0, 0, 0\], 2, .*" "$gce_board"
+check "GCE: chessboard promotes to the queen tapped" "Vq = value('mv(48, 56, 5)')$" "$gce_board"
+check "GCE: chessboard promotes to the knight tapped" "Vn = value('mv(48, 56, 2)')$" "$gce_board"
+check "GCE: chessboard promotes to the rook tapped" "Vr = value('mv(48, 56, 4)')$" "$gce_board"
+check "GCE: chessboard promotes to the bishop tapped" "Vb = value('mv(48, 56, 3)')$" "$gce_board"
 check "GCE: chessboard gives nothing for a third tap off the pieces offered" "Vx = none$" "$gce_board"
 check "GCE: the position chessboard gives after e2-e4 follows the first by Chess's function follows" "Xf1 = 1$" "$gce_out"
 # The UI descriptions GCE commits (programs/gce/ui/App, Friendship, Groups and Chess .ui.json), which the described

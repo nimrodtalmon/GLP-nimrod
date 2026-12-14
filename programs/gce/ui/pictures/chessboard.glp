@@ -1,6 +1,6 @@
 %% chessboard.glp --- the drawing program chessboard of the UI language (paper The Grassroots UI Layer, "Drawing
 %% programs"; programs/gce/ui/tools/pictures.js, its page's twin): how a UI style draws a position, "Board IS DRAWN
-%% BY chessboard", and how a person gives one by tapping, "Next IS PICKED ON chessboard FROM Board".
+%% BY chessboard", and how a person gives a move by tapping on it, "Ply IS PICKED ON chessboard FROM Board".
 %% It loads on its own: the rules of Chess it reads a position by, the types, as_constant and the procedures over
 %% terms of ../../chess/Chess-functions.glp, are copied at its end by ../tools/rules.py, and Section GCE checks
 %% that the copy is the same as theirs.
@@ -14,7 +14,7 @@
 %%                       more tap is needed, none where they give nothing (the taps then start again)
 %% A position is the text of its term as Chess-functions.glp writes it, with white at the bottom of the picture.
 %% A tap gives its square, rank * 8 + file (a1 = 0, h8 = 63); a piece of the side to move and then a square it may
-%% go to give the position after that move.  A pawn reaching the last rank asks one tap more: the picture offers a
+%% go to give that move.  A pawn reaching the last rank asks one tap more: the picture offers a
 %% queen on that square and a knight, a rook and a bishop on the three squares behind it on its file, and the
 %% piece tapped is the one it becomes.  Whether the move is legal is the contract's to say again: the picture
 %% only offers it.
@@ -188,8 +188,10 @@ chosen_at(T, U, D, 4) :- U? =:= T? + 2 * D? | true.
 chosen_at(T, U, D, 3) :- U? =:= T? + 3 * D? | true.
 chosen_at(_, _, _, 0) :- otherwise | true.
 
+%% A legal move gives the move itself, the text of its term: the contract takes the move, and the platform
+%% computes the position after it (Chess, "Alice may make Ply in Game ..."; GPM).
 procedure moved(Integer?, Move?, Position?, Picked).
-moved(1, M, Pos, value(C?)) :- after_pos(M?, Pos?, Q), term_to_string(Q?, S), as_constant(S?, C).
+moved(1, M, _, value(C?)) :- term_to_string(M?, S), as_constant(S?, C).
 moved(0, _, _, none).
 
 %% A pawn to the last rank is first tried as a queen (5); every other move promotes nothing (0).

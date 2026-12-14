@@ -1,6 +1,6 @@
 /* Drawing programs: how a UI style draws a value as a picture, and how a person gives a value by tapping one.
  *
- * A UI style names a program:  Board IS DRAWN BY chessboard.   Next IS PICKED ON chessboard FROM Board.
+ * A UI style names a program:  Board IS DRAWN BY chessboard.   Ply IS PICKED ON chessboard FROM Board.
  *                              Sum IS PICKED ON tens.
  * A program knows nothing of the app and decides nothing of the contract; it answers two questions:
  *
@@ -28,10 +28,11 @@
   const PICTURES = {
     /* chessboard.glp's twin.  A position is the text of its term as Chess-functions.glp writes it, pos([C0, ..., C63],
        Side, ...), a cell 0 or colour*10 + kind, a1 = 0 and h8 = 63, drawn with rank 8 at the top.  A tap gives its
-       square, rank*8 + file: a piece of the side to move, then a square, give the position after that move; a pawn
+       square, rank*8 + file: a piece of the side to move, then a square, give that move, mv(From, To, Kind); a pawn
        to the last rank asks one tap more, on the queen, knight, rook or bishop offered on its file, inwards from the
-       square it goes to.  The position after a move is the page's chess engine's, G.CHESS.after(from, to, kind, v),
-       which gives undefined for a move that is not legal; with no engine on the page, the taps give nothing. */
+       square it goes to.  Whether a move is legal is the page's chess engine's, G.CHESS.after(from, to, kind, v),
+       which gives undefined for a move that is not legal; with no engine on the page, the taps give nothing.  The
+       contract takes the move, and the platform computes the position after it (Chess; GPM). */
     chessboard: {
       kind: 'text', label: 'a position',
       accepts: v => !!cells(v),
@@ -54,7 +55,7 @@
         if (t.length === 2 && p) return after(t[0], t[1], 5, v) !== undefined ? {more: true} : {none: true};
         const k = t.length === 2 ? 0 : (offered(s, t[1])[t[2]] || 0) % 10;
         const w = after(t[0], t[1], k, v);
-        return w === undefined ? {none: true} : {value: w};
+        return w === undefined ? {none: true} : {value: 'mv(' + t[0] + ', ' + t[1] + ', ' + k + ')'};
       }
     },
     /* an amount as ten coins, 10 to 100; a tap on the n-th gives 10n, and any other amount is typed */
