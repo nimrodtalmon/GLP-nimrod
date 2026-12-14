@@ -12,7 +12,8 @@
 //!    "home": {"waiting"},
 //!    "about": [lines],   the About page's lines, its first line its title
 //!    "key": "<hex>", "themes": [{"name", "title"}], "theme": "<name>",
-//!    "packages": [{"name", "version", "kind", "what", "hash", "size"}]}
+//!    "packages": [{"name", "version", "kind", "what", "hash", "size"}],
+//!    "update": "<what the app's update says>", or "" where the host offers none}
 //! and in "home", what the super-app's program asks of the person:
 //!    "asks": [{"cid", "who", "name", "text", "answers"}], "nearby": [{"cid", "id", "name"}],
 //!    "introduce": [{"cid", "a", "name", "text"}], "link".
@@ -28,7 +29,7 @@
 //! host asks the super-app's program to send; `answer:<construct>:<value>`,
 //! the person's answer to one of the program's questions; `request:<act>`, a
 //! request to it; `copy:<text>`, `paste-link`, `input:me`,
-//! `input:person:<key>` and `theme:<package>`, the host's own.
+//! `input:person:<key>`, `theme:<package>` and `update`, the host's own.
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
@@ -496,6 +497,12 @@ pub fn layout(world: &Value, sel: &str, settings: &str, w: i64, h: i64) -> Shell
             d.hit(w - 32 - pw - 8, y + 88, pw, 42, format!("pick:copy:{}", key));
         }
         y += 144;
+        // The app's own update, where the host offers one: what it says, and a tap that checks or installs.
+        let upd = s(&world["update"]);
+        if !upd.is_empty() {
+            y = d.row(y, Mark::Icon("⟳", "update"), "Update", upd, 0, String::from("pick:update"));
+            y += 8;
+        }
         let themes = world["themes"].as_array().cloned().unwrap_or_default();
         if themes.len() > 1 {
             y = d.section(y, "Look and layout");

@@ -1,5 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- The app's own update of a test build (lib/updater.dart): the platform's installer asks the person. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Bluetooth permissions (Android 12+, API 31+).
          `neverForLocation` declares we don't derive physical location from
@@ -112,6 +114,16 @@
         <receiver
             android:name="com.example.grassroots_networking.GeofenceBroadcastReceiver"
             android:exported="false" />
+        <!-- The downloaded update, shown to the installer (lib/updater.dart). -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.updates"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/update_paths" />
+        </provider>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data
