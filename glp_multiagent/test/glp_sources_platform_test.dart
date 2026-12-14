@@ -27,6 +27,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glp_multiagent/glp_sources.dart';
+import 'package:glp_runtime/runtime/body_kernels.dart' show processPackageCaller;
 
 const _pathProvider = MethodChannel('plugins.flutter.io/path_provider');
 
@@ -152,6 +153,13 @@ void main() {
       }
     }
     expected.add('servers/peoplesweb/web/about.json');
+    // The packages the programs pin, each program's store/, which seed the
+    // device's store (GPM): one file per hash.
+    for (final f in Directory(programs).listSync(recursive: true).whereType<File>()) {
+      if (f.path.endsWith('.gpkg') && f.path.contains('/store/packages/')) {
+        expected.add('store/packages/${f.uri.pathSegments.last}');
+      }
+    }
     final sources = bundled.keys.where((p) => !p.endsWith('.glpw')).toSet();
     expect(sources, contains('programs/social/graph/ui/self.glp'));
     expect(sources.difference(expected), isEmpty,
@@ -187,5 +195,17 @@ void main() {
     expect(File(glp.rootSelfGlp).existsSync(), isTrue,
         reason: 'the desktop branch names no root self.glp on disc: '
             '${glp.rootSelfGlp}');
+  });
+
+  test('the device\'s store: the bundle\'s packages, called by name and hash', () async {
+    final glp = await resolveGlpPaths(sandboxed: true);
+    expect(glp.storeDir, '${docs.path}/glp/store');
+    final pins = File('../programs/gce/tictactoe/Tic-Tac-Toe.packages.json').readAsStringSync();
+    final hash = RegExp(r'"hash":"([0-9a-f]{64})"').firstMatch(pins)!.group(1)!;
+    expect(File('${glp.storeDir}/packages/$hash.gpkg').existsSync(), isTrue);
+    final caller = processPackageCaller!;
+    expect(caller('tictactoe@$hash', 'empty', []), ['.........']);
+    expect(caller('tictactoe@$hash', 'after', [4, '.........']), ['....x....']);
+    expect(() => caller('tictactoe', 'empty', []), throwsA(anything));
   });
 }

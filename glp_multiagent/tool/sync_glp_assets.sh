@@ -106,6 +106,16 @@ fi
       "$prog" "../glp_multiagent/$DST/social/graph/core" | bin/glpc
   done ) | grep -E '(✓ Wrote|Artefact failed|Error:)' || true
 
+# The packages the programs pin (GPM, the tech report "GLP Package Manager"):
+# every package of a program's store/, the device's store seeded with them,
+# one file per hash (lib/glp_sources.dart, the device's store).  A program
+# names each package it calls by name and hash, so a package is the same file
+# wherever it is found.
+mkdir -p "$OUT/store/packages"
+while read -r f; do
+  cp "$f" "$OUT/store/packages/$(basename "$f")"
+done < <(find "$SRC" -path '*/store/packages/*.gpkg' -type f | sort)
+
 # The staged tree laid out flat, with its manifest (above): written before the
 # artefacts are asserted, so that a missing one leaves the rest of the bundle.
 mkdir -p "$OUT/bundle"
@@ -116,7 +126,7 @@ while read -r p; do
   name=$(printf '%04d' "$n")
   cp "$OUT/$p" "$OUT/bundle/$name"
   printf '%s\t%s\n' "$name" "$p" >> "$OUT/manifest.txt"
-done < <(cd "$OUT" && find programs servers -type f | sort)
+done < <(cd "$OUT" && find programs servers store -type f | sort)
 
 for a in pingapp currency denominated dated gsg gsn; do
   test -s "$DST/social/graph/core/$a.glpw" \

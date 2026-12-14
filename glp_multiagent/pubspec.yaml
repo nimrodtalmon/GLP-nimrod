@@ -14,7 +14,9 @@ dependencies:
   path: ^1.8.0
   path_provider: ^2.1.0
 
-  # Link to existing GLP runtime
+  # The package manager (GPM) and the GLP runtime
+  glp_packages:
+    path: ../packages
   glp_runtime:
     path: ../glp_runtime
 
