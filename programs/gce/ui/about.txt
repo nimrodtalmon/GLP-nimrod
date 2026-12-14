@@ -9,4 +9,4 @@ To reach friends outside your own network, the app uses one rendezvous server an
 The packages come built into the app; installing them from friends is not done yet.
 People are shown by their keys, because the app does not yet learn their names.
 What waits for you is counted per app, not per game or chat.
-This is a debug build. It has not been tested on a real phone, and it may crash.
+It has not been tested on a real phone, and it may crash.
