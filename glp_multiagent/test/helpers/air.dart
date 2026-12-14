@@ -45,6 +45,13 @@ class Air {
   /// The app every phone in the air is attested with; null, unattested.
   final Application? application;
 
+  /// The keys of the agents in the air that are not attested, as a server's agent is not, having no secure
+  /// element: each is reported connected with no app.
+  final Set<String> unattested = {};
+
+  /// The app [pk] is reported attested with.
+  Application? appOf(PubKey pk) => unattested.contains(pk.hex) ? null : application;
+
   final Map<String, AirNetwork> _at = {};
 
   /// [n] joined: it and every phone in the air are told of each other.
@@ -138,14 +145,14 @@ class AirNetwork extends GlpNetwork {
     _onConnected = cb;
     if (cb == null) return;
     for (final pk in _connected.values) {
-      cb(pk, Underlay.pan, air.application);
+      cb(pk, Underlay.pan, air.appOf(pk));
     }
   }
 
   void _connect(PubKey pk) {
     if (_connected.containsKey(pk.hex)) return;
     _connected[pk.hex] = pk;
-    _onConnected?.call(pk, Underlay.pan, air.application);
+    _onConnected?.call(pk, Underlay.pan, air.appOf(pk));
   }
 
   void _disconnect(PubKey pk) {

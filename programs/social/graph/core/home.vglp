@@ -116,7 +116,8 @@ Request ::= trust(CompilerKey)
           ; list(Email, Name)
           ; list_unlisted(Email, Name)
           ; unlist
-          ; acquaint(Person).
+          ; acquaint(Person)
+          ; vouch(Person).
 
 %% The card of a friend and a mini-app the person installed: the two, which
 %% the program writes for the person to see, and the button invite, which the
@@ -541,6 +542,12 @@ serve([unlist | Reqs], Id, Cd, Outs, Cmds?, Os?) :-
 
 %% Acquaint (Knowledge:2, its interface pragma "Acquaint: Alice [Acquaint]
 %% <person>"): the person's request to come to know the person she names.
+%% Accept without attestation: the person accepts the person she names though
+%% its app is not attested, as a server's agent is not, having no secure
+%% element; the operating system adopts the channel to it (channels.glp).
+serve([vouch(P) | Reqs], Id, Cd, Outs, Cmds?, Os?) :-
+    ground(Id?), ground(P?) |
+    place_act(vouch(P?), Id?, Cd?, Reqs?, Outs?, Cmds, Os).
 serve([acquaint(P) | Reqs], Id, Cd, Outs, Cmds?, Os?) :-
     ground(Id?), ground(P?) |
     place_act(acquaint(P?), Id?, Cd?, Reqs?, Outs?, Cmds, Os).

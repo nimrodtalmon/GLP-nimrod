@@ -666,6 +666,9 @@ pub fn layout(world: &Value, sel: &str, settings: &str, w: i64, h: i64) -> Shell
         let top = y;
         y = d.row(y, Mark::Plus, "Get to know someone", "By their key, no friendship", 0, String::from("pick:ask:acquaint:Key/k"));
         d.action(top, "Ask", String::from("pick:ask:acquaint:Key/k"), false);
+        let top = y;
+        y = d.row(y, Mark::Plus, "Accept a device without proof", "A server's agent, which cannot prove its app", 0, String::from("pick:ask:vouch:Key/k"));
+        d.action(top, "Accept", String::from("pick:ask:vouch:Key/k"), false);
         let notes = world["home"]["notes"].as_array().cloned().unwrap_or_default();
         if !notes.is_empty() {
             y = d.section(y + 8, "Lately");

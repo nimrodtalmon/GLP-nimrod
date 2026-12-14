@@ -51,6 +51,10 @@ UserContent ::= connect(Key)
               %% the person she names (Knowledge's interface pragma, "Acquaint:
               %% Alice [Acquaint] <person>").
               ; acquaint(Key)
+              %% The person accepts the person she names though its app is not
+              %% attested (a server's agent, which has no secure element):
+              %% the operating system adopts the channel to it (channels.glp).
+              ; vouch(Key)
               ; decision(Decision, Key, PendingValue)
               ; send(Key, Constant)
               ; introduce(Key, Key)
@@ -253,7 +257,7 @@ NetOutStream ::= [] ; [NetOutMsg | NetOutStream].
 %% with Q, known(Q), Knowledge:3 with Q introduced by the friend V, via(Q, V),
 %% and Friendship:1 with Q, friend(Q), on which it signs attest(PkA, PkB).
 PeerContent ::= NetColdCall ; FriendContent.
-OsMsg    ::= msg(Key, PeerContent) ; known(Key) ; via(Key, Key) ; friend(Key).
+OsMsg    ::= msg(Key, PeerContent) ; known(Key) ; via(Key, Key) ; friend(Key) ; vouch(Key).
 OsStream ::= [] ; [OsMsg | OsStream].
 
 %% The channel to a person one knows, which the operating system makes, adopts
