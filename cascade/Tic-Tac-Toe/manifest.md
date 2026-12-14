@@ -1,10 +1,10 @@
 # A run of the cascade on Tic-Tac-Toe
 
-- Contract: `Tic-Tac-Toe` (`tic_tac_toe` to the checker), its owner's two files `programs/gce/tictactoe/Tic-Tac-Toe.txt` and `programs/gce/tictactoe/Tic-Tac-Toe.glp`, copied here as they stood at `d9674d7a`.
+- Contract: `Tic-Tac-Toe` (`tic_tac_toe` to the checker), its owner's two files `programs/gce/tictactoe/Tic-Tac-Toe.txt` and `programs/gce/tictactoe/Tic-Tac-Toe.glp`, copied here as they stood at `66a71895`.
 - The paper: ` (not on this machine)` at `unknown`, for the paper's own record.
 - Adopted from the Calculus: `programs/gce/tictactoe/Tic-Tac-Toe.txt` is the contract, its Logic pragmas and its Interface pragmas, and `programs/gce/tictactoe/Tic-Tac-Toe.glp` the full schemas as calculus/tools/adopt.py prints them from it (claude.md "Code", "The record of a contract adopted from the Calculus"; calculus/README.md, "Adopting a contract").
-- Run on 2026-12-14 00:00 UTC by `cascade.sh tic_tac_toe`; the suite's Section CAS re-runs it and holds these files to what the tools print.
-- Every source and every tool at this repository's `d9674d7a`; each artefact's source and tool:
+- Run on 2026-12-14 05:00 UTC by `cascade.sh tic_tac_toe`; the suite's Section CAS re-runs it and holds these files to what the tools print.
+- Every source and every tool at this repository's `66a71895`; each artefact's source and tool:
 
 | Artefact | Source | Tool | What it holds |
 |---|---|---|---|

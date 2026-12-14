@@ -407,22 +407,22 @@ owner_winner(found(v(X1)), num_is(R?)) :- ground(X1?) | winner(X1?, R).
 owner_winner(_, no_num) :- otherwise | true.
 
 procedure empty(Constant).
-empty(V?) :- package_call(tictactoe, empty, [], V).
+empty(V?) :- package_call('tictactoe@1001e1702e06b9b20226aaa3d7a2cde23fd0f3e324530fdfdbefe3832f02dbbd', empty, [], V).
 
 procedure turn(Constant?, Integer).
-turn(A1, V?) :- string(A1?) | package_call(tictactoe, turn, [A1?], V).
+turn(A1, V?) :- string(A1?) | package_call('tictactoe@1001e1702e06b9b20226aaa3d7a2cde23fd0f3e324530fdfdbefe3832f02dbbd', turn, [A1?], V).
 turn(_, 0) :- otherwise | true.
 
 procedure legal(Integer?, Constant?, Integer).
-legal(A1, A2, V?) :- integer(A1?), string(A2?) | package_call(tictactoe, legal, [A1?, A2?], V).
+legal(A1, A2, V?) :- integer(A1?), string(A2?) | package_call('tictactoe@1001e1702e06b9b20226aaa3d7a2cde23fd0f3e324530fdfdbefe3832f02dbbd', legal, [A1?, A2?], V).
 legal(_, _, 0) :- otherwise | true.
 
 procedure after(Integer?, Constant?, Constant).
-after(A1, A2, V?) :- integer(A1?), string(A2?) | package_call(tictactoe, after, [A1?, A2?], V).
+after(A1, A2, V?) :- integer(A1?), string(A2?) | package_call('tictactoe@1001e1702e06b9b20226aaa3d7a2cde23fd0f3e324530fdfdbefe3832f02dbbd', after, [A1?, A2?], V).
 after(_, _, '') :- otherwise | true.
 
 procedure winner(Constant?, Integer).
-winner(A1, V?) :- string(A1?) | package_call(tictactoe, winner, [A1?], V).
+winner(A1, V?) :- string(A1?) | package_call('tictactoe@1001e1702e06b9b20226aaa3d7a2cde23fd0f3e324530fdfdbefe3832f02dbbd', winner, [A1?], V).
 winner(_, 0) :- otherwise | true.
 
 procedure complete(Proposal?, Proposal).

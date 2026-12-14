@@ -63,4 +63,23 @@ sum(A, B, C?) :- string(A?), string(B?) | package_call('vectors', 'add', [A?, B?
     final r = await e.runGoal("package_call('sinsq', 'sinsq', [1.5], V)");
     expect(r.succeeded, isFalse);
   });
+
+  test('the device\'s host: a program names the package by name and hash', () async {
+    final p = examplePackage('vectors');
+    final store = tempStore()..put(p);
+    final engine = GlpEngine(rootSelfGlpPath: '../programs/self.glp');
+    installPackageCaller(engine.runtime.bodyKernels, PackageHost(store, null).call);
+    final ref = PackageHost.ref('vectors', p.hash);
+    expect(
+        engine.loadSource('''
+procedure sum(String?, String?, String).
+sum(A, B, C?) :- string(A?), string(B?) | package_call('$ref', 'add', [A?, B?], C).
+''', filename: 'vectors_device.glp'),
+        isTrue);
+    final r = await engine.runGoal("sum('1,2', '3,4', C)");
+    expect(r.succeeded, isTrue, reason: r.error);
+    expect(valueOf(r, 'C'), '4,6');
+    final none = await engine.runGoal("package_call('vectors', 'add', ['1', '2'], V)");
+    expect(none.succeeded, isFalse);
+  });
 }

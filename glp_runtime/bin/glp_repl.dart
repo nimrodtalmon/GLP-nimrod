@@ -60,8 +60,8 @@ void main() async {
   print('Loaded root self.glp');
   // The package manager, the third channel beside the screen and the network,
   // where the environment names a program's package map (GLP_PACKAGE_MAP).
-  final mapPath = connectPackageManagerFromEnvironment();
-  if (mapPath != null) print('Package map: $mapPath');
+  final storePath = connectPackageManagerFromEnvironment();
+  if (storePath != null) print('Package store: $storePath');
   print('');
 
   // Whether a boot prints the messages delivered between its agents
