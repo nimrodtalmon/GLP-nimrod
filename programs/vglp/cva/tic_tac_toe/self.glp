@@ -5,8 +5,8 @@
 %% the side to move, the legality of a mark, the board after it and the
 %% winner --- are those of the logic package tictactoe, which
 %% Tic-Tac-Toe-functions.glp beside the contract calls by package_call/4, so
-%% the play runs with the package manager connected: GLP_PACKAGE_MAP names the
-%% program's package map (packages/tool/toy.sh prints it).
+%% the play runs with the package manager connected: the store of the
+%% contract beside it holds the package (packages/tool/contracts.sh prints it).
 %%
 %% play_tictactoe runs two agents, alice and bob, their persons scripted and
 %% paced on their screens (../self.glp).  alice establishes her identity, comes
