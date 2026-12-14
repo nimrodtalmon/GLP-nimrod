@@ -331,6 +331,10 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
         final a = as[i];
         return describedScreen(_described[a.title], _pictures, AgentSurface(agentId: host.agentId, runtime: a.screen));
       },
+      onPick: (pick) {
+        final r = requestOfPick(pick);
+        if (r != null) requestOf(host.ui, r);
+      },
       onOpen: (i) {
         final as = apps();
         if (i < as.length && as[i].screen.bridge.constructs.isEmpty && _begun.add(as[i].name)) {

@@ -9,6 +9,7 @@ import 'package:glp_multiagent/grassroots_shell.dart';
 import 'package:glp_multiagent/ui_runtime/manifest.dart';
 import 'package:glp_multiagent/ui_runtime/pictures.dart';
 import 'package:glp_multiagent/ui_runtime/runtime.dart';
+import 'package:glp_multiagent/ui_runtime/term.dart';
 
 import 'programs_dir.dart';
 
@@ -56,6 +57,23 @@ void main() {
     await tester.tapAt(const Offset(150, 64 + 72 + 36));
     await tester.pumpAndSettle();
     expect(find.text('the screen of Chess'), findsOneWidget);
+  });
+
+  test("a pick of the package as the super-app's request, on its request form", () {
+    final r = requestOfPick('invite:chess:bob')! as GStruct;
+    expect(r.functor, 'invite');
+    expect(r.args[0], isA<GString>());
+    expect(r.args[1], isA<GAtom>());
+    expect(formatTerm(r), 'invite(chess, bob)');
+    expect(requestOfPick('elsewhere'), isNull);
+    final sent = <GTerm>[];
+    final home = UiRuntime(
+        manifest: const Manifest(title: 'home', panels: [Panel(id: 'home', name: 'home', constructs: true)], activity: []),
+        onSend: sent.add);
+    expect(requestOf(home, requestOfPick('invite:chess:bob')!), isFalse);
+    home.handle(GStruct('draw', [GInt(3), GStruct('input_box', [GStruct('menu', [GList([])])]), GStruct('input', [GList([])])]));
+    expect(requestOf(home, requestOfPick('invite:chess:bob')!), isTrue);
+    expect(sent.map(formatTerm), ['input(3, [], invite(chess, bob))']);
   });
 
   test('the world: no one yet, two contracts, nothing waiting', () {
