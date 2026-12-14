@@ -1,8 +1,12 @@
 /// The package host: the third channel of the GLP virtual machine, beside the
-/// screen and the network.  The VM asks it to call a function of a type
-/// package pinned in the program's package map; the host finds the package by its
-/// hash, runs the function in a fresh instance with a fixed amount of fuel,
-/// and returns its value or fails, the same on every device.
+/// screen and the network.  The VM asks it to call a function of a logic
+/// package, named in the program's own text by name and hash, `name@hash`
+/// (the pins of the program's package map, printed into its functions file);
+/// the host finds the package by its hash in the device's store, runs the
+/// function in a fresh instance with a fixed amount of fuel, and returns its
+/// value or fails, the same on every device.  One host serves every program
+/// on the device: two programs that pin two versions of a package call two
+/// hashes.
 library;
 
 import 'dart:convert';
@@ -46,7 +50,11 @@ class _Loaded {
 
 class PackageHost {
   final PackageStore store;
-  final PackageMap map;
+
+  /// A program's package map, where the host serves one program and calls
+  /// may name a package by its name alone (a test, the REPL); null for the
+  /// device's host, which takes only `name@hash`.
+  final PackageMap? map;
   final CoreSettings settings;
   final Map<String, _Loaded> _loaded = {};
 
@@ -54,31 +62,57 @@ class PackageHost {
   static const coreVersion = '1';
 
   PackageHost(this.store, this.map, {this.settings = CoreSettings.v1}) {
+    final m = map;
+    if (m != null) checkMap(store, m);
+  }
+
+  /// Refuses a program whose package map is of another core, or pins a
+  /// package the store does not hold: a program runs only where every
+  /// package it pins is installed.
+  static void checkMap(PackageStore store, PackageMap map) {
     if (map.core != coreVersion) {
       throw PackageCallError(
         'the program was compiled for core ${map.core}; this is core $coreVersion',
       );
     }
-    // A program runs only where every package its map pins is installed.
     final missing = map.packages.where((p) => !store.has(p.hash)).map((p) => p.name).toList();
     if (missing.isNotEmpty) {
       throw PackageCallError('packages not installed: ${missing.join(', ')}');
     }
   }
 
-  _Loaded _load(String name) {
-    final cached = _loaded[name];
+  /// The reference of [pin] in a program's text.
+  static String ref(String name, String hash) => '$name@$hash';
+
+  _Loaded _load(String package) {
+    final cached = _loaded[package];
     if (cached != null) return cached;
-    final pin = map[name];
-    if (pin == null) throw PackageCallError('$name is not in the program\'s package map');
+    final at = package.indexOf('@');
+    final String name, hash;
+    Version? version;
+    if (at >= 0) {
+      name = package.substring(0, at);
+      hash = package.substring(at + 1);
+    } else {
+      final pin = map?[package];
+      if (pin == null) {
+        throw PackageCallError(map == null
+            ? '$package names no hash'
+            : '$package is not in the program\'s package map');
+      }
+      name = package;
+      hash = pin.hash;
+      version = pin.version;
+    }
+    if (!store.has(hash)) throw PackageCallError('package $name is not installed ($hash)');
     final Package p;
     try {
-      p = store.get(pin.hash);
+      p = store.get(hash);
     } on StoreError catch (e) {
       throw PackageCallError(e.message);
     }
-    if (p.manifest.name != name || p.manifest.version != pin.version) {
-      throw PackageCallError('package ${pin.hash} is not $name ${pin.version}');
+    if (p.manifest.name != name || (version != null && p.manifest.version != version)) {
+      throw PackageCallError('package $hash is not $name${version == null ? '' : ' $version'}');
     }
     if (p.manifest.kind != PackageKind.logic) throw PackageCallError('$name is not a logic package');
     if (p.manifest.language != PackageLanguage.wasm) {
@@ -87,7 +121,7 @@ class PackageHost {
       );
     }
     final l = _Loaded(p.manifest, checkProfile(p.manifest, p.code));
-    return _loaded[name] = l;
+    return _loaded[package] = l;
   }
 
   /// Calls [function] of the logic package [package] with [args]: an `int`

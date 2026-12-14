@@ -5,7 +5,8 @@
 /// owner of the type gives as a typed GLP procedure").  For a logic package
 /// the file is printed from its manifest: each function is a procedure whose
 /// last argument is its value and whose body calls the package by
-/// `package_call/4`.  The contract's functions thus come from the package
+/// `package_call/4`, naming it `name@hash`: the pin of the package map,
+/// printed into the program's own text.  The contract's functions thus come from the package
 /// through the door the compiler already has.
 library;
 
@@ -40,7 +41,8 @@ String glpFunctionsFile(Manifest m, String hash) {
   final b = StringBuffer()
     ..writeln('%% The functions of the logic package ${m.name} ${m.version}, hash $hash,')
     ..writeln('%% as packages/bin/gpm.dart prints them from its manifest: each procedure calls')
-    ..writeln('%% the package by package_call/4 (root programs/self.glp), its value its last')
+    ..writeln('%% the package by package_call/4 (root programs/self.glp), named by its name and')
+    ..writeln('%% hash, so the program\'s own text pins the code it runs; its value is its last')
     ..writeln('%% argument; an argument not of its type gives the value of none.  Do not edit:')
     ..writeln('%% print it again.');
   for (final f in m.functions) {
@@ -50,7 +52,7 @@ String glpFunctionsFile(Manifest m, String hash) {
     final r = f.results.single;
     final types = [...f.params.map(glpType), glpType(r)];
     final args = [for (var i = 0; i < f.params.length; i++) 'A${i + 1}'];
-    final call = "package_call('${m.name}', '${f.name}', [${args.map((a) => '$a?').join(', ')}], V)";
+    final call = "package_call('${m.name}@$hash', '${f.name}', [${args.map((a) => '$a?').join(', ')}], V)";
     b
       ..writeln()
       ..writeln('exported procedure ${f.name}(${[
