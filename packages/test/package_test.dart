@@ -122,10 +122,11 @@ void main() {
       expect(p.hash, matches(RegExp(r'^[0-9a-f]{64}$')));
     });
 
-    test('a GLP logic package carries its source', () {
+    test('every package is WebAssembly: a manifest of another language is refused', () {
       final p = examplePackage('chess');
-      expect(p.manifest.language, PackageLanguage.glp);
-      expect(utf8.decode(p.code), contains('exported procedure follows'));
+      expect(p.manifest.language, PackageLanguage.wasm);
+      final j = (jsonDecode(p.manifest.toCanonical()) as Map).cast<String, Object?>();
+      expect(() => Manifest.fromJson({...j, 'language': 'glp'}), throwsA(isA<ManifestError>()));
     });
 
     test('refuses a manifest not in canonical form', () {

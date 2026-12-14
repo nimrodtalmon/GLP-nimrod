@@ -5,62 +5,91 @@ import 'package:test/test.dart';
 
 import 'helpers.dart';
 
-/// The first position, as Chess-functions.glp prints it (`first(X)` in the
-/// REPL at GLP 6fb9f1e).
+/// The first position, as the chess logic package gives it (`first`), the
+/// text the chess rules in GLP printed (Chess-functions.glp, `first(X)`).
 const first =
     'pos([14, 12, 13, 15, 16, 13, 12, 14, 11, 11, 11, 11, 11, 11, 11, 11, '
     '0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '
     '0, 0, 0, 0, 0, 0, 0, 0, 21, 21, 21, 21, 21, 21, 21, 21, '
     '24, 22, 23, 25, 26, 23, 22, 24], 1, cas(1, 1, 1, 1), -1, 0, [], 0)';
 
+/// White's pawn on b7 (49) to promote on b8 (57), a black knight on a8 (56),
+/// black's king on h8 (63), white's king on e1 (4).
+const promotion =
+    'pos([0, 0, 0, 0, 16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '
+    '0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '
+    '0, 0, 0, 0, 0, 0, 0, 0, 0, 11, 0, 0, 0, 0, 0, 0, '
+    '22, 0, 0, 0, 0, 0, 0, 26], 1, cas(0, 0, 0, 0), -1, 0, [], 40)';
+
+/// The middle of square [sq] on a board 400 wide, 432 high (a line above it).
+(int, int) at(int sq) => (sq % 8 * 50 + 25, 32 + (7 - sq ~/ 8) * 50 + 25);
+
 void main() {
   final view = UiHost(examplePackage('chess-board'));
+  TapResult tap(String v, String sel, int sq) {
+    final (x, y) = at(sq);
+    return view.tap(v, sel, 400, 432, x, y);
+  }
 
-  test('the UI package draws and picks the kinds its manifest names', () {
+  test('the UI package draws and picks the types its manifest names', () {
     expect(view.draws, 'chess.Position');
     expect(view.picks, 'chess.Move');
   });
 
-  test('draws the board: 64 squares and 32 pieces, white ones outlined', () {
-    final ops = view.draw(first, '', 400, 400);
+  test('draws the board, its 32 pieces, and who is to move above it', () {
+    final ops = view.draw(first, '', 400, 432);
     expect(ops.whereType<RectOp>().length, 64);
-    expect(ops.whereType<TextOp>().where((t) => t.fill == '#ffffff').length, 16);
-    expect(ops.whereType<TextOp>().length, 16 + 16 * 5);
-    final a8 = ops.whereType<RectOp>().firstWhere((r) => r.x == 0 && r.y == 0);
-    expect(a8.fill, '#f0d9b5');
-    Directory('build').createSync();
-    File('build/chess-board.svg').writeAsStringSync(toSvg(ops, 400, 400));
+    final texts = ops.whereType<TextOp>().map((t) => t.text).toList();
+    expect(texts.first, 'White to move · move 1');
+    expect(texts.where((t) => t == '♙').length, 8);
+    expect(texts.where((t) => t == '♚').length, 1);
+    Directory('build').createSync(recursive: true);
+    File('build/chess-board.svg').writeAsStringSync(toSvg(ops, 400, 432));
   });
 
-  test('two taps pick a move: the piece, then its square', () {
-    // e2 is square 12: file 4, rank 1, drawn at (200..250, 300..350).
-    final t1 = view.tap(first, '', 400, 400, 225, 325);
-    expect(t1, isA<TapSelect>().having((s) => s.selection, 'selection', '12'));
-    final marked = view.draw(first, '12', 400, 400).whereType<RectOp>();
-    expect(marked.where((r) => r.fill == '#f6f669').length, 1);
-    final t2 = view.tap(first, '12', 400, 400, 225, 225);
-    expect(t2, isA<TapPick>().having((p) => p.value, 'value', 'mv(12, 28, 0)'));
+  test('a piece tapped shows where it may go; the square tapped next picks the move', () {
+    expect(tap(first, '', 12), isA<TapSelect>().having((s) => s.selection, 'selection', '12'));
+    final hints = view.draw(first, '12', 400, 432).whereType<RectOp>().where((r) => r.fill == '#b9d98a');
+    expect(hints.length, 2, reason: 'e3 and e4');
+    expect(tap(first, '12', 28), isA<TapPick>().having((p) => p.value, 'value', 'mv(12, 28, 0)'));
   });
 
-  test("a tap on an empty square or the other side's piece does nothing", () {
-    expect(view.tap(first, '', 400, 400, 225, 225), isA<TapNothing>());
-    expect(view.tap(first, '', 400, 400, 225, 25), isA<TapNothing>());
-    expect(view.tap(first, '', 400, 400, 450, 25), isA<TapNothing>());
+  test('a square the piece may not go to starts again', () {
+    expect(tap(first, '12', 36), isA<TapSelect>().having((s) => s.selection, 'selection', ''));
+    expect(tap(first, '12', 6), isA<TapSelect>().having((s) => s.selection, 'selection', '6'));
   });
 
-  test('a tap on the selected piece clears the selection', () {
-    expect(
-      view.tap(first, '12', 400, 400, 225, 325),
-      isA<TapSelect>().having((s) => s.selection, 'selection', ''),
-    );
+  test("a tap on an empty square or the other side's piece selects nothing", () {
+    expect(tap(first, '', 28), isA<TapSelect>().having((s) => s.selection, 'selection', ''));
+    expect(tap(first, '', 52), isA<TapSelect>().having((s) => s.selection, 'selection', ''));
+    expect(view.tap(first, '', 400, 432, 450, 100), isA<TapNothing>());
   });
 
-  test('text that is no position is drawn as such', () {
-    final ops = view.draw('nonsense', '', 400, 400);
-    expect(ops.single, isA<TextOp>());
+  test('a pawn to the last rank asks for its piece, offered on its file', () {
+    final s = tap(promotion, '49', 57);
+    expect(s, isA<TapSelect>().having((s) => s.selection, 'selection', '49:57'));
+    final offered = view.draw(promotion, '49:57', 400, 432).whereType<TextOp>().map((t) => t.text);
+    expect(offered, containsAll(['♕', '♘', '♖', '♗']));
+    expect(tap(promotion, '49:57', 57), isA<TapPick>().having((p) => p.value, 'value', 'mv(49, 57, 5)'));
+    expect(tap(promotion, '49:57', 49), isA<TapPick>().having((p) => p.value, 'value', 'mv(49, 57, 2)'));
+    expect(tap(promotion, '49:57', 41), isA<TapPick>().having((p) => p.value, 'value', 'mv(49, 57, 4)'));
+    expect(tap(promotion, '49:57', 33), isA<TapPick>().having((p) => p.value, 'value', 'mv(49, 57, 3)'));
+  });
+
+  test('text that is no position draws no board, and takes no tap', () {
+    expect(view.draw('nonsense', '', 400, 432).where((o) => o is TextOp), isEmpty);
+    expect(view.tap('nonsense', '', 400, 432, 25, 57), isA<TapNothing>());
   });
 
   test('a UI package is not a logic package', () {
     expect(() => UiHost(examplePackage('sinsq')), throwsA(anything));
+  });
+
+  test('tens: ten coins, those up to the amount lit; a tap picks a coin\'s worth', () {
+    final tens = UiHost(examplePackage('tens'));
+    expect(tens.draws, 'Integer');
+    final lit = tens.draw('30', '', 400, 40).whereType<CircleOp>().where((c) => c.fill == '#f6e27a');
+    expect(lit.length, 3);
+    expect(tens.tap('30', '', 400, 40, 65, 20), isA<TapPick>().having((p) => p.value, 'value', '20'));
   });
 }

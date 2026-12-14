@@ -48,7 +48,7 @@ void main(List<String> a) {
         if (a.length != 4) usage();
         final m = Manifest.fromJson((jsonDecode(File(a[1]).readAsStringSync()) as Map).cast());
         final p = Package.pack(m, File(a[2]).readAsBytesSync());
-        if (m.language == PackageLanguage.wasm) checkProfile(m, p.code);
+        checkProfile(m, p.code);
         File(a[3]).writeAsBytesSync(p.bytes);
         print(p.hash);
       case 'inspect':

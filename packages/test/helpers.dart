@@ -8,9 +8,7 @@ Package examplePackage(String name) {
   final manifest = Manifest.fromJson(
     (jsonDecode(File('test/fixtures/packages/$name.json').readAsStringSync()) as Map).cast(),
   );
-  final code = manifest.language == PackageLanguage.glp
-      ? File('../programs/gce/chess/Chess-functions.glp').readAsBytesSync()
-      : File('test/fixtures/packages/$name.wasm').readAsBytesSync();
+  final code = File('test/fixtures/packages/$name.wasm').readAsBytesSync();
   return Package.pack(manifest, code);
 }
 

@@ -25,7 +25,10 @@ class ManifestError implements Exception {
 
 enum PackageKind { logic, ui, helper }
 
-enum PackageLanguage { wasm, glp }
+/// The language of a package's code: WebAssembly, the one language the
+/// package manager runs, so that every package is sandboxed, metered and
+/// computed the same on every device.
+enum PackageLanguage { wasm }
 
 /// The types of a function's parameters and results: GLP's primitive
 /// `Integer`, `Real` or `String`, or a type a logic package provides (by its
@@ -119,7 +122,8 @@ class Manifest {
   /// The functions a logic package or a helper provides.
   final List<FunctionDecl> functions;
 
-  /// The type a UI package draws, as `package.Type`.
+  /// The type a UI package draws: `package.Type`, a primitive type, or
+  /// `Screen`.
   final String? draws;
 
   /// The type of the values a UI package's taps pick: a primitive type, or a
@@ -183,12 +187,13 @@ class Manifest {
         break;
       case PackageKind.ui:
         if (language != PackageLanguage.wasm) fail('a UI package is WebAssembly');
-        if (draws == null || (!draws!.contains('.') && draws != 'Screen')) {
-          fail('a UI package draws one type, package.Type, or Screen, a screen of an app');
+        final primitive = draws != null && !ValueType(draws!).isDeclared;
+        if (draws == null || (!draws!.contains('.') && draws != 'Screen' && !primitive)) {
+          fail('a UI package draws one type: package.Type, a primitive type, or Screen, a screen of an app');
         }
         if (types.isNotEmpty || functions.isNotEmpty) fail('a UI package provides nothing');
         if (!interfaces.contains('canvas')) fail('a UI package uses the canvas');
-        if (draws != 'Screen' && !requires.any((r) => r.name == draws!.split('.').first)) {
+        if (draws != 'Screen' && !primitive && !requires.any((r) => r.name == draws!.split('.').first)) {
           fail('a UI package requires the package of the type it draws');
         }
         if (picks != null &&
@@ -258,7 +263,7 @@ class Manifest {
       kind = PackageKind.values.byName(get<String>('kind'));
       lang = PackageLanguage.values.byName(get<String>('language'));
     } on ArgumentError {
-      throw ManifestError('kind is logic, ui or helper; language is wasm or glp');
+      throw ManifestError('kind is logic, ui or helper; language is wasm');
     }
     return Manifest(
       name: get<String>('name'),

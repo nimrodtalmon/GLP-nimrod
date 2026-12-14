@@ -115,11 +115,6 @@ class PackageHost {
       throw PackageCallError('package $hash is not $name${version == null ? '' : ' $version'}');
     }
     if (p.manifest.kind != PackageKind.logic) throw PackageCallError('$name is not a logic package');
-    if (p.manifest.language != PackageLanguage.wasm) {
-      throw PackageCallError(
-        '$name is a GLP package: the compiler links it, the host does not run it',
-      );
-    }
     final l = _Loaded(p.manifest, checkProfile(p.manifest, p.code));
     return _loaded[package] = l;
   }

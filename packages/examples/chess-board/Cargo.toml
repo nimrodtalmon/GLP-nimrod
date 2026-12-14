@@ -9,7 +9,8 @@ crate-type = ["cdylib"]
 path = "src/lib.rs"
 
 [dependencies]
-gpm-rt = { path = "../gpm-rt" }
+gpm-rt = { path = "../gpm-rt", features = ["alloc"] }
+chess-rules = { path = "../chess-rules" }
 
 [profile.release]
 opt-level = "s"

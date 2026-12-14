@@ -1,105 +1,113 @@
-//! A UI package for chess: it draws a position of the chess logic package
-//! as a board and picks a move with two taps, the piece and its square.
+//! A UI package for chess: it draws a position of the chess logic package as
+//! a board, white at the bottom, with a line above it saying who is to move
+//! or how the game ended; and it picks a move with taps, the piece and then
+//! its square, offering only the moves the rules allow (the rules of
+//! `../chess-rules`, the chess logic package's own).  A pawn reaching the
+//! last rank asks one tap more: the queen on that square and the knight, the
+//! rook and the bishop on the three squares behind it on its file; the piece
+//! tapped is the one it becomes.  The contract still decides: the board only
+//! offers.
 //!
-//! A position is the text Chess-functions.glp prints (programs/gce/chess):
-//! `pos([c0, ..., c63], Side, cas(..), EnPassant, HalfMoves, Keys, Plies)`,
-//! square 0 = a1 and 63 = h8, a cell 0 or colour*10 + kind (colour 1 white,
-//! 2 black; kind 1 pawn .. 6 king).  A move is `mv(From, To, Promotion)`.
-//! The view does not judge legality: the contract does, by the logic package.
+//! The selection is the text "" (nothing tapped), "F" (the piece on F
+//! tapped) or "F:T" (a pawn from F to the last rank at T, its piece to come).
 #![no_std]
+extern crate alloc;
 
+use alloc::string::String;
+use alloc::vec::Vec;
+use chess_rules::{self as rules, Move, Position};
+use core::fmt::Write;
 use gpm_rt::{text, Out};
-
-struct Pos {
-    cells: [i64; 64],
-    side: i64,
-}
-
-fn ints(s: &str, out: &mut [i64], max: usize) -> usize {
-    let b = s.as_bytes();
-    let (mut i, mut n) = (0, 0);
-    while i < b.len() && n < max {
-        let neg = b[i] == b'-';
-        let j = if neg { i + 1 } else { i };
-        if j < b.len() && b[j].is_ascii_digit() {
-            let mut v = 0i64;
-            let mut k = j;
-            while k < b.len() && b[k].is_ascii_digit() {
-                v = v * 10 + (b[k] - b'0') as i64;
-                k += 1;
-            }
-            out[n] = if neg { -v } else { v };
-            n += 1;
-            i = k;
-        } else {
-            i += 1;
-        }
-    }
-    n
-}
-
-/// The position, or none if the text is not one.
-fn parse(s: &str) -> Option<Pos> {
-    if !s.starts_with("pos([") {
-        return None;
-    }
-    let close = s.find(']')?;
-    let mut cells = [0i64; 64];
-    if ints(&s[5..close], &mut cells, 64) != 64 {
-        return None;
-    }
-    let mut side = [0i64; 1];
-    if ints(&s[close + 1..], &mut side, 1) != 1 {
-        return None;
-    }
-    Some(Pos { cells, side: side[0] })
-}
 
 const LIGHT: &str = "#f0d9b5";
 const DARK: &str = "#b58863";
-const MARK: &str = "#f6f669";
-const INK: &str = "#000000";
+const ON: &str = "#f6e27a";
+const HINT: &str = "#b9d98a";
+const INK: &str = "#222222";
 
-/// The filled glyph of a piece's kind; white pieces are drawn white with a
-/// black outline, so that both colors read on both squares in any font.
 fn glyph(cell: i64) -> &'static str {
-    match cell % 10 {
-        1 => "♟", 2 => "♞", 3 => "♝", 4 => "♜", 5 => "♛", 6 => "♚",
-        _ => "",
+    match cell {
+        11 => "♙", 12 => "♘", 13 => "♗", 14 => "♖", 15 => "♕", 16 => "♔",
+        21 => "♟", 22 => "♞", 23 => "♝", 24 => "♜", 25 => "♛", 26 => "♚",
+        0 => "",
+        _ => "?",
     }
 }
 
-const PAPER: &str = "#ffffff";
-
-fn selected(sel: &str) -> i64 {
-    let mut v = [-1i64; 1];
-    if ints(sel, &mut v, 1) == 1 { v[0] } else { -1 }
+enum Sel {
+    None,
+    Piece(i64),
+    Promotion(i64, i64),
 }
 
-fn side_of(p: &Pos) -> i64 {
-    // White moves first and on cell 1; the side is printed as 1 or 2.
-    p.side
+fn selection(s: &str) -> Sel {
+    let mut parts = s.split(':').map(|x| x.parse::<i64>().ok());
+    match (parts.next().flatten(), parts.next().flatten()) {
+        (Some(f), Some(t)) => Sel::Promotion(f, t),
+        (Some(f), None) => Sel::Piece(f),
+        _ => Sel::None,
+    }
 }
 
-fn rect(o: &mut Out, x: i64, y: i64, w: i64, h: i64, fill: &str) {
+/// The square from the last rank towards the middle: down from rank 8, up from rank 1.
+fn inward(t: i64) -> i64 {
+    if t > 55 { -8 } else if t < 8 { 8 } else { 0 }
+}
+
+/// The pieces offered a pawn promoted on T: square and kind.
+fn offered(t: i64) -> [(i64, i64); 4] {
+    let d = inward(t);
+    [(t, 5), (t + d, 2), (t + 2 * d, 4), (t + 3 * d, 3)]
+}
+
+fn promotes(p: &Position, f: i64, t: i64) -> bool {
+    let x = p.cells.get(f as usize).copied().unwrap_or(0);
+    x % 10 == 1 && (t < 8 || t > 55)
+}
+
+fn legal(p: &Position, f: i64, t: i64, k: i64) -> bool {
+    rules::legal(&Move { from: f, to: t, promotion: k }, p)
+}
+
+/// Who is to move, at which move; or, the game over on the board, how.
+fn caption(p: &Position) -> String {
+    let mut o = String::new();
+    if rules::mate(p) {
+        o.push_str(if p.side == 1 { "Checkmate: Black wins" } else { "Checkmate: White wins" });
+    } else if rules::autodraw(p) {
+        o.push_str("Drawn");
+    } else if p.side == 1 || p.side == 2 {
+        let _ = write!(o, "{} to move · move {}", if p.side == 1 { "White" } else { "Black" }, p.plies / 2 + 1);
+    }
+    o
+}
+
+struct Geometry {
+    size: i64,
+    top: i64,
+}
+
+fn geometry(w: i32, h: i32) -> Geometry {
+    let (w, h) = (w as i64, h as i64);
+    let top = if h >= w + 24 { 32 } else { 0 };
+    Geometry { size: (w.min(h - top) / 8).max(1), top }
+}
+
+fn rect(o: &mut Out, x: i64, y: i64, s: i64, fill: &str) {
     o.push("{\"op\":\"rect\",\"x\":");
     o.int(x);
     o.push(",\"y\":");
     o.int(y);
     o.push(",\"w\":");
-    o.int(w);
+    o.int(s);
     o.push(",\"h\":");
-    o.int(h);
+    o.int(s);
     o.push(",\"fill\":\"");
     o.push(fill);
     o.push("\"}");
 }
 
 fn label(o: &mut Out, x: i64, y: i64, size: i64, t: &str) {
-    label_in(o, x, y, size, INK, t)
-}
-
-fn label_in(o: &mut Out, x: i64, y: i64, size: i64, fill: &str, t: &str) {
     o.push("{\"op\":\"text\",\"x\":");
     o.int(x);
     o.push(",\"y\":");
@@ -107,91 +115,117 @@ fn label_in(o: &mut Out, x: i64, y: i64, size: i64, fill: &str, t: &str) {
     o.push(",\"size\":");
     o.int(size);
     o.push(",\"fill\":\"");
-    o.push(fill);
+    o.push(INK);
     o.push("\",\"text\":\"");
     o.push(t);
     o.push("\"}");
 }
 
-/// The board, white at the bottom, the selected square marked.
 #[no_mangle]
 pub extern "C" fn ui_draw(vp: i32, vl: i32, sp: i32, sl: i32, _cp: i32, _cl: i32, w: i32, h: i32) -> i64 {
-    let mut o = Out::new(16384);
+    let mut o = Out::new(32768);
+    let g = geometry(w, h);
+    let p = rules::position(text(vp, vl));
+    let sel = selection(text(sp, sl));
+    let (from, hints): (i64, Vec<i64>) = match (&p, &sel) {
+        (Some(p), Sel::Piece(f)) => (*f, rules::targets(p, *f)),
+        (_, Sel::Promotion(f, _)) => (*f, Vec::new()),
+        _ => (-1, Vec::new()),
+    };
+    let offer: Option<[(i64, i64); 4]> = match &sel {
+        Sel::Promotion(_, t) => Some(offered(*t)),
+        _ => None,
+    };
     o.push("[");
-    let size = (w.min(h) as i64 / 8).max(1);
-    match parse(text(vp, vl)) {
-        None => label(&mut o, w as i64 / 2, h as i64 / 2, 16, "not a position"),
-        Some(p) => {
-            let sel = selected(text(sp, sl));
-            let mut first = true;
-            for sq in 0..64i64 {
-                let (file, rank) = (sq % 8, sq / 8);
-                let (x, y) = (file * size, (7 - rank) * size);
-                if !first {
-                    o.push(",");
-                }
-                first = false;
-                let fill = if sq == sel { MARK } else if (file + rank) % 2 == 0 { DARK } else { LIGHT };
-                rect(&mut o, x, y, size, size, fill);
-                let cell = p.cells[sq as usize];
-                let g = glyph(cell);
-                if !g.is_empty() {
-                    let (cx, cy, fs) = (x + size / 2, y + size / 2, size * 3 / 4);
-                    if cell / 10 == 1 {
-                        let d = (size / 40).max(1);
-                        for (dx, dy) in [(-d, 0), (d, 0), (0, -d), (0, d)] {
-                            o.push(",");
-                            label(&mut o, cx + dx, cy + dy, fs, g);
-                        }
-                        o.push(",");
-                        label_in(&mut o, cx, cy, fs, PAPER, g);
-                    } else {
-                        o.push(",");
-                        label(&mut o, cx, cy, fs, g);
-                    }
-                }
+    let mut first = true;
+    let mut sep = |o: &mut Out| {
+        if !first {
+            o.push(",");
+        }
+        first = false;
+    };
+    if g.top > 0 {
+        if let Some(p) = &p {
+            let c = caption(p);
+            if !c.is_empty() {
+                sep(&mut o);
+                label(&mut o, g.size * 4, g.top / 2, 18, &c);
             }
+        }
+    }
+    for sq in 0..64i64 {
+        let (file, rank) = (sq % 8, sq / 8);
+        let (x, y) = (file * g.size, g.top + (7 - rank) * g.size);
+        let side = p.as_ref().map(|p| p.side).unwrap_or(1);
+        let chosen = offer.and_then(|of| of.iter().find(|(s, _)| *s == sq).map(|(_, k)| side * 10 + k));
+        let fill = if chosen.is_some() || hints.contains(&sq) {
+            HINT
+        } else if sq == from {
+            ON
+        } else if (file + rank) % 2 == 0 {
+            DARK
+        } else {
+            LIGHT
+        };
+        sep(&mut o);
+        rect(&mut o, x, y, g.size, fill);
+        let cell = chosen.unwrap_or_else(|| p.as_ref().and_then(|p| p.cells.get(sq as usize).copied()).unwrap_or(0));
+        let gl = glyph(cell);
+        if !gl.is_empty() {
+            sep(&mut o);
+            label(&mut o, x + g.size / 2, y + g.size / 2, g.size * 3 / 4, gl);
         }
     }
     o.push("]");
     o.give()
 }
 
-/// A tap: on a piece of the side to move, select it; on another square,
-/// with a piece selected, pick the move; on the selected piece, clear.
+/// A tap: the piece of the side to move, then a square it may go to, then,
+/// for a pawn to the last rank, the piece it becomes.  A tap that gives no
+/// move starts again from itself.
 #[no_mangle]
 pub extern "C" fn ui_tap(vp: i32, vl: i32, sp: i32, sl: i32, _cp: i32, _cl: i32, w: i32, h: i32, x: i32, y: i32) -> i64 {
     let mut o = Out::new(64);
-    let p = match parse(text(vp, vl)) {
+    let p = match rules::position(text(vp, vl)) {
         Some(p) => p,
         None => return o.give(),
     };
-    let size = (w.min(h) as i64 / 8).max(1);
-    let (file, row) = (x as i64 / size, y as i64 / size);
-    if x < 0 || y < 0 || file > 7 || row > 7 {
+    let g = geometry(w, h);
+    let (x, y) = (x as i64, y as i64 - g.top);
+    if x < 0 || y < 0 || x >= 8 * g.size || y >= 8 * g.size {
         return o.give();
     }
-    let sq = (7 - row) * 8 + file;
-    let own = p.cells[sq as usize] / 10 == side_of(&p);
-    let sel = selected(text(sp, sl));
-    if sel < 0 || own {
-        if sq == sel {
-            o.push("sel:");
-        } else if own {
-            o.push("sel:");
+    let sq = (7 - y / g.size) * 8 + x / g.size;
+    let own = |s: i64| p.cells.get(s as usize).map(|&c| c != 0 && c / 10 == p.side).unwrap_or(false);
+    let pick = |o: &mut Out, f: i64, t: i64, k: i64| {
+        o.push("pick:");
+        o.push(&rules::move_text(&Move { from: f, to: t, promotion: k }));
+    };
+    let again = |o: &mut Out| {
+        o.push("sel:");
+        if own(sq) {
             o.int(sq);
         }
-        return o.give();
+    };
+    match selection(text(sp, sl)) {
+        Sel::Piece(f) if sq != f => {
+            if promotes(&p, f, sq) && legal(&p, f, sq, 5) {
+                o.push("sel:");
+                o.int(f);
+                o.push(":");
+                o.int(sq);
+            } else if !promotes(&p, f, sq) && legal(&p, f, sq, 0) {
+                pick(&mut o, f, sq, 0);
+            } else {
+                again(&mut o);
+            }
+        }
+        Sel::Promotion(f, t) => match offered(t).iter().find(|(s, _)| *s == sq) {
+            Some((_, k)) if legal(&p, f, t, *k) => pick(&mut o, f, t, *k),
+            _ => again(&mut o),
+        },
+        Sel::Piece(_) => o.push("sel:"),
+        Sel::None => again(&mut o),
     }
-    let piece = p.cells[sel as usize];
-    let last_rank = if side_of(&p) == 1 { 7 } else { 0 };
-    let promo = if piece % 10 == 1 && sq / 8 == last_rank { 5 } else { 0 };
-    o.push("pick:mv(");
-    o.int(sel);
-    o.push(", ");
-    o.int(sq);
-    o.push(", ");
-    o.int(promo);
-    o.push(")");
     o.give()
 }

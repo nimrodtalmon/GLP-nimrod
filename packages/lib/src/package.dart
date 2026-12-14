@@ -3,7 +3,7 @@
 ///
 /// Layout: the four bytes `GPKG`, a format byte (1), the manifest's length
 /// (four bytes, big-endian) and its canonical JSON, the code's length and the
-/// code (a WebAssembly module, or GLP source in UTF-8).  The developer's
+/// code, a WebAssembly module.  The developer's
 /// signature is not inside: it signs the hash (release.dart).
 library;
 

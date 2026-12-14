@@ -6,8 +6,13 @@ version = 4
 name = "chess-board"
 version = "1.0.0"
 dependencies = [
+ "chess-rules",
  "gpm-rt",
 ]
+
+[[package]]
+name = "chess-rules"
+version = "1.0.0"
 
 [[package]]
 name = "gpm-rt"
