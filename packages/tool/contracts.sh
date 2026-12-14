@@ -42,7 +42,9 @@ ROWS
 UI=../programs/gce/ui
 OUT=$UI
 [ "${1:-}" = "--check" ] && OUT=$(mktemp -d)
-mkdir -p "$OUT/store"
+mkdir -p "$OUT/store/packages"
+# The store holds these packages and no other: a package built again replaces its earlier build.
+[ "${1:-}" = "--check" ] || rm -f "$OUT"/store/packages/*.gpkg
 for PKG in chess-board tens standard-ui; do
   P=$(mktemp -d)
   $DART run bin/gpm.dart pack "test/fixtures/packages/$PKG.json" "test/fixtures/packages/$PKG.wasm" "$P/$PKG.gpkg" > /dev/null

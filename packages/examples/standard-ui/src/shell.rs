@@ -18,6 +18,8 @@
 //!
 //! Slots: the activity of contract `i` is slot `i`; the super-app's own
 //! questions (adding someone, the store) are the slot after the contracts.
+//! Picks: `invite:<contract>:<person>`, an invitation to the contract the
+//! host asks the super-app's program to send.
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
@@ -316,16 +318,19 @@ pub fn layout(world: &Value, sel: &str, settings: &str, w: i64, h: i64) -> Shell
             d.row(y, Mark::Plus, "Get more contracts", "From friends or the store", 0, go("store"));
         }
     } else if let Some(id) = page.strip_prefix("person:") {
+        // As GSA stands, which activities are with whom is not known (the design's gap): the page offers to
+        // start something with the person, an invitation to each contract, which the super-app's program sends.
         let p = people.iter().find(|p| s(&p["id"]) == id);
         let name = p.map(|p| s(&p["name"])).unwrap_or(id);
         title = String::from(name);
         mark = Some((String::from(name), String::from(id), true));
-        y = d.section(y + 4, "Activities");
+        y = d.section(y + 4, "Start something");
         for &i in &order {
             let c = &contracts[i];
-            y = d.row(y, Mark::Icon(s(&c["icon"]), s(&c["id"])), s(&c["name"]), s(&c["line"]), n(&c["waiting"]), go(&format!("act:{}", s(&c["id"]))));
+            y = d.row(y, Mark::Icon(s(&c["icon"]), s(&c["id"])), s(&c["name"]), &format!("Invite {}", name), 0,
+                      format!("pick:invite:{}:{}", s(&c["id"]), id));
         }
-        d.row(y, Mark::Plus, "Start something", &format!("Invite {} to a contract", name), 0, go("add"));
+        let _ = y;
     } else if let Some(id) = page.strip_prefix("contract:") {
         if let Some(i) = contract_of(id) {
             let c = &contracts[i];
