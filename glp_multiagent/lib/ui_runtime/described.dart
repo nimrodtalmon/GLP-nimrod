@@ -28,7 +28,7 @@ import 'pictures.dart';
 import 'qr_code.dart';
 import 'term.dart';
 
-export 'pictures.dart' show Pictures;
+export 'pictures.dart' show Pictures, UiHost;
 
 /// A source of a place: the subject of the screen, whole or the argument at [pos]; a list to pick from, of
 /// everyone or of the values of a predicate's facts; or a field the person fills.
@@ -150,7 +150,7 @@ class UiDescription {
   /// The look of the whole app: `theme`, `shape`, `density`, `home`, `convo`, `questions`, `actions`.
   final Map<String, String> look;
 
-  /// The values the UI style draws as pictures, by name, each its drawing program: "Board IS DRAWN BY chessboard".
+  /// The values the UI style draws by a UI package, by name, each its package: "Board IS DRAWN BY chess-board".
   final Map<String, String> pictures;
 
   /// The numbers the UI style shows as dates, by name: "Day IS A DATE".
@@ -275,7 +275,7 @@ class DescribedUi extends InheritedWidget {
 
   /// Where the app is, as the host names it ([DescribedScreen.where]).
   final List<String> where;
-  /// The drawing programs the UI style names, where the host gives them ([Pictures]).
+  /// The UI packages the UI style names, where the host gives them ([Pictures]).
   final Pictures? pictures;
 
   /// The host's hooks, where it is a device that runs programs ([DescribedHost]).
@@ -342,7 +342,7 @@ class DescribedScreen extends StatefulWidget {
   /// line that says where the person is; empty where the app runs alone.
   final List<String> where;
 
-  /// The drawing programs, where the host gives them: a value the UI style draws is drawn by its program.
+  /// The UI packages, where the host gives them: a value the UI style draws is drawn by its package.
   final Pictures? pictures;
 
   /// The device's hooks, where the host is one ([DescribedHost]).
@@ -2397,8 +2397,8 @@ class _Sheet extends StatefulWidget {
   final GTerm? Function(DeclaredField, String) textValue;
   final bool Function(DescribedWay, Map<int, GTerm>) submit;
 
-  /// The drawing program of a name, where the host gives the programs.
-  final PictureProgram? Function(String) picture;
+  /// The UI package of a name, where the host gives the packages.
+  final UiHost? Function(String) picture;
 
   /// A value's mark before its name in a list to choose from: a person's avatar.
   final Widget Function(GTerm) mark;

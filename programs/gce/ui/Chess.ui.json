@@ -4,7 +4,7 @@
   "theme": "paper"
  },
  "pictures": {
-  "Board": "chessboard"
+  "Board": "chess-board"
  },
  "dates": [
   "Day"
@@ -884,7 +884,7 @@
        "typed": true,
        "look": {
         "as": "picked",
-        "on": "chessboard",
+        "on": "chess-board",
         "from": "Board"
        },
        "name": "Ply"
@@ -930,7 +930,7 @@
        "typed": true,
        "look": {
         "as": "picked",
-        "on": "chessboard",
+        "on": "chess-board",
         "from": "Board"
        },
        "name": "Ply"
