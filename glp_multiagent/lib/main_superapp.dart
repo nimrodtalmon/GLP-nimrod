@@ -36,6 +36,7 @@ import 'dart:io';
 
 import 'app_identity.dart' show installedApp;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:glp_runtime/multiagent/agent_state_store.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -51,6 +52,7 @@ import 'superapp_host.dart';
 import 'ui_runtime/agent_surface.dart';
 import 'ui_runtime/described.dart';
 import 'ui_runtime/look.dart';
+import 'ui_runtime/term.dart';
 import 'ui_runtime/plain_look.dart';
 
 /// The persona's name in the seed of the agent's key pair, made once at the
@@ -139,6 +141,12 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
   /// The app's About page, what this build is and what in it is grassroots (programs/gce/ui/about.txt).
   List<String> _about = const [];
 
+  /// What the person set on this phone alone (grassroots_shell.dart): her own name, the names she gave others,
+  /// her theme; the device's store, listed; and her key.
+  ShellSettings? _settings;
+  String? _storeDir;
+  String _key = '';
+
   /// The mini-apps begun here, once each, when the person first opens one.
   final Set<String> _begun = {};
 
@@ -209,7 +217,9 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
       try {
         _described = describedApps(glp.rootSelfGlp);
         if (glp.storeDir != null) _pictures = Pictures(glp.storeDir!);
-        _standard = _pictures?.of('standard-ui');
+        _storeDir = glp.storeDir;
+        _settings = ShellSettings(File('${(await getApplicationSupportDirectory()).path}/shell.json'));
+        _standard = _pictures?.of(_settings!.theme) ?? _pictures?.of('standard-ui');
         _looks = Looks.readSync(glp.rootSelfGlp);
         final about = File('${File(glp.rootSelfGlp).parent.path}/gce/ui/about.txt');
         if (about.existsSync()) _about = about.readAsLinesSync();
@@ -223,6 +233,7 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
               ? [layerActions(reporter)]
               : const []);
       _net = net;
+      _key = net.key.hex;
       if (debugLogOn) reporter?.setPhone(net.key.hex);
       // The agent's local state is kept across the termination of the app by
       // a store in the app's own directory, which the person does not see
@@ -331,17 +342,25 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
         ];
     return GrassrootsShell(
       standard: standard,
-      world: () => shellWorld('Me', host.ui, apps(), about: _about),
+      world: () {
+        final (pkgs, themes) = storeListing(_storeDir);
+        final st = _settings;
+        return shellWorld(st?.me ?? 'Me', host.ui, apps(),
+            about: _about,
+            key: _key,
+            linkHost: 'https://$invitationHost$invitationPath#',
+            nameOf: st == null ? null : (k) => st.names[k] ?? (k.length > 12 ? '${k.substring(0, 8)}…' : k),
+            packages: pkgs,
+            themes: themes,
+            theme: st?.theme ?? 'standard-ui');
+      },
       slot: (i) {
         final as = apps();
         if (i >= as.length) return _homeSurface(host);
         final a = as[i];
         return describedScreen(_described[a.title], _pictures, AgentSurface(agentId: host.agentId, runtime: a.screen));
       },
-      onPick: (pick) {
-        final r = requestOfPick(pick);
-        if (r != null) requestOf(host.ui, r);
-      },
+      onPick: (pick) => _pick(host, pick),
       onOpen: (i) {
         final as = apps();
         if (i < as.length && as[i].screen.bridge.constructs.isEmpty && _begun.add(as[i].name)) {
@@ -349,6 +368,68 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
         }
       },
     );
+  }
+
+  /// A pick of the standard UI package: a request or an answer to the super-app's program, or the host's own
+  /// (grassroots_shell.dart; the package's picks, packages/examples/standard-ui/src/shell.rs).
+  Future<void> _pick(SuperAppHost host, String pick) async {
+    final i = pick.indexOf(':');
+    final (what, rest) = i < 0 ? (pick, '') : (pick.substring(0, i), pick.substring(i + 1));
+    final st = _settings;
+    switch (what) {
+      case 'invite':
+        final r = requestOfPick(pick);
+        if (r != null) requestOf(host.ui, r);
+      case 'request':
+        requestOf(host.ui, GAtom(rest));
+      case 'answer':
+        final j = rest.indexOf(':');
+        if (j > 0) answerOf(host.ui, int.parse(rest.substring(0, j)), rest.substring(j + 1));
+      case 'copy':
+        await Clipboard.setData(ClipboardData(text: rest));
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Copied')));
+      case 'paste-link':
+        final t = (await Clipboard.getData(Clipboard.kTextPlain))?.text?.trim() ?? '';
+        final uri = Uri.tryParse(t);
+        final link = (uri == null ? null : invitationLinkText(uri)) ?? t;
+        if (link.isNotEmpty) requestOf(host.ui, GStruct('open_link', [GString(link)]));
+      case 'theme':
+        if (st != null && _pictures?.of(rest) != null) {
+          st.theme = rest;
+          st.save();
+          _standard = _pictures!.of(rest);
+        }
+      case 'input':
+        if (st == null) return;
+        final person = rest.startsWith('person:') ? rest.substring(7) : null;
+        final now = person == null ? st.me : (st.names[person] ?? '');
+        final t = await _ask(person == null ? 'Your name' : 'Their name', now);
+        if (t == null) return;
+        if (person == null) {
+          st.me = t.isEmpty ? 'Me' : t;
+        } else if (t.isEmpty) {
+          st.names.remove(person);
+        } else {
+          st.names[person] = t;
+        }
+        st.save();
+    }
+    if (mounted) setState(() {});
+  }
+
+  /// A name the person types, or null where she cancels.
+  Future<String?> _ask(String title, String now) {
+    final c = TextEditingController(text: now);
+    return showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+              title: Text(title),
+              content: TextField(controller: c, autofocus: true, textCapitalization: TextCapitalization.words),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+                TextButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('Save')),
+              ],
+            ));
   }
 
   @override

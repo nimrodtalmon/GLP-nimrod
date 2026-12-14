@@ -13,12 +13,21 @@ class DisplayListPainter extends CustomPainter {
 
   /// The screen's text style, which text is drawn in, at the size and color the package gives.
   final TextStyle textStyle;
-  DisplayListPainter(this.ops, this.textStyle);
+
+  /// The offset of the region that scrolls, where there is one ([ScrollOp]).
+  final int scroll;
+  DisplayListPainter(this.ops, this.textStyle, {this.scroll = 0});
 
   @override
   void paint(Canvas canvas, Size size) {
     for (final o in ops) {
       switch (o) {
+        case ScrollOp(:final x, :final y, :final w, :final h, :final from):
+          canvas.save();
+          canvas.clipRect(Rect.fromLTWH(x.toDouble(), y.toDouble(), w.toDouble(), h.toDouble()));
+          canvas.translate(0, (y - from - scroll.clamp(0, o.most)).toDouble());
+        case EndOp():
+          canvas.restore();
         case RectOp(:final x, :final y, :final w, :final h, :final r, :final fill):
           final rect = Rect.fromLTWH(x.toDouble(), y.toDouble(), w.toDouble(), h.toDouble());
           final paint = Paint()..color = _color(fill);
@@ -54,5 +63,5 @@ class DisplayListPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(DisplayListPainter old) => old.ops != ops;
+  bool shouldRepaint(DisplayListPainter old) => old.ops != ops || old.scroll != scroll;
 }

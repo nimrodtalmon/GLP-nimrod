@@ -9,6 +9,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:glp_packages/glp_packages.dart';
@@ -65,11 +66,145 @@ GTerm? requestOfPick(String pick) {
   return null;
 }
 
+/// The position of the question a view marks, anywhere inside it.
+GList? questionIn(GTerm v) {
+  final p = questionAt(v);
+  if (p != null) return p;
+  final kids = v is GStruct ? v.args : (v is GList ? v.items : const <GTerm>[]);
+  for (final a in kids) {
+    final q = questionIn(a);
+    if (q != null) return q;
+  }
+  return null;
+}
+
+/// The person's answer [value] to the question open on [home] as construct [id] (home.vglp: yes or no on a
+/// friend's request and on an approval, befriend on a person nearby, introduce on two friends).  False where
+/// no such question is open.
+bool answerOf(UiRuntime home, int id, String value) {
+  final c = home.bridge.construct(id);
+  final q = c == null ? null : questionIn(c.view);
+  if (c == null || q == null) return false;
+  home.bridge.grant(id, q, GAtom(value));
+  return true;
+}
+
+/// What home asks of the person, from the questions open on it (home.vglp): `asks`, a friend's request and
+/// the approvals, each with its words and its answers; `nearby`, the persons nearby whom she may befriend;
+/// `introduce`, the two friends she may introduce; and `link`, the last invitation link made, as an address
+/// (GNA, Section 6).
+Map<String, Object> homeAsks(UiRuntime home, String Function(String key) name, {String? linkHost}) {
+  String key(GTerm t) => displayText(t);
+  final asks = <Map<String, Object>>[], nearby = <Map<String, Object>>[], introduce = <Map<String, Object>>[];
+  for (final c in home.bridge.constructs) {
+    if (c.id == 0 || questionIn(c.view) == null) continue;
+    final (f, xs) = ctorArgs(c.view);
+    if (f == 'from' && xs.isNotEmpty) {
+      final k = key(xs[0]);
+      asks.add({'cid': '${c.id}', 'who': k, 'name': name(k), 'text': '${name(k)} wants to be your friend.', 'answers': ['yes', 'no']});
+    } else if (f == 'approval' && xs.length >= 2 && xs[1] is GList) {
+      var who = '';
+      final words = StringBuffer();
+      for (final w in (xs[1] as GList).items) {
+        final (g, ys) = ctorArgs(w);
+        if (g == 'person' && ys.length == 1) {
+          final k = key(ys.single);
+          if (who.isEmpty) who = k;
+          words.write(name(k));
+        } else if (g == 'text' && ys.length == 1) {
+          words.write(displayText(ys.single));
+        }
+      }
+      asks.add({'cid': '${c.id}', 'who': who, 'name': name(who), 'text': words.toString().trim(), 'answers': ['yes', 'no']});
+    } else if (f == 'nearby' && xs.isNotEmpty) {
+      final k = key(xs[0]);
+      nearby.add({'cid': '${c.id}', 'id': k, 'name': name(k)});
+    } else if (f == 'introduction' && xs.length >= 2) {
+      final a = key(xs[0]), b = key(xs[1]);
+      introduce.add({'cid': '${c.id}', 'a': a, 'name': name(a), 'text': '${name(a)} and ${name(b)}'});
+    }
+  }
+  var link = '';
+  final v = home.bridge.construct(0)?.view;
+  if (v is GList) {
+    for (final m in v.items) {
+      final args = ctorArgs(m).$2;
+      if (args.length < 3) continue;
+      final (f, xs) = ctorArgs(args[2]);
+      if (f == 'invitation' && xs.length == 1) {
+        final t = displayText(xs.single);
+        link = linkHost == null ? t : '$linkHost${Uri.encodeComponent(t)}';
+      }
+    }
+  }
+  return {'asks': asks, 'nearby': nearby, 'introduce': introduce, 'link': link};
+}
+
+/// What the person set on this phone alone, which no one else sees and the agent does not read: the name she
+/// sees for herself, the names she gave the persons she knows, and the theme, a UI package that draws the
+/// app's screens.  Kept in a file of the app's own directory.
+class ShellSettings {
+  final File file;
+  String me = 'Me';
+  String theme = 'standard-ui';
+  final Map<String, String> names = {};
+  ShellSettings(this.file) {
+    try {
+      final j = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
+      me = j['me'] as String? ?? me;
+      theme = j['theme'] as String? ?? theme;
+      names.addAll((j['names'] as Map<String, dynamic>? ?? const {}).cast<String, String>());
+    } catch (_) {}
+  }
+  void save() {
+    try {
+      file.parent.createSync(recursive: true);
+      file.writeAsStringSync(jsonEncode({'me': me, 'theme': theme, 'names': names}));
+    } catch (_) {}
+  }
+}
+
+/// The packages of the device's store, as the shell lists them, and its themes: the UI packages that draw the
+/// app's screens.
+(List<Map<String, Object>>, List<Map<String, Object>>) storeListing(String? storeDir) {
+  final pkgs = <Map<String, Object>>[], themes = <Map<String, Object>>[];
+  if (storeDir == null) return (pkgs, themes);
+  final all = PackageStore(Directory(storeDir)).all()..sort((a, b) => a.manifest.name.compareTo(b.manifest.name));
+  for (final p in all) {
+    final m = p.manifest;
+    final ui = m.kind == PackageKind.ui;
+    pkgs.add({
+      'name': m.name,
+      'version': m.version.toString(),
+      'kind': ui ? 'ui' : 'logic',
+      'what': ui ? 'draws ${m.draws}' : '${m.functions.length} functions',
+      'hash': p.hash,
+      'size': '${(p.bytes.length / 1024).ceil()} KB',
+    });
+    if (ui && m.draws == 'Screen') {
+      final stem = m.name.endsWith('-ui') ? m.name.substring(0, m.name.length - 3) : m.name;
+      themes.add({'name': m.name, 'title': stem.isEmpty ? m.name : stem[0].toUpperCase() + stem.substring(1)});
+    }
+  }
+  return (pkgs, themes);
+}
+
 /// The person's world, the value the standard UI package draws the shell from.
 String shellWorld(String me, UiRuntime home, List<ShellApp> apps,
-    {String Function(String key)? nameOf, List<String> about = const []}) {
+    {String Function(String key)? nameOf,
+    List<String> about = const [],
+    String key = '',
+    String? linkHost,
+    List<Map<String, Object>> themes = const [],
+    String theme = '',
+    List<Map<String, Object>> packages = const []}) {
   String name(String k) => nameOf?.call(k) ?? (k.length > 12 ? '${k.substring(0, 8)}…' : k);
+  final asked = homeAsks(home, name, linkHost: linkHost);
   return jsonEncode({
+    'key': key,
+    'themes': themes,
+    'theme': theme,
+    'packages': packages,
     'kind': 'shell',
     'me': me,
     'people': [
@@ -89,7 +224,7 @@ String shellWorld(String me, UiRuntime home, List<ShellApp> apps,
           },
         }
     ],
-    'home': {'waiting': waitingOn(home)},
+    'home': {...asked, 'waiting': (asked['asks'] as List).length},
     if (about.isNotEmpty) 'about': about,
   });
 }
@@ -125,16 +260,23 @@ class GrassrootsShell extends StatefulWidget {
 class _GrassrootsShellState extends State<GrassrootsShell> {
   String _at = 'home';
 
+  /// How far the page is scrolled, where it scrolls; a new page starts at its top.
+  int _scroll = 0;
+  int _most = 0;
+
   void _tap(String world, int w, int h, Offset p) {
     final TapResult r;
     try {
-      r = widget.standard.tap(world, _at, w, h, p.dx.floor(), p.dy.floor(), style: widget.style);
+      r = widget.standard.tap(world, _at, w, h, p.dx.floor(), p.dy.floor(), style: widget.style, scroll: _scroll);
     } on Exception {
       return;
     }
     switch (r) {
       case TapSelect(:final selection):
-        setState(() => _at = selection.isEmpty ? 'home' : selection);
+        setState(() {
+          _at = selection.isEmpty ? 'home' : selection;
+          _scroll = 0;
+        });
       case TapPick(:final value):
         widget.onPick?.call(value);
       case TapNothing() || TapSlot():
@@ -154,6 +296,8 @@ class _GrassrootsShellState extends State<GrassrootsShell> {
       } on Exception {
         ops = const [];
       }
+      _most = scrollOf(ops)?.most ?? 0;
+      if (_scroll > _most) _scroll = _most;
       final slots = ops.whereType<SlotOp>().toList();
       for (final s in slots) {
         WidgetsBinding.instance.addPostFrameCallback((_) => widget.onOpen?.call(s.index));
@@ -164,7 +308,10 @@ class _GrassrootsShellState extends State<GrassrootsShell> {
             key: const ValueKey('shell'),
             behavior: HitTestBehavior.opaque,
             onTapUp: (d) => _tap(world, w, h, d.localPosition),
-            child: CustomPaint(painter: DisplayListPainter(ops, text)),
+            onVerticalDragUpdate: _most == 0
+                ? null
+                : (d) => setState(() => _scroll = (_scroll - d.delta.dy.round()).clamp(0, _most)),
+            child: CustomPaint(painter: DisplayListPainter(ops, text, scroll: _scroll)),
           ),
         ),
         for (final s in slots)
