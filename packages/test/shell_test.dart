@@ -22,6 +22,7 @@ final world = jsonEncode({
     {'id': 'chess', 'name': 'Chess', 'icon': '♟', 'waiting': 1, 'line': '1 question waits for you'},
   ],
   'home': {'waiting': 0},
+  'about': ['About this app', 'This is a test build.', 'What is grassroots here', 'Your phone runs your own agent.'],
 });
 
 void main() {
@@ -71,6 +72,11 @@ void main() {
     expect(texts('contracts/contract:chess'), containsAll(['Chess', 'contract']));
     final add = ui.draw(world, 'people/add', w, h).whereType<SlotOp>().single;
     expect(add.index, 2);
+  });
+
+  test('the About page, from Home: its title, headings, and paragraphs', () {
+    expect(tap('', w - 30, 32), 'sel:home/about');
+    expect(texts('home/about'), containsAll(['About this app', 'WHAT IS GRASSROOTS HERE', 'This is a test build.']));
   });
 
   test('the tabs the style keeps', () {

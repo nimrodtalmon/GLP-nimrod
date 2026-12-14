@@ -66,7 +66,8 @@ GTerm? requestOfPick(String pick) {
 }
 
 /// The person's world, the value the standard UI package draws the shell from.
-String shellWorld(String me, UiRuntime home, List<ShellApp> apps, {String Function(String key)? nameOf}) {
+String shellWorld(String me, UiRuntime home, List<ShellApp> apps,
+    {String Function(String key)? nameOf, List<String> about = const []}) {
   String name(String k) => nameOf?.call(k) ?? (k.length > 12 ? '${k.substring(0, 8)}…' : k);
   return jsonEncode({
     'kind': 'shell',
@@ -89,6 +90,7 @@ String shellWorld(String me, UiRuntime home, List<ShellApp> apps, {String Functi
         }
     ],
     'home': {'waiting': waitingOn(home)},
+    if (about.isNotEmpty) 'about': about,
   });
 }
 
