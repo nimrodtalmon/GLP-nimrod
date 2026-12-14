@@ -64,6 +64,10 @@ const P: Palette = Palette {
     line: "#e0d7c6", acc: "#b5542d", red: "#c0392b", on_acc: "#ffffff",
 };
 
+/// The layout: the tabs at the foot (the standard), or, with the feature `grid`, a home of app tiles and people,
+/// as a phone's own home screen, and no bar.
+const GRID: bool = cfg!(feature = "grid");
+
 const BG: &str = P.bg;
 const SURF: &str = P.surf;
 const SURF2: &str = P.surf2;
@@ -292,13 +296,13 @@ pub fn layout(world: &Value, sel: &str, settings: &str, w: i64, h: i64) -> Shell
 
     d.rect(0, 0, w, h, BG);
     let body = HEAD;
-    let foot = h - BAR;
+    let foot = if GRID { h } else { h - BAR };
 
     // The page.
     let contract_of = |id: &str| contracts.iter().position(|c| s(&c["id"]) == id);
     // A page of the shell's own scrolls: it is drawn below the screen, from h on, and seen through the window
     // between the head and the bar (the display list's scroll region).  A page that is a slot does not.
-    let scrolls = !(page.starts_with("act:") || page == "more" || page == "store");
+    let scrolls = !page.starts_with("act:");
     let si = d.ops.len();
     if scrolls {
         d.ops.push(Value::Null);
@@ -312,7 +316,68 @@ pub fn layout(world: &Value, sel: &str, settings: &str, w: i64, h: i64) -> Shell
     let slot = |d: &mut Draw, i: usize, y: i64| {
         d.ops.push(json!({"op": "slot", "index": i, "x": 0, "y": y, "w": w, "h": foot - y}));
     };
-    if page == "home" {
+    if page == "home" && GRID {
+        title = String::from("Grassroots");
+        mark = Some((String::from(me), String::from(s(&world["key"])), true));
+        y += 12;
+        d.bold(16, y + 16, 22, INK, &format!("Hello, {}", me));
+        y += 40;
+        if waiting_all > 0 {
+            let words = if waiting_all == 1 { String::from("1 thing waits for you") } else { format!("{} things wait for you", waiting_all) };
+            d.round(16, y, w - 32, 44, 22, ACC);
+            d.text(w / 2, y + 22, 15, ON_ACC, &words);
+            let to = if home_waiting > 0 { go("add") } else {
+                let i = order[0];
+                go(&format!("act:{}", s(&contracts[i]["id"])))
+            };
+            d.hit(16, y, w - 32, 44, to);
+            y += 56;
+        }
+        let cols = 4;
+        let tw = (w - 32) / cols;
+        y = d.section(y, "Apps");
+        let mut k = 0;
+        for i in 0..=contracts.len() {
+            let x = 16 + (k % cols) * tw;
+            let ty = y + (k / cols) * 96;
+            let cx = x + tw / 2;
+            if i < contracts.len() {
+                let c = &contracts[i];
+                d.round(cx - 30, ty, 60, 60, 16, colour(s(&c["id"])));
+                d.text(cx, ty + 30, 28, "#ffffff", s(&c["icon"]));
+                d.text(cx, ty + 76, 12, INK, s(&c["name"]));
+                d.badge(cx + 28, ty + 2, n(&c["waiting"]));
+                d.hit(x, ty, tw, 92, go(&format!("act:{}", s(&c["id"]))));
+            } else {
+                d.round(cx - 30, ty, 60, 60, 16, SURF2);
+                d.text(cx, ty + 30, 30, ACC, "+");
+                d.text(cx, ty + 76, 12, MUT, "Get more");
+                d.hit(x, ty, tw, 92, go("store"));
+            }
+            k += 1;
+        }
+        y += ((k + cols - 1) / cols) * 96 + 8;
+        y = d.section(y, "People");
+        let mut k = 0;
+        for i in 0..=people.len() {
+            let x = 16 + (k % cols) * tw;
+            let ty = y + (k / cols) * 96;
+            let cx = x + tw / 2;
+            if i < people.len() {
+                let p = &people[i];
+                d.avatar(cx, ty + 30, 30, s(&p["name"]), s(&p["id"]));
+                d.text(cx, ty + 76, 12, INK, s(&p["name"]));
+                d.hit(x, ty, tw, 92, go(&format!("person:{}", s(&p["id"]))));
+            } else {
+                d.circle(cx, ty + 30, 30, SURF2);
+                d.text(cx, ty + 30, 30, ACC, "+");
+                d.text(cx, ty + 76, 12, MUT, "Add");
+                d.badge(cx + 26, ty + 6, home_waiting);
+                d.hit(x, ty, tw, 92, go("add"));
+            }
+            k += 1;
+        }
+    } else if page == "home" {
         title = String::from(me);
         mark = Some((String::from(me), String::from(me), true));
         d.rect(0, y, w, 8, BG);
@@ -433,7 +498,7 @@ pub fn layout(world: &Value, sel: &str, settings: &str, w: i64, h: i64) -> Shell
         y += 144;
         let themes = world["themes"].as_array().cloned().unwrap_or_default();
         if themes.len() > 1 {
-            y = d.section(y, "Look");
+            y = d.section(y, "Look and layout");
             for t in &themes {
                 let on = s(&t["name"]) == s(&world["theme"]);
                 d.rect(0, y, w, 52, SURF);
@@ -563,9 +628,51 @@ pub fn layout(world: &Value, sel: &str, settings: &str, w: i64, h: i64) -> Shell
         }
         y += 8;
         d.row(y, Mark::Plus, "More", "Trust a compiler, install, the directory", 0, go("more"));
-    } else if page == "more" || page == "store" {
-        title = String::from(if page == "more" { "More" } else { "Get more contracts" });
-        slot(&mut d, contracts.len(), body);
+    } else if page == "store" {
+        title = String::from("Get more contracts");
+        y = d.para(16, y + 20, w - 32, 13, MUT, "Apps this phone carries, each a contract compiled and certified. Getting one trusts the compiler that certified it.") + 4;
+        let cat = world["catalog"].as_array().cloned().unwrap_or_default();
+        for c in &cat {
+            let top = y;
+            let id = s(&c["name"]);
+            let installed = c["installed"].as_bool().unwrap_or(false);
+            y = d.row(y, Mark::Icon(s(&c["icon"]), id), s(&c["title"]), s(&c["line"]), 0, String::new());
+            if installed {
+                d.action(top, "Open", format!("sel:{}", format!("{}/act:{}", here, id)), false);
+            } else {
+                d.action(top, "Get", format!("pick:get:{}", id), true);
+            }
+        }
+    } else if page == "more" {
+        title = String::from("More");
+        y = d.section(y + 4, "The directory");
+        y = d.para(16, y, w - 32, 13, MUT, "List yourself so that people can find you by your email.") + 4;
+        let top = y;
+        y = d.row(y, Mark::Plus, "List me", "By email and name", 0, String::from("pick:ask:list:Email/t,Name/t"));
+        d.action(top, "List", String::from("pick:ask:list:Email/t,Name/t"), true);
+        let top = y;
+        y = d.row(y, Mark::Plus, "List me, unlisted", "Found only by those who know your email", 0, String::from("pick:ask:list_unlisted:Email/t,Name/t"));
+        d.action(top, "List", String::from("pick:ask:list_unlisted:Email/t,Name/t"), false);
+        let top = y;
+        y = d.row(y, Mark::Plus, "Unlist me", "Leave the directory", 0, String::from("pick:request:unlist"));
+        d.action(top, "Unlist", String::from("pick:request:unlist"), false);
+        y = d.section(y + 8, "Advanced");
+        let top = y;
+        y = d.row(y, Mark::Plus, "Trust a compiler", "By its key", 0, String::from("pick:ask:trust:Compiler key/k"));
+        d.action(top, "Trust", String::from("pick:ask:trust:Compiler key/k"), false);
+        let top = y;
+        y = d.row(y, Mark::Plus, "Install from a file", "A certified program beside the app", 0, String::from("pick:ask:install:Name/k,File/t"));
+        d.action(top, "Install", String::from("pick:ask:install:Name/k,File/t"), false);
+        let top = y;
+        y = d.row(y, Mark::Plus, "Get to know someone", "By their key, no friendship", 0, String::from("pick:ask:acquaint:Key/k"));
+        d.action(top, "Ask", String::from("pick:ask:acquaint:Key/k"), false);
+        let notes = world["home"]["notes"].as_array().cloned().unwrap_or_default();
+        if !notes.is_empty() {
+            y = d.section(y + 8, "Lately");
+            for t in &notes {
+                y = d.para(16, y + 4, w - 32, 13, INK, s(t)) + 4;
+            }
+        }
     }
 
     if scrolls {
@@ -625,6 +732,9 @@ pub fn layout(world: &Value, sel: &str, settings: &str, w: i64, h: i64) -> Shell
 
     // The bar at the foot: Home and the tabs kept, the one she is on marked,
     // a dot where something waits.
+    if GRID {
+        return Shell { ops: d.ops, hits: d.hits };
+    }
     d.rect(0, foot, w, BAR, SURF);
     d.line(0, foot, w, foot);
     let all: Vec<&str> = core::iter::once("home").chain(kept.iter().map(|t| t.as_str())).collect();

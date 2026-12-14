@@ -1,0 +1,6 @@
+[
+  {"name": "friendship", "file": "gsg.glpw", "title": "Friendship", "line": "Become friends, and introduce friends"},
+  {"name": "groups", "file": "gsn.glpw", "title": "Groups", "line": "Talk in groups of friends"},
+  {"name": "coins", "file": "currency.glpw", "title": "Coins", "line": "Your own coins, paid between friends"},
+  {"name": "chess", "file": "chess.glpw", "title": "Chess", "line": "Play chess with a friend"}
+]

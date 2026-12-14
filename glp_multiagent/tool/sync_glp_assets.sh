@@ -107,7 +107,7 @@ fi
 # screens from its description where it carries one (superapp_apps.dart); and
 # the app's About page, what this build is and what in it is grassroots
 # (grassroots_shell.dart).
-for f in "$SRC"/gce/ui/*.ui.json "$SRC"/gce/ui/about.txt; do
+for f in "$SRC"/gce/ui/*.ui.json "$SRC"/gce/ui/about.txt "$SRC"/gce/ui/catalog.json; do
   [ -f "$f" ] && stage "${f#"$SRC"/}"
 done
 
