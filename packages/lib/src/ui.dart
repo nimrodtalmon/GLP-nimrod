@@ -1,12 +1,12 @@
-/// View packages: personal packages that draw a value of one kind on a
-/// canvas and turn a person's taps into a value of that kind.
+/// UI packages: personal packages that draw a value of one type on a
+/// canvas and turn a person's taps into a value of a type.
 ///
 /// A view is a pure function, run in a fresh instance on each call: it is
 /// given the value, the selection so far (text it chose itself, empty at the
-/// start), and the canvas size; `view_draw` returns a display list, and
-/// `view_tap` returns what a tap at (x, y) does: nothing (empty text), a new
+/// start), and the canvas size; `ui_draw` returns a display list, and
+/// `ui_tap` returns what a tap at (x, y) does: nothing (empty text), a new
 /// selection (`sel:` and the selection) or a pick (`pick:` and the value).
-/// The host draws display lists with its own widgets; the view never reaches
+/// The host draws display lists with its own widgets; the UI package never reaches
 /// the screen, the network or the GLP program.
 library;
 
@@ -51,6 +51,13 @@ sealed class DrawOp {
         return CircleOp(n('x'), n('y'), n('r'), color('fill'));
       case 'line':
         return LineOp(n('x1'), n('y1'), n('x2'), n('y2'), color('stroke'), n('width'));
+      case 'button':
+        final l = j['label'];
+        final id = j['id'];
+        if (l is! String || id is! String) throw DisplayListError('a button has an id and a label');
+        return ButtonOp(id, l, n('x'), n('y'), n('w'), n('h'), n('primary') == 1, n('enabled') == 1);
+      case 'slot':
+        return SlotOp(n('index'), n('x'), n('y'), n('w'), n('h'));
       case 'text':
         final t = j['text'];
         if (t is! String) throw DisplayListError('text is not a string');
@@ -77,6 +84,22 @@ class LineOp extends DrawOp {
   final int x1, y1, x2, y2, width;
   final String stroke;
   const LineOp(this.x1, this.y1, this.x2, this.y2, this.stroke, this.width);
+}
+
+/// A button, a widget the host draws with the phone's own button: its label,
+/// whether it is the screen's primary action, and whether it can be tapped.
+class ButtonOp extends DrawOp {
+  final String id, label;
+  final int x, y, w, h;
+  final bool primary, enabled;
+  const ButtonOp(this.id, this.label, this.x, this.y, this.w, this.h, this.primary, this.enabled);
+}
+
+/// A slot of a screen: the place where the value [index] of the screen is
+/// drawn, by the UI package its type names (ScreenHost).
+class SlotOp extends DrawOp {
+  final int index, x, y, w, h;
+  const SlotOp(this.index, this.x, this.y, this.w, this.h);
 }
 
 /// Text centered on (x, y).
@@ -118,6 +141,15 @@ String toSvg(List<DrawOp> ops, int width, int height) {
           '<line x1="${o.x1}" y1="${o.y1}" x2="${o.x2}" y2="${o.y2}" '
           'stroke="${o.stroke}" stroke-width="${o.width}"/>',
         );
+      case ButtonOp():
+        final fill = o.primary ? '#2f6fdb' : '#ffffff';
+        final ink = o.primary ? '#ffffff' : (o.enabled ? '#2f6fdb' : '#9a9a9a');
+        b.write('<rect x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" rx="10" fill="$fill" '
+            'stroke="#d0d0d0" stroke-width="1" opacity="${o.enabled || o.id == 'menu' ? 1 : 0.6}"/>');
+        b.write('<text x="${o.x + o.w ~/ 2}" y="${o.y + o.h ~/ 2}" font-size="16" fill="$ink" '
+            'text-anchor="middle" dominant-baseline="central" font-family="sans-serif">${esc(o.label)}</text>');
+      case SlotOp():
+        b.write('<rect x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" fill="none" stroke="#d0d0d0"/>');
       case TextOp():
         b.write(
           '<text x="${o.x}" y="${o.y}" font-size="${o.size}" fill="${o.fill}" '
@@ -147,22 +179,28 @@ class TapPick extends TapResult {
   const TapPick(this.value);
 }
 
-class ViewHost {
+/// A tap on a slot of a screen, at (x, y) within it, a square of [side].
+class TapSlot extends TapResult {
+  final int index, x, y, side;
+  const TapSlot(this.index, this.x, this.y, this.side);
+}
+
+class UiHost {
   final Package package;
   final WasmModule _module;
   final CoreSettings settings;
 
-  ViewHost(this.package, {this.settings = const CoreSettings(fuelPerCall: 20000000)})
+  UiHost(this.package, {this.settings = const CoreSettings(fuelPerCall: 20000000)})
     : _module = checkProfile(package.manifest, package.code) {
-    if (package.manifest.kind != PackageKind.view) {
-      throw PackageCallError('${package.manifest.name} is not a view package');
+    if (package.manifest.kind != PackageKind.ui) {
+      throw PackageCallError('${package.manifest.name} is not a UI package');
     }
   }
 
-  /// The kind the view draws, `package.Kind`.
+  /// The type the UI package draws, `package.Type`.
   String get draws => package.manifest.draws!;
 
-  /// The kind its taps pick.
+  /// The type its taps pick.
   String get picks => package.manifest.picks ?? draws;
 
   WasmInstance _fresh() => WasmInstance.instantiate(
@@ -172,16 +210,19 @@ class ViewHost {
     fuel: settings.fuelPerCall,
   );
 
-  String _run(String fn, String value, String selection, List<int> rest) {
+  String _run(String fn, String value, String selection, String style, List<int> rest) {
     try {
       final inst = _fresh();
       final v = placeText(inst, value, settings.fuelPerCall);
       final s = placeText(inst, selection, settings.fuelPerCall);
+      final c = placeText(inst, style, settings.fuelPerCall);
       final out = inst.invoke(fn, [
         v,
         _len(value),
         s,
         _len(selection),
+        c,
+        _len(style),
         ...rest,
       ], fuel: settings.fuelPerCall);
       return readText(inst, out.single);
@@ -190,15 +231,22 @@ class ViewHost {
     }
   }
 
-  List<DrawOp> draw(String value, String selection, int width, int height) =>
-      parseDisplayList(_run('view_draw', value, selection, [width, height]));
+  /// The display list of [value], with the selection so far and the
+  /// package's settings, [style], the lines of the app's UI style.
+  List<DrawOp> draw(String value, String selection, int width, int height, {String style = ''}) =>
+      parseDisplayList(_run('ui_draw', value, selection, style, [width, height]));
 
-  TapResult tap(String value, String selection, int width, int height, int x, int y) {
-    final r = _run('view_tap', value, selection, [width, height, x, y]);
+  TapResult tap(String value, String selection, int width, int height, int x, int y,
+      {String style = ''}) {
+    final r = _run('ui_tap', value, selection, style, [width, height, x, y]);
     if (r.isEmpty) return const TapNothing();
     if (r.startsWith('sel:')) return TapSelect(r.substring(4));
     if (r.startsWith('pick:')) return TapPick(r.substring(5));
-    throw PackageCallError('${package.manifest.name}.view_tap returned "$r"');
+    if (r.startsWith('slot:')) {
+      final p = r.substring(5).split(':').map(int.parse).toList();
+      return TapSlot(p[0], p[1], p[2], p[3]);
+    }
+    throw PackageCallError('${package.manifest.name}.ui_tap returned "$r"');
   }
 }
 

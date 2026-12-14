@@ -1,4 +1,4 @@
-//! A type package with one kind, `Vector`, whose values are text: integers
+//! A logic package with one kind, `Vector`, whose values are text: integers
 //! separated by commas ("3,4"), and three functions on it.  Integers only in
 //! the kind, so that its values print the same everywhere; reals only where
 //! a function's result is a measure (the norm).

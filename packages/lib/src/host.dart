@@ -1,6 +1,6 @@
 /// The package host: the third channel of the GLP virtual machine, beside the
 /// screen and the network.  The VM asks it to call a function of a type
-/// package pinned in the program's lock; the host finds the package by its
+/// package pinned in the program's package map; the host finds the package by its
 /// hash, runs the function in a fresh instance with a fixed amount of fuel,
 /// and returns its value or fails, the same on every device.
 library;
@@ -8,7 +8,7 @@ library;
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'lock.dart';
+import 'package_map.dart';
 import 'manifest.dart';
 import 'package.dart';
 import 'profile.dart';
@@ -27,9 +27,9 @@ class PackageCallError implements Exception {
   String toString() => 'PackageCallError: $message';
 }
 
-/// The settings the core fixes for every type package, so that a call costs
+/// The settings the core fixes for every logic package, so that a call costs
 /// and does the same everywhere; they belong to the core version that the
-/// lock names.
+/// package map names.
 class CoreSettings {
   final int fuelPerCall;
   final int maxPages;
@@ -46,26 +46,31 @@ class _Loaded {
 
 class PackageHost {
   final PackageStore store;
-  final Lock lock;
+  final PackageMap map;
   final CoreSettings settings;
   final Map<String, _Loaded> _loaded = {};
 
   /// The core version this host implements.
   static const coreVersion = '1';
 
-  PackageHost(this.store, this.lock, {this.settings = CoreSettings.v1}) {
-    if (lock.core != coreVersion) {
+  PackageHost(this.store, this.map, {this.settings = CoreSettings.v1}) {
+    if (map.core != coreVersion) {
       throw PackageCallError(
-        'the program was compiled for core ${lock.core}; this is core $coreVersion',
+        'the program was compiled for core ${map.core}; this is core $coreVersion',
       );
+    }
+    // A program runs only where every package its map pins is installed.
+    final missing = map.packages.where((p) => !store.has(p.hash)).map((p) => p.name).toList();
+    if (missing.isNotEmpty) {
+      throw PackageCallError('packages not installed: ${missing.join(', ')}');
     }
   }
 
   _Loaded _load(String name) {
     final cached = _loaded[name];
     if (cached != null) return cached;
-    final pin = lock[name];
-    if (pin == null) throw PackageCallError('$name is not in the program\'s lock');
+    final pin = map[name];
+    if (pin == null) throw PackageCallError('$name is not in the program\'s package map');
     final Package p;
     try {
       p = store.get(pin.hash);
@@ -75,7 +80,7 @@ class PackageHost {
     if (p.manifest.name != name || p.manifest.version != pin.version) {
       throw PackageCallError('package ${pin.hash} is not $name ${pin.version}');
     }
-    if (p.manifest.kind != PackageKind.type) throw PackageCallError('$name is not a type package');
+    if (p.manifest.kind != PackageKind.logic) throw PackageCallError('$name is not a logic package');
     if (p.manifest.language != PackageLanguage.wasm) {
       throw PackageCallError(
         '$name is a GLP package: the compiler links it, the host does not run it',
@@ -85,20 +90,41 @@ class PackageHost {
     return _loaded[name] = l;
   }
 
-  /// Calls [function] of the type package [package] with [args]: an `int`
+  /// Calls [function] of the logic package [package] with [args]: an `int`
   /// for an `Integer`, a `double` for a `Real`, a `String` for a `String` or
-  /// a kind.  Returns one Dart value for each declared result.
+  /// a declared type.  Returns one Dart value for each declared result.
   List<Object> call(String package, String function, List<Object> args) {
     final l = _load(package);
     final decl = l.manifest.functions.where((f) => f.name == function).firstOrNull;
     if (decl == null) throw PackageCallError('$package has no function $function');
+    // A logic package's function is pure, its value fixed by its arguments, so
+    // a value once computed is kept: the platform asks the same call many
+    // times, once for each role that checks a condition.  A call with no
+    // value is not kept, and fails again the same way.
+    final key = jsonEncode([package, function, args]);
+    final hit = _cache.remove(key);
+    if (hit != null) {
+      _cache[key] = hit;
+      lastCached = true;
+      return hit;
+    }
     final r = callIn(l.module, decl, args, settings);
     lastFuel = r.fuel;
+    lastCached = false;
+    _cache[key] = r.values;
+    if (_cache.length > cacheSize) _cache.remove(_cache.keys.first);
     return r.values;
   }
 
-  /// The fuel the last call spent.
+  /// The values kept, the most recently used last.
+  final Map<String, List<Object>> _cache = {};
+
+  /// How many values are kept.
+  static const cacheSize = 4096;
+
+  /// The fuel the last call spent, and whether its value was kept from before.
   int lastFuel = 0;
+  bool lastCached = false;
 }
 
 /// Runs [decl] of [module] in a fresh instance: no state survives from one

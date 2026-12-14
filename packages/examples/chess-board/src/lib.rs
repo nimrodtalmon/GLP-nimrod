@@ -1,11 +1,11 @@
-//! A view package for chess: it draws a position of the chess type package
+//! A UI package for chess: it draws a position of the chess logic package
 //! as a board and picks a move with two taps, the piece and its square.
 //!
 //! A position is the text Chess-functions.glp prints (programs/gce/chess):
 //! `pos([c0, ..., c63], Side, cas(..), EnPassant, HalfMoves, Keys, Plies)`,
 //! square 0 = a1 and 63 = h8, a cell 0 or colour*10 + kind (colour 1 white,
 //! 2 black; kind 1 pawn .. 6 king).  A move is `mv(From, To, Promotion)`.
-//! The view does not judge legality: the contract does, by the type package.
+//! The view does not judge legality: the contract does, by the logic package.
 #![no_std]
 
 use gpm_rt::{text, Out};
@@ -115,7 +115,7 @@ fn label_in(o: &mut Out, x: i64, y: i64, size: i64, fill: &str, t: &str) {
 
 /// The board, white at the bottom, the selected square marked.
 #[no_mangle]
-pub extern "C" fn view_draw(vp: i32, vl: i32, sp: i32, sl: i32, w: i32, h: i32) -> i64 {
+pub extern "C" fn ui_draw(vp: i32, vl: i32, sp: i32, sl: i32, _cp: i32, _cl: i32, w: i32, h: i32) -> i64 {
     let mut o = Out::new(16384);
     o.push("[");
     let size = (w.min(h) as i64 / 8).max(1);
@@ -160,7 +160,7 @@ pub extern "C" fn view_draw(vp: i32, vl: i32, sp: i32, sl: i32, w: i32, h: i32) 
 /// A tap: on a piece of the side to move, select it; on another square,
 /// with a piece selected, pick the move; on the selected piece, clear.
 #[no_mangle]
-pub extern "C" fn view_tap(vp: i32, vl: i32, sp: i32, sl: i32, w: i32, h: i32, x: i32, y: i32) -> i64 {
+pub extern "C" fn ui_tap(vp: i32, vl: i32, sp: i32, sl: i32, _cp: i32, _cl: i32, w: i32, h: i32, x: i32, y: i32) -> i64 {
     let mut o = Out::new(64);
     let p = match parse(text(vp, vl)) {
         Some(p) => p,

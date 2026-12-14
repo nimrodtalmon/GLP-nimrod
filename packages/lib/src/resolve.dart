@@ -6,7 +6,7 @@
 /// whatever newer versions exist, and needs no solver and no registry.
 library;
 
-import 'lock.dart';
+import 'package_map.dart';
 import 'manifest.dart';
 
 class ResolveError implements Exception {
@@ -26,11 +26,11 @@ class Resolution {
   const Resolution(this.versions, this.hashes);
 }
 
-/// Resolves [requires].  With [pinned] (a program's lock), a package it pins
+/// Resolves [requires].  With [pinned] (a program's package map), a package it pins
 /// is taken at its pinned version and hash, and a requirement of a newer
-/// version than pinned is an error: a person's view cannot raise the
-/// version of a type package that everyone in the contract shares.
-Resolution resolve(List<Requirement> requires, Catalog catalog, {Lock? pinned}) {
+/// version than pinned is an error: a person's UI package cannot raise the
+/// version of a logic package that everyone in the contract shares.
+Resolution resolve(List<Requirement> requires, Catalog catalog, {PackageMap? pinned}) {
   final best = <String, Version>{};
   final visited = <String>{};
   final queue = <Requirement>[...requires];
@@ -81,17 +81,17 @@ Resolution resolve(List<Requirement> requires, Catalog catalog, {Lock? pinned}) 
   return Resolution(best, hashes);
 }
 
-/// The lock of a program that requires [requires] of type packages, for the
-/// core [core].  Only type packages may be locked.
-Lock lockFor(String core, List<Requirement> requires, Catalog catalog) {
+/// The package map of a program that requires [requires] of logic packages, for the
+/// core [core].  Only logic packages may be in it.
+PackageMap packageMapFor(String core, List<Requirement> requires, Catalog catalog) {
   final r = resolve(requires, catalog);
   final pins = <Pin>[];
   for (final name in r.versions.keys) {
     final m = catalog(name, r.versions[name]!)!.manifest;
-    if (m.kind != PackageKind.type) {
-      throw ResolveError('$name is a ${m.kind.name} package; a program locks type packages only');
+    if (m.kind != PackageKind.logic) {
+      throw ResolveError('$name is a ${m.kind.name} package; a program\'s package map holds logic packages only');
     }
     pins.add(Pin(name, r.versions[name]!, r.hashes[name]!));
   }
-  return Lock(core, pins);
+  return PackageMap(core, pins);
 }

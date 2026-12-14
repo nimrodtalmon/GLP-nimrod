@@ -1,6 +1,6 @@
-//! A type package of one function, `sinsq(x) = sin(x * x)`, on reals.
+//! A logic package of one function, `sinsq(x) = sin(x * x)`, on reals.
 //!
-//! A type package imports nothing: `sin` comes from `libm`, compiled into the
+//! A logic package imports nothing: `sin` comes from `libm`, compiled into the
 //! package, so that every agent computes it with the same instructions.
 #![no_std]
 

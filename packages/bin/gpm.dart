@@ -6,9 +6,10 @@
 //   gpm sign FILE.gpkg SEED.hex                a release, on stdout
 //   gpm verify FILE.gpkg RELEASE.json
 //   gpm add STORE FILE.gpkg [RELEASE.json]     add to a store
-//   gpm lock STORE REQUIRES.json               a program's lock, on stdout
-//   gpm call STORE LOCK.json PKG FN ARG...     call a type package's function
-//   gpm draw VIEW.gpkg VALUE SEL W H OUT.svg   a view's drawing as SVG
+//   gpm map STORE REQUIRES.json                a program's package map, on stdout
+//   gpm call STORE MAP.json PKG FN ARG...         call a logic package's function
+//   gpm functions FILE.gpkg OUT.glp           a logic package's GLP functions file
+//   gpm draw VIEW.gpkg VALUE SEL W H OUT.svg   a UI package's drawing as SVG
 //   gpm tap VIEW.gpkg VALUE SEL W H X Y        what a tap picks
 import 'dart:convert';
 import 'dart:io';
@@ -76,20 +77,20 @@ void main(List<String> a) {
           s.addRelease(Release.fromJson((jsonDecode(File(a[3]).readAsStringSync()) as Map).cast()));
         }
         print(p.hash);
-      case 'lock':
+      case 'map':
         final s = PackageStore(Directory(a[1]));
         final reqs = (jsonDecode(File(a[2]).readAsStringSync()) as List)
             .map(
               (e) => Requirement((e as Map)['name'] as String, Version.parse(e['min'] as String)),
             )
             .toList();
-        print(lockFor(PackageHost.coreVersion, reqs, s.catalog).toCanonical());
+        print(packageMapFor(PackageHost.coreVersion, reqs, s.catalog).toCanonical());
       case 'call':
         final s = PackageStore(Directory(a[1]));
-        final lock = Lock.parse(File(a[2]).readAsStringSync().trim());
-        final host = PackageHost(s, lock);
-        final pin = lock[a[3]];
-        if (pin == null) throw PackageCallError('${a[3]} is not in the lock');
+        final map = PackageMap.parse(File(a[2]).readAsStringSync().trim());
+        final host = PackageHost(s, map);
+        final pin = map[a[3]];
+        if (pin == null) throw PackageCallError('${a[3]} is not in the package map');
         final decl = s
             .get(pin.hash)
             .manifest
@@ -103,12 +104,15 @@ void main(List<String> a) {
         ];
         print(host.call(a[3], a[4], args).join(' '));
         stderr.writeln('fuel ${host.lastFuel}');
+      case 'functions':
+        final p = Package.read(File(a[1]).readAsBytesSync());
+        File(a[2]).writeAsStringSync(glpFunctionsFile(p.manifest, p.hash));
       case 'draw':
-        final v = ViewHost(Package.read(File(a[1]).readAsBytesSync()));
+        final v = UiHost(Package.read(File(a[1]).readAsBytesSync()));
         final w = int.parse(a[4]), h = int.parse(a[5]);
         File(a[6]).writeAsStringSync(toSvg(v.draw(a[2], a[3], w, h), w, h));
       case 'tap':
-        final v = ViewHost(Package.read(File(a[1]).readAsBytesSync()));
+        final v = UiHost(Package.read(File(a[1]).readAsBytesSync()));
         final r = v.tap(
           a[2],
           a[3],
@@ -121,6 +125,7 @@ void main(List<String> a) {
           TapNothing() => 'nothing',
           TapSelect(:final selection) => 'sel:$selection',
           TapPick(:final value) => 'pick:$value',
+          TapSlot(:final index, :final x, :final y) => 'slot:$index:$x:$y',
         });
       default:
         usage();

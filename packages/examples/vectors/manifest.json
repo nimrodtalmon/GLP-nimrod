@@ -1,9 +1,9 @@
 {
   "name": "vectors",
   "version": "1.0.0",
-  "kind": "type",
+  "kind": "logic",
   "language": "wasm",
-  "kinds": ["Vector"],
+  "types": ["Vector"],
   "functions": [
     {"name": "norm", "params": ["Vector"], "results": ["Real"]},
     {"name": "dot", "params": ["Vector", "Vector"], "results": ["Integer"]},

@@ -14,7 +14,7 @@ void main() {
         'version': '1.2.3',
         'name': 'demo',
         'language': 'wasm',
-        'kind': 'type',
+        'kind': 'logic',
         'functions': [
           {
             'name': 'f',
@@ -26,7 +26,7 @@ void main() {
       expect(
         man.toCanonical(),
         '{"functions":[{"name":"f","params":["Integer"],"results":["Integer"]}],'
-        '"kind":"type","language":"wasm","name":"demo","version":"1.2.3"}',
+        '"kind":"logic","language":"wasm","name":"demo","version":"1.2.3"}',
       );
     });
 
@@ -34,9 +34,9 @@ void main() {
       Map<String, Object?> base() => {
         'name': 'demo',
         'version': '1.0.0',
-        'kind': 'type',
+        'kind': 'logic',
         'language': 'wasm',
-        'kinds': ['Thing'],
+        'types': ['Thing'],
       };
       expect(() => m({...base(), 'name': 'Demo'}), throwsA(isA<ManifestError>()));
       expect(() => m({...base(), 'version': '1.0'}), throwsA(isA<ManifestError>()));
@@ -44,14 +44,14 @@ void main() {
       expect(
         () => m({
           ...base(),
-          'kinds': ['thing'],
+          'types': ['thing'],
         }),
         throwsA(isA<ManifestError>()),
       );
       expect(
         () => m({
           ...base(),
-          'kinds': ['Real'],
+          'types': ['Real'],
         }),
         throwsA(isA<ManifestError>()),
       );
@@ -91,7 +91,7 @@ void main() {
       Map<String, Object?> view() => {
         'name': 'board',
         'version': '1.0.0',
-        'kind': 'view',
+        'kind': 'ui',
         'language': 'wasm',
         'draws': 'chess.Position',
         'requires': [
@@ -122,7 +122,7 @@ void main() {
       expect(p.hash, matches(RegExp(r'^[0-9a-f]{64}$')));
     });
 
-    test('a GLP type package carries its source', () {
+    test('a GLP logic package carries its source', () {
       final p = examplePackage('chess');
       expect(p.manifest.language, PackageLanguage.glp);
       expect(utf8.decode(p.code), contains('exported procedure follows'));

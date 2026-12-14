@@ -11,10 +11,10 @@ import 'helpers.dart';
   for (final p in ps) {
     store.put(p);
   }
-  final lock = Lock(PackageHost.coreVersion, [
+  final map = PackageMap(PackageHost.coreVersion, [
     for (final p in ps) Pin(p.manifest.name, p.manifest.version, p.hash),
   ]);
-  return (PackageHost(store, lock, settings: settings ?? CoreSettings.v1), store);
+  return (PackageHost(store, map, settings: settings ?? CoreSettings.v1), store);
 }
 
 void main() {
@@ -37,7 +37,7 @@ void main() {
     expect(h2.lastFuel, f1);
   });
 
-  test('a kind travels as text', () {
+  test('a declared type travels as text', () {
     final (host, _) = hostWith([examplePackage('vectors')]);
     expect(host.call('vectors', 'norm', ['3,4']).single, 5.0);
     expect(host.call('vectors', 'dot', ['1,2,3', '4,5,6']).single, 32);
@@ -73,17 +73,17 @@ void main() {
     expect(() => host.call('sinsq', 'sinsq', [1.0]), throwsA(isA<PackageCallError>()));
   });
 
-  test('only packages in the lock are called', () {
+  test('only packages in the package map are called', () {
     final (host, store) = hostWith([examplePackage('sinsq')]);
     store.put(examplePackage('vectors'));
     expect(() => host.call('vectors', 'norm', ['1']), throwsA(isA<PackageCallError>()));
   });
 
-  test('a lock for another core is refused', () {
+  test('a package map for another core is refused', () {
     final p = examplePackage('sinsq');
     final store = tempStore()..put(p);
     expect(
-      () => PackageHost(store, Lock('0', [Pin('sinsq', p.manifest.version, p.hash)])),
+      () => PackageHost(store, PackageMap('0', [Pin('sinsq', p.manifest.version, p.hash)])),
       throwsA(isA<PackageCallError>()),
     );
   });
@@ -102,7 +102,7 @@ void main() {
       Manifest.fromJson({
         'name': 'sinsq',
         'version': '1.0.0',
-        'kind': 'type',
+        'kind': 'logic',
         'language': 'wasm',
         'functions': [
           {
@@ -130,7 +130,7 @@ void main() {
     final m = Manifest.fromJson({
       'name': 'clocked',
       'version': '1.0.0',
-      'kind': 'type',
+      'kind': 'logic',
       'language': 'wasm',
       'functions': [
         {
@@ -144,5 +144,15 @@ void main() {
       () => checkProfile(m, bytes),
       throwsA(isA<ProfileError>().having((e) => e.message, 'message', contains('imports'))),
     );
+  });
+
+  test('a value once computed is kept, and a call with no value is not', () {
+    final (host, _) = hostWith([examplePackage('vectors')]);
+    host.call('vectors', 'add', ['1,2', '3,4']);
+    expect(host.lastCached, isFalse);
+    expect(host.call('vectors', 'add', ['1,2', '3,4']), ['4,6']);
+    expect(host.lastCached, isTrue);
+    expect(() => host.call('vectors', 'dot', ['1', '1,2']), throwsA(isA<PackageCallError>()));
+    expect(() => host.call('vectors', 'dot', ['1', '1,2']), throwsA(isA<PackageCallError>()));
   });
 }

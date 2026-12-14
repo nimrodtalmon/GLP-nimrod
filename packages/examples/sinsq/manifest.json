@@ -1,7 +1,7 @@
 {
   "name": "sinsq",
   "version": "1.0.0",
-  "kind": "type",
+  "kind": "logic",
   "language": "wasm",
   "functions": [
     {"name": "sinsq", "params": ["Real"], "results": ["Real"]}
