@@ -3,8 +3,13 @@ package com.eshapiro.grassapp
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import java.io.File
 import java.security.MessageDigest
 import com.example.grassroots_networking.PlaceGeofencePlugin
 import com.example.grassroots_networking.PlatformAttestationPlugin
@@ -84,6 +89,33 @@ class MainActivity : FlutterActivity() {
                 "name" to packageName,
                 "version" to version.toInt(),
             ))
+        }
+
+        // The app's own update (lib/updater.dart): an APK downloaded and checked,
+        // handed to the platform's installer, which asks the person.  Where the
+        // person has not let this app install apps, her settings page for it
+        // is opened instead, and the answer is "permission".
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "grassroots/update",
+        ).setMethodCallHandler { call, result ->
+            if (call.method != "install") {
+                result.notImplemented()
+                return@setMethodCallHandler
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+                startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+                result.success("permission")
+                return@setMethodCallHandler
+            }
+            val apk = File(call.argument<String>("path")!!)
+            val uri = FileProvider.getUriForFile(this, "$packageName.updates", apk)
+            startActivity(
+                Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(uri, "application/vnd.android.package-archive")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+            result.success("ok")
         }
 
         placeGeofence = PlaceGeofencePlugin.attach(

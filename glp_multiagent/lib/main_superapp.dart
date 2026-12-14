@@ -55,6 +55,7 @@ import 'ui_runtime/agent_surface.dart';
 import 'ui_runtime/described.dart';
 import 'ui_runtime/look.dart';
 import 'ui_runtime/term.dart';
+import 'updater.dart';
 import 'ui_runtime/plain_look.dart';
 
 /// The persona's name in the seed of the agent's key pair, made once at the
@@ -146,6 +147,9 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
   /// What the person set on this phone alone (grassroots_shell.dart): her own name, the names she gave others,
   /// her theme; the device's store, listed; and her key.
   ShellSettings? _settings;
+
+  /// The app's own update (updater.dart), where this build offers one.
+  final Updater _updater = Updater();
 
   /// The apps the app carries, which the store offers (programs/gce/ui/catalog.json), and the directory of their
   /// certified artefacts.
@@ -372,7 +376,8 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
                 }
             ],
             themes: themes,
-            theme: st?.theme ?? 'standard-ui');
+            theme: st?.theme ?? 'standard-ui',
+            update: _updater.state);
       },
       slot: (i) {
         final as = apps();
@@ -433,6 +438,10 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
         requestOf(host.ui, GStruct(rest.substring(0, j), [
           for (var k = 0; k < fields.length; k++) fields[k].length > 1 && fields[k][1] == 'k' ? GAtom(got[k]) : GString(got[k])
         ]));
+      case 'update':
+        await _updater.step(() {
+          if (mounted) setState(() {});
+        });
       case 'theme':
         if (st != null && _pictures?.of(rest) != null) {
           st.theme = rest;
