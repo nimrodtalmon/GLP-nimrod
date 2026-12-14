@@ -1,27 +1,16 @@
 # The Grassroots App for Android, built from this branch (nimrodtalmon/GLP-nimrod, branch apk-build, which
 # follows gpm-integration): the GLP bundle printed and the mini-apps certified (tool/sync_glp_assets.sh), then a
-# release APK of lib/main.dart for 64-bit ARM phones, the Grassroots App on the real network.  The run's artifact,
-# grassroots-app-apk, holds the APK and version.json, its build number and digest, which are published together
-# where the app's own update looks (GRASSROOTS_UPDATE_URL, lib/updater.dart).
-#
-# Signing: where the repository's secret APK_KEY_PASSWORD is set, with the fixed key of
-# glp_multiagent/android/app/grassroots-test.p12, made with that password by the first run that has it and
-# committed back to this branch (the keystore is encrypted by the password, which only the secret holds), so
-# that each build installs over the last; otherwise with a debug key made afresh for the run.
-# Only on Nimrod's fork; not for EShapiro2/GLP.
+# release APK of lib/main.dart for 64-bit ARM phones (signed with Flutter's debug key), the Grassroots App on the real network.  The APK is the run's artifact,
+# grassroots-app-apk, on the run's page under Actions.  Only on Nimrod's fork; not for EShapiro2/GLP.
 name: Android APK
 on:
   workflow_dispatch:
   push:
     branches: [apk-build]
-permissions:
-  contents: write
 jobs:
   apk:
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    env:
-      UPDATE_URL: https://talmonlab.bgu.ac.il/demos/grassroots-app/
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -32,24 +21,6 @@ jobs:
         with:
           flutter-version: '3.47.9'
           channel: stable
-      - name: The signing key
-        env:
-          PW: ${{ secrets.APK_KEY_PASSWORD }}
-        run: |
-          KS=glp_multiagent/android/app/grassroots-test.p12
-          if [ -z "$PW" ]; then echo "No APK_KEY_PASSWORD: a debug key"; exit 0; fi
-          if [ ! -f "$KS" ]; then
-            keytool -genkeypair -keystore "$KS" -storetype PKCS12 -storepass "$PW" -keypass "$PW" \
-              -alias grassroots -keyalg RSA -keysize 3072 -validity 20000 \
-              -dname "CN=Grassroots App test build, O=Nimrod Talmon"
-            git config user.name "Nimrod Talmon"
-            git config user.email "elektronaj@gmail.com"
-            git add -f "$KS"
-            git commit -m "The test build's signing key, encrypted by the secret APK_KEY_PASSWORD" -- "$KS"
-            git push origin HEAD:apk-build
-          fi
-          echo "GRASSROOTS_KEYSTORE=$PWD/$KS" >> "$GITHUB_ENV"
-          echo "GRASSROOTS_KEY_PASSWORD=$PW" >> "$GITHUB_ENV"
       - name: The GLP bundle and the certified mini-apps
         working-directory: glp_multiagent
         run: |
@@ -57,17 +28,8 @@ jobs:
           bash tool/sync_glp_assets.sh
       - name: The APK
         working-directory: glp_multiagent
-        run: |
-          N=$((100 + ${{ github.run_number }}))
-          flutter build apk --release --target-platform android-arm64 --build-number "$N" \
-            --dart-define=GRASSROOTS_BUILD="$N" --dart-define=GRASSROOTS_UPDATE_URL="$UPDATE_URL"
-          cd build/app/outputs/flutter-apk
-          printf '{"build": %s, "file": "GrassrootsApp-test.apk", "sha256": "%s", "commit": "%s"}\n' \
-            "$N" "$(sha256sum app-release.apk | cut -d' ' -f1)" "${GITHUB_SHA:0:9}" > version.json
-          cat version.json
+        run: flutter build apk --release --target-platform android-arm64
       - uses: actions/upload-artifact@v4
         with:
           name: grassroots-app-apk
-          path: |
-            glp_multiagent/build/app/outputs/flutter-apk/app-release.apk
-            glp_multiagent/build/app/outputs/flutter-apk/version.json
+          path: glp_multiagent/build/app/outputs/flutter-apk/app-release.apk
