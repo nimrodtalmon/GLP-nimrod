@@ -8,6 +8,5 @@ What is not grassroots, or not done yet
 To reach friends outside your own network, the app uses one rendezvous server and one directory, run by the project at 162.35.126.126; they help phones find each other.
 The packages come built into the app; installing them from friends is not done yet.
 People are shown by their keys, unless you give them a name, which only you see.
-Updates of this test build come from one server, Nimrod's at Ben-Gurion University, and the app checks each against its published digest.
 What waits for you is counted per app, not per game or chat.
 It is a test build, and it may crash.

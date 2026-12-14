@@ -216,8 +216,7 @@ String shellWorld(String me, UiRuntime home, List<ShellApp> apps,
     List<Map<String, Object>> themes = const [],
     String theme = '',
     List<Map<String, Object>> packages = const [],
-    List<Map<String, Object>> catalog = const [],
-    String update = ''}) {
+    List<Map<String, Object>> catalog = const []}) {
   String name(String k) => nameOf?.call(k) ?? (k.length > 12 ? '${k.substring(0, 8)}…' : k);
   final asked = homeAsks(home, name, linkHost: linkHost);
   return jsonEncode({
@@ -226,7 +225,6 @@ String shellWorld(String me, UiRuntime home, List<ShellApp> apps,
     'theme': theme,
     'packages': packages,
     'catalog': catalog,
-    'update': update,
     'kind': 'shell',
     'me': me,
     'people': [

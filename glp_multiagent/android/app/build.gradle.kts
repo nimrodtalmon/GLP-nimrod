@@ -40,23 +40,11 @@ android {
     // names this app's own, com.eshapiro.grassapp.MainActivity.
     sourceSets["main"].java.srcDir("../../../networking/android/app/src/main/kotlin")
 
-    // A fixed key for a build that is updated in place (lib/updater.dart): where GRASSROOTS_KEYSTORE names a
-    // PKCS12 keystore and GRASSROOTS_KEY_PASSWORD its password, the release is signed with its key
-    // "grassroots"; otherwise with the debug keys.
-    val keystore = System.getenv("GRASSROOTS_KEYSTORE")
-    if (keystore != null) {
-        signingConfigs.create("grassroots") {
-            storeFile = file(keystore)
-            storeType = "PKCS12"
-            storePassword = System.getenv("GRASSROOTS_KEY_PASSWORD")
-            keyAlias = "grassroots"
-            keyPassword = System.getenv("GRASSROOTS_KEY_PASSWORD")
-        }
-    }
-
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName(if (keystore != null) "grassroots" else "debug")
+            // TODO: Add your own signing config for the release build.
+            // Signing with the debug keys for now, so `flutter run --release` works.
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 }
