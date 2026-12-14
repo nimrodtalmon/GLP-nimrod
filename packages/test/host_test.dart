@@ -155,4 +155,23 @@ void main() {
     expect(() => host.call('vectors', 'dot', ['1', '1,2']), throwsA(isA<PackageCallError>()));
     expect(() => host.call('vectors', 'dot', ['1', '1,2']), throwsA(isA<PackageCallError>()));
   });
+
+  group('the device\'s host, no package map', () {
+    test('calls a package by name@hash, refuses a name alone', () {
+      final (_, store) = hostWith([examplePackage('vectors')]);
+      final h = store.all().single.hash;
+      final host = PackageHost(store, null);
+      expect(host.call(PackageHost.ref('vectors', h), 'add', ['1,2', '3,4']), ['4,6']);
+      expect(() => host.call('vectors', 'add', ['1,2', '3,4']), throwsA(isA<PackageCallError>()));
+    });
+    test('refuses a hash of another package, and one not installed', () {
+      final (_, store) = hostWith([examplePackage('vectors')]);
+      final h = store.all().single.hash;
+      final host = PackageHost(store, null);
+      expect(() => host.call(PackageHost.ref('sinsq', h), 'sinsq', [1.0]),
+          throwsA(isA<PackageCallError>()));
+      expect(() => host.call(PackageHost.ref('vectors', '0' * 64), 'add', ['1', '2']),
+          throwsA(isA<PackageCallError>()));
+    });
+  });
 }
