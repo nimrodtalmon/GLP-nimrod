@@ -135,10 +135,10 @@ class ScreenHost {
 }
 
 DrawOp _moved(DrawOp o, int dx, int dy) => switch (o) {
-      RectOp() => RectOp(o.x + dx, o.y + dy, o.w, o.h, o.fill),
+      RectOp() => RectOp(o.x + dx, o.y + dy, o.w, o.h, o.fill, r: o.r),
       CircleOp() => CircleOp(o.x + dx, o.y + dy, o.r, o.fill),
       LineOp() => LineOp(o.x1 + dx, o.y1 + dy, o.x2 + dx, o.y2 + dy, o.stroke, o.width),
-      TextOp() => TextOp(o.x + dx, o.y + dy, o.size, o.fill, o.text),
+      TextOp() => TextOp(o.x + dx, o.y + dy, o.size, o.fill, o.text, left: o.left, bold: o.bold),
       ButtonOp() => ButtonOp(o.id, o.label, o.x + dx, o.y + dy, o.w, o.h, o.primary, o.enabled),
       SlotOp() => SlotOp(o.index, o.x + dx, o.y + dy, o.w, o.h),
     };

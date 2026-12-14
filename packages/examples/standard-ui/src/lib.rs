@@ -8,6 +8,9 @@
 //! A tap on an action whose fields are all chosen picks it; a tap on a slot is
 //! handed to the slot's UI package by the host.  Buttons are widgets the host
 //! draws natively, with the phone's own text, focus and accessibility.
+//!
+//! It also draws the Grassroots App's own screens, the shell around the apps
+//! (shell.rs): a value of kind "shell".
 #![no_std]
 extern crate alloc;
 
@@ -16,6 +19,8 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use gpm_rt::{text, Out};
 use serde_json::{json, Value};
+
+mod shell;
 
 struct Style {
     night: bool,
@@ -151,6 +156,13 @@ fn screen_of(vp: i32, vl: i32) -> Value {
 
 #[no_mangle]
 pub extern "C" fn ui_draw(vp: i32, vl: i32, sp: i32, sl: i32, cp: i32, cl: i32, w: i32, h: i32) -> i64 {
+    let v = screen_of(vp, vl);
+    if v["kind"] == "shell" {
+        let sh = shell::layout(&v, text(sp, sl), text(cp, cl), w as i64, h as i64);
+        let mut o = Out::new(1024);
+        o.push(&serde_json::to_string(&Value::Array(sh.ops)).unwrap_or_default());
+        return o.give();
+    }
     let l = layout(&screen_of(vp, vl), text(sp, sl), &style(text(cp, cl)), w as i64, h as i64);
     let mut o = Out::new(1024);
     o.push(&serde_json::to_string(&Value::Array(l.ops)).unwrap_or_default());
@@ -163,7 +175,16 @@ pub extern "C" fn ui_draw(vp: i32, vl: i32, sp: i32, sl: i32, cp: i32, cl: i32, 
 #[no_mangle]
 pub extern "C" fn ui_tap(vp: i32, vl: i32, sp: i32, sl: i32, cp: i32, cl: i32, w: i32, h: i32, x: i32, y: i32) -> i64 {
     let sel = text(sp, sl);
-    let l = layout(&screen_of(vp, vl), sel, &style(text(cp, cl)), w as i64, h as i64);
+    let v = screen_of(vp, vl);
+    if v["kind"] == "shell" {
+        let sh = shell::layout(&v, sel, text(cp, cl), w as i64, h as i64);
+        let mut o = Out::new(256);
+        if let Some(does) = sh.tap(x as i64, y as i64) {
+            o.push(does);
+        }
+        return o.give();
+    }
+    let l = layout(&v, sel, &style(text(cp, cl)), w as i64, h as i64);
     let (x, y) = (x as i64, y as i64);
     let mut o = Out::new(64);
     let inside = |bx: i64, by: i64, bw: i64, bh: i64| x >= bx && x < bx + bw && y >= by && y < by + bh;

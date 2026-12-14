@@ -46,7 +46,7 @@ sealed class DrawOp {
 
     switch (j['op']) {
       case 'rect':
-        return RectOp(n('x'), n('y'), n('w'), n('h'), color('fill'));
+        return RectOp(n('x'), n('y'), n('w'), n('h'), color('fill'), r: j['r'] is int ? j['r'] as int : 0);
       case 'circle':
         return CircleOp(n('x'), n('y'), n('r'), color('fill'));
       case 'line':
@@ -61,17 +61,20 @@ sealed class DrawOp {
       case 'text':
         final t = j['text'];
         if (t is! String) throw DisplayListError('text is not a string');
-        return TextOp(n('x'), n('y'), n('size'), color('fill'), t);
+        final align = j['align'] ?? 'center';
+        if (align != 'center' && align != 'left') throw DisplayListError('align is center or left');
+        return TextOp(n('x'), n('y'), n('size'), color('fill'), t, left: align == 'left', bold: j['bold'] == 1);
       default:
         throw DisplayListError('unknown operation ${j['op']}');
     }
   }
 }
 
+/// A rectangle, its corners rounded by [r] (0, square).
 class RectOp extends DrawOp {
-  final int x, y, w, h;
+  final int x, y, w, h, r;
   final String fill;
-  const RectOp(this.x, this.y, this.w, this.h, this.fill);
+  const RectOp(this.x, this.y, this.w, this.h, this.fill, {this.r = 0});
 }
 
 class CircleOp extends DrawOp {
@@ -102,11 +105,13 @@ class SlotOp extends DrawOp {
   const SlotOp(this.index, this.x, this.y, this.w, this.h);
 }
 
-/// Text centered on (x, y).
+/// Text centered on (x, y), or, [left], beginning at x, centered on y; [bold]
+/// in the bold weight of the screen's font.
 class TextOp extends DrawOp {
   final int x, y, size;
   final String fill, text;
-  const TextOp(this.x, this.y, this.size, this.fill, this.text);
+  final bool left, bold;
+  const TextOp(this.x, this.y, this.size, this.fill, this.text, {this.left = false, this.bold = false});
 }
 
 List<DrawOp> parseDisplayList(String text) {
@@ -133,7 +138,7 @@ String toSvg(List<DrawOp> ops, int width, int height) {
   for (final o in ops) {
     switch (o) {
       case RectOp():
-        b.write('<rect x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" fill="${o.fill}"/>');
+        b.write('<rect x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" rx="${o.r}" fill="${o.fill}"/>');
       case CircleOp():
         b.write('<circle cx="${o.x}" cy="${o.y}" r="${o.r}" fill="${o.fill}"/>');
       case LineOp():
@@ -153,7 +158,8 @@ String toSvg(List<DrawOp> ops, int width, int height) {
       case TextOp():
         b.write(
           '<text x="${o.x}" y="${o.y}" font-size="${o.size}" fill="${o.fill}" '
-          'text-anchor="middle" dominant-baseline="central" font-family="sans-serif">${esc(o.text)}</text>',
+          'text-anchor="${o.left ? 'start' : 'middle'}" dominant-baseline="central" font-family="sans-serif"'
+          '${o.bold ? ' font-weight="bold"' : ''}>${esc(o.text)}</text>',
         );
     }
   }

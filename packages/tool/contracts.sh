@@ -43,7 +43,7 @@ UI=../programs/gce/ui
 OUT=$UI
 [ "${1:-}" = "--check" ] && OUT=$(mktemp -d)
 mkdir -p "$OUT/store"
-for PKG in chess-board tens; do
+for PKG in chess-board tens standard-ui; do
   P=$(mktemp -d)
   $DART run bin/gpm.dart pack "test/fixtures/packages/$PKG.json" "test/fixtures/packages/$PKG.wasm" "$P/$PKG.gpkg" > /dev/null
   $DART run bin/gpm.dart add "$OUT/store" "$P/$PKG.gpkg" > /dev/null
@@ -53,6 +53,6 @@ if [ "${1:-}" = "--check" ]; then
     cmp -s "$f" "$UI/store/packages/$(basename "$f")" || { echo "differs: $UI/store/packages/$(basename "$f")"; status=1; }
   done
   n=$(ls "$UI"/store/packages/*.gpkg | wc -l | tr -d ' ')
-  [ "$n" = 2 ] || { echo "differs: $UI/store holds $n packages, not 2"; status=1; }
+  [ "$n" = 3 ] || { echo "differs: $UI/store holds $n packages, not 3"; status=1; }
 fi
 exit $status
