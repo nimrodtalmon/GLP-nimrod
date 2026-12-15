@@ -469,6 +469,17 @@ serve(Reqs, Id, Cd, [msg(agent, person, nearby(Ks)) | Outs], Cmds?, Os?) :-
     merge(Picks?, Cmds1?, Cmds),
     serve(Reqs?, Id?, Cd1?, Outs?, Cmds1, Os).
 
+%% A person the person has just come to know, by an invitation link or by
+%% their key (known(K), Knowledge:2): a card with befriend, as for a person
+%% nearby, where not offered before and not a friend.  Befriending a person
+%% one knows is Friendship:1 over the channel between them (GSA paper,
+%% Section 4), the same connect(K) the card of a person nearby sends.
+serve(Reqs, Id, Cd, [msg(agent, person, known(K)) | Outs], Cmds?, Os?) :-
+    ground(Id?), ground(K?), ground(Cd?) |
+    offer([K?], Id?, Cd?, Cd1, Picks),
+    merge(Picks?, Cmds1?, Cmds),
+    serve(Reqs?, Id?, Cd1?, Outs?, Cmds1, Os).
+
 %% A friend: offered no card from now on.
 serve(Reqs, Id, Cd, [msg(agent, person, connected(K)) | Outs], Cmds?, Os?) :-
     ground(Id?), ground(K?), ground(Cd?) |
