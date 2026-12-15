@@ -35,6 +35,9 @@ const String chess = 'chess@fa576538de0de0c1b2634077ffd947801318cbca09ab82a85ab5
 
 String _state = 'starting';
 String? _key, _link;
+
+/// Asks the bot's program for a new invitation link, once the bot runs (the page's /newlink).
+bool Function()? _newLink;
 final List<String> _log = [];
 
 void _line(String l) {
@@ -54,7 +57,13 @@ Future<void> main(List<String> argv) async {
   if (port != null) {
     final page = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
     page.listen((req) {
-      if (req.uri.path.endsWith('status.json')) {
+      if (req.uri.path.endsWith('newlink')) {
+        // A new link without a restart: a restart from saved state loses the bot's Chess (see the log).
+        req.response.headers.contentType = ContentType.json;
+        final asked = _newLink?.call() ?? false;
+        _line('BOT asked for a new invitation link from the page: $asked');
+        req.response.write(jsonEncode({'asked': asked}));
+      } else if (req.uri.path.endsWith('status.json')) {
         req.response.headers.contentType = ContentType.json;
         req.response.write(const JsonEncoder.withIndent(' ').convert({'state': _state, 'key': _key, 'link': _link, 'log': _log}));
       } else {
@@ -147,6 +156,8 @@ Future<void> _run(String? programsArg, String dataArg) async {
       }
     });
   }
+
+  _newLink = () => _request(host, const GAtom('invite_link'));
 
   // A new invitation link every 45 minutes, one expiring an hour after it is made; and one at once after a new
   // friend, a link admitting one first contact only.
