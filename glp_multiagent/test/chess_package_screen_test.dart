@@ -143,9 +143,11 @@ void main() {
     addTearDown(tester.view.reset);
     drain();
     feed();
-    await tester.pumpWidget(MaterialApp(
+    final whole = GlobalKey();
+    await tester.pumpWidget(RepaintBoundary(key: whole, child: MaterialApp(
       debugShowCheckedModeBanner: false,
-      theme: _shot == null ? null : ThemeData(fontFamily: 'Roboto', useMaterial3: true),
+      // Dark, as the super-app's theme is in Night: the sheets Flutter draws over the package's screens follow it.
+      theme: _shot == null ? null : ThemeData(fontFamily: 'Roboto', useMaterial3: true, colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF3DDC84), brightness: Brightness.dark)),
       home: Scaffold(
         body: DescribedUi(
           ui: ui,
@@ -167,7 +169,7 @@ void main() {
           ])),
         ),
       ),
-    ));
+    )));
     await tester.pumpAndSettle();
 
     Finder on(_Person p, Finder f) => find.descendant(of: find.byKey(p.shot), matching: f);
@@ -220,6 +222,15 @@ void main() {
     await yes(bob);
     expect(alice.atoms, contains('friend(bob)'));
     await pick(alice, 'New game');
+    if (_shot != null) {
+      final b = whole.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      final png = await tester.runAsync(() async {
+        final image = await b.toImage(pixelRatio: 1);
+        final data = await image.toByteData(format: dui.ImageByteFormat.png);
+        return data!.buffer.asUint8List();
+      });
+      File(_shot!.replaceAll('.png', '-package-sheet.png')).writeAsBytesSync(png!);
+    }
     // ignore: avoid_print
     // The new game's form: its name and the days a move, then the request; Bob is asked.
     await tester.enterText(find.byKey(describedKey('field:3')), 'g1');
