@@ -486,7 +486,8 @@ pub fn layout(world: &Value, sel: &str, settings: &str, w: i64, h: i64) -> Shell
             title = String::from(s(&c["name"]));
             subtitle = String::from(s(&c["line"]));
             mark = Some((String::from(s(&c["icon"])), String::from(id), false));
-            slot(&mut d, i, body);
+            // The contract's own UI from the top: it draws its own header, whose back the host takes up.
+            slot(&mut d, i, 0);
         }
     } else if page == "settings" {
         // Settings: who you are here, the layout and the colours, the devices you accepted, the packages, how the
@@ -731,6 +732,10 @@ pub fn layout(world: &Value, sel: &str, settings: &str, w: i64, h: i64) -> Shell
         d.ops.push(json!({"op": "end"}));
     }
 
+    // An activity's page is the contract's own UI, header and all: no head of the shell's over it.
+    if !scrolls {
+        return finish(d, &all_tabs(&kept), tab, foot, w, waiting_all);
+    }
     // The head: on a tab's start, a big title; deeper, a back arrow and what the
     // page is about.
     d.rect(0, 0, w, HEAD, pal().surf);
@@ -761,21 +766,27 @@ pub fn layout(world: &Value, sel: &str, settings: &str, w: i64, h: i64) -> Shell
     if deeper {
         d.line(0, HEAD, w, HEAD);
     }
-    // The bar at the foot: Home and the tabs kept, the one she is on marked,
-    // a dot where something waits.
+    finish(d, &all_tabs(&kept), tab, foot, w, waiting_all)
+}
+
+fn all_tabs(kept: &[String]) -> Vec<String> {
+    core::iter::once(String::from("home"))
+        .chain(kept.iter().cloned())
+        .chain(core::iter::once(String::from("settings")))
+        .collect()
+}
+
+/// The bar at the foot: Home, the tabs kept and Settings, the one she is on marked, a dot where something waits.
+fn finish(mut d: Draw, all: &[String], tab: &str, foot: i64, w: i64, waiting_all: i64) -> Shell {
     d.rect(0, foot, w, BAR, pal().surf);
     d.line(0, foot, w, foot);
-    let all: Vec<&str> = core::iter::once("home")
-        .chain(kept.iter().map(|t| t.as_str()))
-        .chain(core::iter::once("settings"))
-        .collect();
     let tw = w / all.len() as i64;
     for (k, t) in all.iter().enumerate() {
         let x = k as i64 * tw;
-        let on = *t == tab;
+        let on = t == tab;
         d.text(x + tw / 2, foot + 22, 20, pal().ink, tab_glyph(t));
         d.text(x + tw / 2, foot + 46, 12, if on { pal().acc } else { pal().mute }, tab_title(t));
-        if *t != "home" && waiting_all > 0 && (*t == "activities" || *t == "contracts") {
+        if t != "home" && waiting_all > 0 && (t == "activities" || t == "contracts") {
             d.circle(x + tw / 2 + 14, foot + 12, 5, pal().red);
         }
         d.hit(x, foot, tw, BAR, format!("sel:{}", t));
