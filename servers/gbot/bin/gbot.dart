@@ -173,7 +173,12 @@ Future<void> _run(String? programsArg, String dataArg) async {
     friends = now;
   });
   // Its state saved every few minutes, so that a restart goes on with its friends and games.
-  Timer.periodic(const Duration(minutes: 3), (_) => host.save());
+  // A save is the platform's suspension (AgentRuntime.save: the agent takes no event until it resumes), so the bot
+  // resumes at once after each: without it the bot stopped answering three minutes after it started.
+  Timer.periodic(const Duration(minutes: 3), (_) async {
+    await host.save();
+    await host.resume();
+  });
   await Completer<void>().future;
 }
 

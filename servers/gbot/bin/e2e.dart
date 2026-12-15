@@ -196,6 +196,18 @@ Future<void> main(List<String> argv) async {
       say('bot vouch: ${request(botHost.ui, GStruct('vouch', [GAtom(a)]))}');
       await until(() => link != null, 'the bot\'s link', const Duration(seconds: 60));
       final text = Uri.decodeComponent(Uri.parse(link!).fragment);
+      // --wait N: Alice opens the link N seconds after the bot registered it, as a person does who copies it from
+      // the bot's page some minutes later.
+      final wait = int.tryParse(opt('wait') ?? '') ?? 0;
+      // --save: the bot saves its state first and resumes, as gbot.dart does every three minutes.
+      if (argv.contains('--save')) {
+        say('bot saved: ${await botHost.save()}');
+        await botHost.resume();
+      }
+      if (wait > 0) {
+        say('alice waits ${wait}s');
+        await Future<void>.delayed(Duration(seconds: wait));
+      }
       say('alice open_link: ${request(alice.ui, GStruct('open_link', [GString(text)]))}');
       var seen = 0;
       Timer.periodic(const Duration(milliseconds: 300), (t) {
