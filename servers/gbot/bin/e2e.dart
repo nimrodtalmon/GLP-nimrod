@@ -114,7 +114,8 @@ Future<void> main(List<String> argv) async {
   var ok = false;
   try {
     await runZoned(() async {
-      // The rendezvous server.
+      // The rendezvous server: one of our own on this machine, or, with --real-server, the app's (services.json).
+      final real = argv.contains('--real-server');
       final rvId = await loadOrCreateIdentity('${tmp.path}/rv.json');
       final rvLayer = HeadlessGrassrootsNetwork(
           identity: rvId,
@@ -128,11 +129,17 @@ Future<void> main(List<String> argv) async {
           rootSelfGlpPath: '$programs/self.glp',
           network: HeadlessGlpNetwork(rvLayer),
           stateStore: FileAgentStateStore('${tmp.path}/rv.state'));
-      await rv.initialize();
-      if (!await rvLayer.start()) throw StateError('rv port');
-      final rvKey = glp.PubKey.fromList(rvId.publicKey).hex;
-      say('rendezvous server $rvKey');
-      final services = <Service>[(kind: ServiceKind.rendezvous, key: rvKey, address: '127.0.0.1:19516')];
+      late final List<Service> services;
+      if (real) {
+        services = readServices(core);
+        say('the app\'s services: ${services.map((s) => '${s.kind.name} ${s.key.substring(0, 8)} ${s.address}').join(', ')}');
+      } else {
+        await rv.initialize();
+        if (!await rvLayer.start()) throw StateError('rv port');
+        final rvKey = glp.PubKey.fromList(rvId.publicKey).hex;
+        say('rendezvous server $rvKey');
+        services = <Service>[(kind: ServiceKind.rendezvous, key: rvKey, address: '127.0.0.1:19516')];
+      }
 
       Future<(SuperAppHost, HeadlessGrassrootsNetwork)> person(String name) async {
         final id = await loadOrCreateIdentity('${tmp.path}/$name.json');
