@@ -27,7 +27,7 @@
 //! Picks: `invite:<contract>:<person>`, an invitation to the contract the
 //! host asks the super-app's program to send; `answer:<construct>:<value>`,
 //! the person's answer to one of the program's questions; `request:<act>`, a
-//! request to it; `copy:<text>`, `paste-link`, `input:me`,
+//! request to it; `copy:<text>`, `input:me`,
 //! `input:person:<key>` and `theme:<package>`, the host's own.
 use alloc::format;
 use alloc::string::{String, ToString};
@@ -246,6 +246,20 @@ impl Draw {
     fn action(&mut self, y: i64, label: &str, does: String, filled: bool) {
         let pw = 24 + label.chars().count() as i64 * 9;
         let x = self.w - pw - 16;
+        // The row's title and line end before the button: cut, with an ellipsis, where they would run under it.
+        let avail = x - 8 - 76;
+        for op in self.ops.iter_mut() {
+            let oy = op["y"].as_i64().unwrap_or(-1);
+            if op["op"] == "text" && op["x"] == 76 && oy > y && oy < y + ROW {
+                let size = op["size"].as_i64().unwrap_or(14);
+                let most = ((avail * 100) / (size * 58)).max(4) as usize;
+                let t = op["text"].as_str().unwrap_or("").to_string();
+                if t.chars().count() > most {
+                    let cut: String = t.chars().take(most - 1).collect();
+                    op["text"] = Value::from(format!("{}…", cut.trim_end()));
+                }
+            }
+        }
         self.round(x, y + ROW / 2 - 17, pw, 34, 17, if filled { pal().acc } else { pal().surf2 });
         self.text(x + pw / 2, y + ROW / 2, 14, if filled { pal().on_acc } else { pal().ink }, label);
         self.hit(x, y + ROW / 2 - 22, pw, 44, does);
@@ -605,10 +619,10 @@ pub fn layout(world: &Value, sel: &str, settings: &str, w: i64, h: i64) -> Shell
         }
         y = d.section(y + 8, "Nearby");
         let top = y;
-        y = d.row(y, Mark::Plus, "Let people nearby find you", "While you meet, then close it", 0, String::from("pick:request:open_place"));
+        y = d.row(y, Mark::Plus, "Open your place", "People near you can find you", 0, String::from("pick:request:open_place"));
         d.action(top, "Open", String::from("pick:request:open_place"), true);
         let top = y;
-        y = d.row(y, Mark::Plus, "Stop being findable", "Close your place", 0, String::from("pick:request:close_place"));
+        y = d.row(y, Mark::Plus, "Close your place", "No one can find you nearby", 0, String::from("pick:request:close_place"));
         d.action(top, "Close", String::from("pick:request:close_place"), false);
         if nearby.is_empty() {
             y = d.para(16, y + 18, w - 32, 13, pal().mute, "When you and someone near you both open your place, you meet, and can become friends.") + 4;
@@ -631,8 +645,8 @@ pub fn layout(world: &Value, sel: &str, settings: &str, w: i64, h: i64) -> Shell
             d.line(16, y, w, y);
         }
         let top = y;
-        y = d.row(y, Mark::Plus, "Open a link you got", "Copy it, then tap Paste", 0, String::from("pick:paste-link"));
-        d.action(top, "Paste", String::from("pick:paste-link"), false);
+        y = d.row(y, Mark::Plus, "Open a link you got", "Paste the link someone sent you", 0, String::from("pick:ask:open_link:Link"));
+        d.action(top, "Open", String::from("pick:ask:open_link:Link"), false);
         let intros = hm["introduce"].as_array().cloned().unwrap_or_default();
         if !intros.is_empty() {
             y = d.section(y + 8, "Introduce your friends");

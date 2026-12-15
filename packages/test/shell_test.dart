@@ -149,7 +149,7 @@ void main() {
       }
     }
     expect(picks, containsAll(['pick:answer:7:yes', 'pick:answer:7:no', 'pick:answer:9:befriend', 'pick:request:open_place',
-        'pick:request:close_place', 'pick:request:invite_link', 'pick:paste-link']));
+        'pick:request:close_place', 'pick:request:invite_link', 'pick:ask:open_link:Link']));
     expect(ui.draw(world, 'home/add/more', w, h).whereType<SlotOp>(), isEmpty, reason: 'no form of the program drawn raw');
   });
 
