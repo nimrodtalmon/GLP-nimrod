@@ -246,6 +246,10 @@ FriendContent ::= text(Constant)
                 %% name it has at the sender, its module and its developer's
                 %% warranty.
                 ; program_offer(Constant, Content, String)
+                %% Packages:2, Offer package: a package a program offered
+                %% pins, by its pin name@hash and its bytes as base64 text,
+                %% forwarded before the program.
+                ; package_offer(String, String)
                 ; root(String, ProgramVersion, Constant, String).
 
 %% A program's version and the earliest version of itself it is compatible
@@ -350,7 +354,11 @@ Pending      ::= invited(Constant, Key, String, RootChannel(Opaque))
                %% agent: its anchor is only ever compared with an agent at hand.
                ; intro_ok(Key)
                ; intro_via(Key, Key)
-               ; held(GlobalName, Constant).
+               ; held(GlobalName, Constant)
+               %% A package a friend offered (Packages:2), from whom, its pin
+               %% and its text, held until the person trusts the friend as a
+               %% developer (Packages:3).
+               ; package(Key, String, String).
 PendingInv   ::= [] ; [Pending | PendingInv].
 Trust ::= trust(Stream(String), List(Key)).
 Host ::= host(AppList, Kin, PendingInv, Trust).

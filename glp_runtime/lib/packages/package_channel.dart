@@ -15,7 +15,9 @@ import 'dart:io';
 
 import 'package:glp_packages/glp_packages.dart';
 
-import '../runtime/body_kernels.dart' show processPackageCaller;
+import 'dart:convert';
+
+import '../runtime/body_kernels.dart' show PackageCarrier, processPackageCaller, processPackageCarrier;
 
 /// Connects [processPackageCaller] where the environment names a store or a
 /// package map; returns the store's path, or null where it names neither.
@@ -37,6 +39,7 @@ String? connectPackageManagerFromEnvironment() {
 /// installed.  With [trace], every call computed is printed.
 void connectPackageStore(String storePath, {PackageMap? map, bool trace = false}) {
   final host = PackageHost(PackageStore(Directory(storePath)), map);
+  processPackageCarrier = StoreCarrier(host.store);
   processPackageCaller = !trace
       ? host.call
       : (String p, String f, List<Object> args) {
@@ -53,4 +56,51 @@ void connectPackageStore(String storePath, {PackageMap? map, bool trace = false}
             rethrow;
           }
         };
+}
+
+
+/// The store as programs carry its packages friend to friend: a package's
+/// bytes as base64 text by its pin, and a package taken from such text only
+/// where its bytes hash to the pin's hash, its name is the pin's, and a logic
+/// package passes the package profile.
+class StoreCarrier implements PackageCarrier {
+  final PackageStore store;
+  StoreCarrier(this.store);
+
+  static (String, String)? _split(String pin) {
+    final at = pin.indexOf('@');
+    return at <= 0 ? null : (pin.substring(0, at), pin.substring(at + 1));
+  }
+
+  @override
+  String textOf(String pin) {
+    final s = _split(pin);
+    if (s == null || !store.has(s.$2)) return '';
+    return base64.encode(store.get(s.$2).bytes);
+  }
+
+  @override
+  String take(String pin, String text) {
+    final s = _split(pin);
+    if (s == null) return 'no pin: $pin';
+    final (name, hash) = s;
+    if (store.has(hash)) return 'present';
+    final Package p;
+    try {
+      p = Package.read(base64.decode(text));
+    } catch (e) {
+      return 'not a package: $e';
+    }
+    if (p.hash != hash) return 'received ${p.hash}, the pin names $hash';
+    if (p.manifest.name != name) return 'package $hash is ${p.manifest.name}, the pin names $name';
+    if (p.manifest.kind == PackageKind.logic) {
+      try {
+        checkProfile(p.manifest, p.code);
+      } catch (e) {
+        return 'outside the package profile: $e';
+      }
+    }
+    store.put(p);
+    return 'ok';
+  }
 }
