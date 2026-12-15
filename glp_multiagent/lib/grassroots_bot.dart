@@ -67,6 +67,9 @@ class GrassrootsBot {
 
   GrassrootsBot(this.host, {required this.core, required this.chess, required this.packages});
 
+  /// When it started: after a restart its apps are drawn again only after a while, and none is installed before.
+  final DateTime _started = DateTime.now();
+
   void start() {
     _timer ??= Timer.periodic(const Duration(milliseconds: 500), (_) {
       try {
@@ -131,7 +134,8 @@ class GrassrootsBot {
   void tick() {
     _yes(host.ui, 'home', {'from', 'approval'});
     // Chess, got as a person gets it from the store.
-    if (!host.apps.containsKey('chess') && _once('install chess', const Duration(minutes: 2))) {
+    final settled = DateTime.now().difference(_started) > const Duration(seconds: 20);
+    if (settled && !host.apps.containsKey('chess') && _once('install chess', const Duration(minutes: 2))) {
       final f = File('$core${Platform.pathSeparator}chess.glpw');
       if (f.existsSync()) {
         final compiler = Artefact.certifiedFromBytes(f.readAsBytesSync())?.certificate.compilerKey?.hex;
@@ -140,19 +144,21 @@ class GrassrootsBot {
       }
     }
     // Its invitation link, made once and printed.
-    if (!_linkAsked) {
+    if (settled && !_linkAsked) {
       _linkAsked = true;
       _request(const GAtom('invite_link'));
     }
+    // The last link made: one made again replaces it.
+    String? last;
     for (final n in _notices()) {
       if (ctorArgs(n) case ('invitation', [final t])) {
         final text = displayText(t);
-        final link = text.startsWith('https://') ? text : 'https://peoplesweb.org/i#${Uri.encodeComponent(text)}';
-        if (link != _link) {
-          _link = link;
-          onAct?.call('LINK $link');
-        }
+        last = text.startsWith('https://') ? text : 'https://peoplesweb.org/i#${Uri.encodeComponent(text)}';
       }
+    }
+    if (last != null && last != _link) {
+      _link = last;
+      onAct?.call('LINK $last');
     }
     for (final e in host.apps.entries) {
       if (e.value.bridge.constructs.isEmpty && _activated.add(e.key)) {

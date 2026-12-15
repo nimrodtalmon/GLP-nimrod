@@ -42,8 +42,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('slot1')), findsNothing);
 
-    // The Activities tab, at the foot: four tabs across 390.
-    await tester.tapAt(const Offset(390 * 7 / 8, 800 - 30));
+    // The Activities tab, at the foot: five tabs across 390, Settings the last.
+    await tester.tapAt(const Offset(390 * 7 / 10, 800 - 30));
     await tester.pumpAndSettle();
     // Its first row, Groups (nothing waits on either, so the order is the apps').
     await tester.tapAt(const Offset(150, 64 + 36));

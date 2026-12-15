@@ -65,7 +65,17 @@ Future<void> main(List<String> argv) async {
     });
   }
   try {
-    await _run(opt('programs'), opt('data') ?? 'gbot-data');
+    // What the layer prints goes on the page too, a handshake's retransmissions counted rather than each shown: they
+    // tell whether the rendezvous server and the phones answer.
+    var retransmits = 0;
+    await runZoned(() => _run(opt('programs'), opt('data') ?? 'gbot-data'),
+        zoneSpecification: ZoneSpecification(print: (self, parent, zone, line) {
+      if (line.contains('Retransmitting handshake')) {
+        if (++retransmits % 50 == 1) _line('LAYER handshake retransmissions so far: $retransmits ($line)');
+        return;
+      }
+      _line('LAYER $line');
+    }));
   } catch (e, st) {
     _state = 'stopped: $e';
     _line('STOPPED $e ${st.toString().split('\n').take(6).join(' | ')}');
@@ -127,20 +137,41 @@ Future<void> _run(String? programsArg, String dataArg) async {
   bot.start();
   _state = 'running';
 
+  // The keys the bot accepts without proof, a line each in accept.txt beside its data: a test person's headless
+  // agent, which has no attestation as a phone has.
+  final accept = File('${data.path}${sep}accept.txt');
+  if (accept.existsSync()) {
+    Timer(const Duration(seconds: 5), () {
+      for (final k in accept.readAsLinesSync().map((l) => l.trim()).where((l) => RegExp(r'^[0-9a-f]{64}$').hasMatch(l))) {
+        _line('BOT accepts $k: ${_request(host, GStruct('vouch', [GAtom(k)]))}');
+      }
+    });
+  }
+
   // A new invitation link every 45 minutes: one expires an hour after it is made.
   Timer.periodic(const Duration(minutes: 45), (_) {
-    for (final c in host.ui.bridge.constructs) {
-      final p = questionAt(c.view);
-      if (p != null && ctorArgs(c.widget).$1 == 'input_box') {
-        host.ui.bridge.grant(c.id, p, const GAtom('invite_link'));
-        _line('BOT asked for a new invitation link');
-        return;
-      }
-    }
+    _line('BOT asked for a new invitation link: ${_request(host, const GAtom('invite_link'))}');
   });
   // Its state saved every few minutes, so that a restart goes on with its friends and games.
   Timer.periodic(const Duration(minutes: 3), (_) => host.save());
   await Completer<void>().future;
+}
+
+/// Ask the super-app's program [r], on its request form: the question of the stream of requests, at its tail after
+/// the requests already made.  False where none is open.
+bool _request(SuperAppHost host, GTerm r) {
+  for (final c in host.ui.bridge.constructs) {
+    if (ctorArgs(c.widget).$1 != 'input_box') continue;
+    var v = c.view;
+    while (v is GStruct && v.functor == '.' && v.args.length == 2) {
+      v = v.args[1];
+    }
+    final p = questionAt(v);
+    if (p == null) continue;
+    host.ui.bridge.grant(c.id, p, r);
+    return true;
+  }
+  return false;
 }
 
 /// [from] copied into [to], each text file's line ends made LF.
