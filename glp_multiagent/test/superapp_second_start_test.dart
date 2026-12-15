@@ -34,6 +34,8 @@ import 'package:glp_runtime/multiagent/glp_network.dart';
 import 'package:glp_runtime/multiagent/identity.dart' show PersonIdentity;
 import 'package:glp_runtime/multiagent/simulation_network.dart'
     show generateKeyPair;
+import 'package:glp_runtime/packages/package_channel.dart';
+import 'package:glp_runtime/wire/artefact.dart' show Artefact;
 
 import 'programs_dir.dart';
 
@@ -221,6 +223,57 @@ void main() {
     // goal was reduced (IGLP 0c77e47, Implementation Notes, "Persistence").
     expect((second.host.network as _Alone).declared,
         ['pan open', 'lan open', 'pan closed', 'lan closed']);
+    expect(second.errors, isEmpty);
+    second.host.dispose();
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
+  test(
+      'an installed mini-app is drawn again at the second start: the refresh '
+      'reaches it as it reaches home (core/self.glp, split_grants/4, '
+      'app_filter/4), and nothing is installed anew', () async {
+    final core = '$programs/social/graph/core';
+    final glpw = File('$core/chess.glpw');
+    if (!glpw.existsSync()) {
+      markTestSkipped('no chess.glpw in core: glpc :artefact makes it');
+      return;
+    }
+    connectPackageStore('$programs/gce/chess/store');
+    final kp = generateKeyPair();
+    final path = '${dir.path}/agents/carol.state';
+    _Launch launch() => _Launch(SuperAppHost(
+          agentId: 'carol',
+          program: core,
+          rootSelfGlpPath: '$programs/self.glp',
+          network: _Alone(kp),
+          manifest: superappManifest,
+          stateStore: FileAgentStateStore(path),
+        ));
+
+    final first = launch();
+    await first.host.start();
+    await first.until(() => first.form() != null);
+    final compiler = Artefact.certifiedFromBytes(glpw.readAsBytesSync())!.certificate.compilerKey!.hex;
+    first.request(GStruct('trust', [GAtom(compiler)]));
+    first.request(const GStruct('install', [GAtom('chess'), GString('chess.glpw')]));
+    await first.host.idle;
+    await first.host.activate('chess');
+    final deadline = DateTime.now().add(const Duration(seconds: 60));
+    while (!(first.host.apps['chess']?.bridge.constructs.isNotEmpty ?? false)) {
+      if (DateTime.now().isAfter(deadline)) fail('Chess was not drawn at the first start');
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    final drawn = first.host.apps['chess']!.bridge.constructs.length;
+    expect(await first.host.save(), isTrue);
+    first.host.dispose();
+
+    final second = launch();
+    await second.host.start();
+    expect(second.host.agent.firstStart, isFalse);
+    final again = DateTime.now().add(const Duration(seconds: 60));
+    while ((second.host.apps['chess']?.bridge.constructs.length ?? 0) < drawn) {
+      if (DateTime.now().isAfter(again)) fail('Chess was not drawn again at the second start (#232)');
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
     expect(second.errors, isEmpty);
     second.host.dispose();
   }, timeout: const Timeout(Duration(minutes: 3)));

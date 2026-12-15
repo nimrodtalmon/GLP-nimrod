@@ -122,7 +122,8 @@ shown_superapp(Id, Known, Services, Grants, AppGrants, AppActs, NetIn) :-
 %% opened, with the person's end of its person channel, and a grant of the
 %% person's on one of its constructs, under its name.
 AppEvent ::= opened(Constant, Channel(PersonOut(Opaque), PersonIn(Opaque)))
-           ; app(Constant, Input(Opaque)).
+           ; app(Constant, Input(Opaque))
+           ; refresh.
 %% What the person is shown of her mini-apps: one installed, opened(App), and
 %% each of its draws under its name.
 AppDraw  ::= opened(Constant) ; app(Constant, Draw(Opaque)).
@@ -153,6 +154,7 @@ app_screens([opened(App, ch(Ds, Gs?)) | Es]) :-
     app_filter(App?, Es?, Gs, Es1),
     app_screens(Es1?).
 app_screens([app(_, _) | Es]) :- app_screens(Es?).
+app_screens([refresh | Es]) :- app_screens(Es?).
 app_screens([]).
 
 procedure app_draws(Constant?, PersonOut(Opaque)?, Stream(AppDraw)).
@@ -160,6 +162,8 @@ app_draws(App, [D | Ds], [app(App?, D?) | Out?]) :- ground(App?) | app_draws(App
 
 procedure app_filter(Constant?, Stream(AppEvent)?, PersonIn(Opaque), Stream(AppEvent)).
 app_filter(App, [app(B, G) | Es], [G? | Gs?], Es1?) :- App? =?= B? | app_filter(App?, Es?, Gs, Es1).
+%% refresh: to this mini-app, and on to those opened before it.
+app_filter(App, [refresh | Es], [refresh | Gs?], [refresh | Es1?]) :- app_filter(App?, Es?, Gs, Es1).
 app_filter(App, [E | Es], Gs?, [E? | Es1?]) :- otherwise | app_filter(App?, Es?, Gs, Es1).
 app_filter(_, [], Gs?, []) :- new_channel(A, B), hold_app_grants(A?, B?, Gs).
 
@@ -761,7 +765,9 @@ person_grants(Gs, Ps?) :- split_grants(Gs?, Ps, As, Xs), drop_app_grants(As?), d
 %% the super-app's person channel, and those on a mini-app's, under its name.
 procedure split_grants(Grants?, PersonIn(Drawn), Stream(AppEvent), Stream(AppAct)).
 split_grants([input(I, P, R) | Gs], [input(I?, P?, R?) | Ps?], As?, Xs?) :- split_grants(Gs?, Ps, As, Xs).
-split_grants([refresh | Gs], [refresh | Ps?], As?, Xs?) :- split_grants(Gs?, Ps, As, Xs).
+%% refresh, which the runtime grants in the person's place at a restart (IGLP 7a25ff8, the paragraph after
+%% Definition "Restart"): to home and to every installed mini-app, so that each draws again what it last drew.
+split_grants([refresh | Gs], [refresh | Ps?], [refresh | As?], Xs?) :- split_grants(Gs?, Ps, As, Xs).
 split_grants([app(App, G) | Gs], Ps?, [app(App?, G?) | As?], Xs?) :- split_grants(Gs?, Ps, As, Xs).
 split_grants([activate(App) | Gs], Ps?, As?, [activate(App?) | Xs?]) :- split_grants(Gs?, Ps, As, Xs).
 split_grants([], Ps?, [], []) :- new_channel(A, B), hold_grants(A?, B?, Ps).

@@ -61,6 +61,9 @@ class _DescribedDemoState extends State<DescribedDemo> {
   PostedGoal? _play;
   final List<_Phone> _phones = [];
   UiDescription? _description;
+
+  /// The UI packages of the device's store, which the UI style names (pictures.dart).
+  Pictures? _pictures;
   ThemeData? _theme;
   String _status = 'Starting…';
 
@@ -75,6 +78,7 @@ class _DescribedDemoState extends State<DescribedDemo> {
       final glp = await resolveGlpPaths();
       final programs = File(glp.rootSelfGlp).parent.path;
       _description = UiDescription.parse(File('$programs/$_ui').readAsStringSync());
+      if (glp.storeDir != null) _pictures = Pictures(glp.storeDir!);
       try {
         _theme = Looks.readSync(glp.rootSelfGlp).of(_app).theme();
       } catch (_) {}
@@ -149,6 +153,7 @@ class _DescribedDemoState extends State<DescribedDemo> {
             ? Center(child: Text(_status, style: const TextStyle(color: Colors.white70)))
             : DescribedUi(
                 ui: d,
+                pictures: _pictures,
                 child: Center(
                   child: SingleChildScrollView(
                     scrollDirection: Axis.horizontal,

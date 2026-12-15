@@ -17,8 +17,8 @@ LinkList ::= [] ; [Link | LinkList].
 
 %% What peer_app/2 assigns (the root's App, programs/self.glp; the parent's App, the super-app's installed program, shadowing its name here).
 PeerApp ::= app(String, String, Integer) ; unattested ; none.
-%% This side's range: its program's earliest compatible version, a constant of the program, and the app self_app/2 gives, its version this side's own.
-Range ::= range(Integer, PeerApp).
+%% This side's range: its program's earliest compatible version, a constant of the program, and the app self_app/2 gives, its version this side's own; and the persons its person accepts unattested, os(vouch(K)).
+Range ::= range(Integer, PeerApp, List(Key)).
 
 %% What channels/9 reads.
 ChanEv ::= os(OsMsg) ; net(NetInMsg) ; pub(PeerAddress)
@@ -36,7 +36,7 @@ channels(Me, E, Known, Os, NetIn, Pub, A?, N?, S?) :-
     merge(T12?, T3?, Evs0),
     knowing(Known?, Evs0?, Evs),
     self_app(Own, _),
-    chans(Me?, range(E?, Own?), [], [], Evs?, A, N, S).
+    chans(Me?, range(E?, Own?, []), [], [], Evs?, A, N, S).
 
 %% knowing(Known, Evs, Evs1): the persons known at the start, each as if known(K) had been written.
 procedure knowing(List(Key)?, Stream(ChanEv)?, Stream(ChanEv)).
@@ -83,6 +83,11 @@ chans(Me, E, Ls, Fs, [os(msg(Q, C)) | Evs], A?, N?, S?) :-
     otherwise, ground(Q?) |
     link_send(Q?, msg(C?), Ls?, Ls1),
     chans(Me?, E?, Ls1?, Fs?, Evs?, A, N, S).
+
+%% The person accepts K unattested: an end to K whose peer is unattested is adopted from now on, as an attested one is.
+chans(Me, range(E, Own, Vs), Ls, Fs, [os(vouch(K)) | Evs], A?, N?, S?) :-
+    ground(K?) |
+    chans(Me?, range(E?, Own?, [K? | Vs?]), Ls?, Fs?, Evs?, A, N, S).
 
 %% Knowledge:2 commits, or the place's Encounters:2, or a person known at the start: a channel made where none is held and this key is the smaller.
 chans(Me, E, Ls, Fs, [os(known(Q)) | Evs], A?, N?, S?) :-
@@ -217,19 +222,36 @@ await_app(K, unattested, End, Evs, [adopt(K?, unattested, End?) | Evs?]).
 await_app(K, none, End, Evs, [adopt(K?, none, End?) | Evs?]).
 await_app(K, App, End, [Ev | Evs], [Ev? | Evs1?]) :- await_app(K?, App?, End?, Evs?, Evs1).
 
-%% adopt_step(D, App, K, E, End, Ls, Ls1, Evs, Evs1): no link to K held and K attested: the end adopted, version(E) its first message, the link held in state wait(V), and its messages joined to the events.  A link held already, or K not attested: the end closed.
+%% adopt_step(D, App, K, E, End, Ls, Ls1, Evs, Evs1): no link to K held and K attested: the end adopted, version(E) its first message, the link held in state wait(V), and its messages joined to the events.  K unattested and accepted by the person, os(vouch(K)): adopted likewise, in state wait(E), its version unknown and taken as this side's earliest, so that K's own version message decides.  A link held already, or K neither attested nor accepted: the end closed.
 procedure adopt_step(Decision?, PeerApp?, Key?, Range?, KnownChannel?, LinkList?, LinkList, Stream(ChanEv)?, Stream(ChanEv)).
-adopt_step(no, app(_, _, V), K, range(E, _), ch(In, [version(E?) | Out?]), Ls, [link(K?, Out, wait(V?)) | Ls?], Evs, Evs1?) :-
+adopt_step(no, app(_, _, V), K, range(E, _, _), ch(In, [version(E?) | Out?]), Ls, [link(K?, Out, wait(V?)) | Ls?], Evs, Evs1?) :-
     ground(K?) |
     tag_from(K?, In?, T),
     merge(Evs?, T?, Evs1).
-adopt_step(no, unattested, _, _, ch(_, []), Ls, Ls?, Evs, Evs?).
+adopt_step(no, unattested, K, range(E, _, Vs), End, Ls, Ls1?, Evs, Evs1?) :-
+    ground(K?), ground(Vs?) |
+    member_key(K?, Vs?, Y),
+    adopt_vouched(Y?, K?, E?, End?, Ls?, Ls1, Evs?, Evs1).
 adopt_step(no, none, _, _, ch(_, []), Ls, Ls?, Evs, Evs?).
 adopt_step(yes, _, _, _, ch(_, []), Ls, Ls?, Evs, Evs?).
 
+%% adopt_vouched(Y, K, E, End, Ls, Ls1, Evs, Evs1): K unattested, accepted by the person (Y yes): the end adopted in state wait(E); not accepted: closed.
+procedure adopt_vouched(Decision?, Key?, Integer?, KnownChannel?, LinkList?, LinkList, Stream(ChanEv)?, Stream(ChanEv)).
+adopt_vouched(yes, K, E, ch(In, [version(E?) | Out?]), Ls, [link(K?, Out, wait(E?)) | Ls?], Evs, Evs1?) :-
+    ground(K?), ground(E?) |
+    tag_from(K?, In?, T),
+    merge(Evs?, T?, Evs1).
+adopt_vouched(no, _, _, ch(_, []), Ls, Ls?, Evs, Evs?).
+
+%% member_key(K, Ks, Y): yes where K is one of Ks, otherwise no.
+procedure member_key(Key?, List(Key)?, Decision).
+member_key(K, [K1 | _], yes) :- K? =?= K1? | true.
+member_key(K, [_ | Ks], Y?) :- otherwise | member_key(K?, Ks?, Y).
+member_key(_, [], no).
+
 %% version_step(L, K, R, E2, Ls, Ls1, A, A1): K's version message, its earliest compatible version E2, on the link L taken out.  In state wait(V), R this side's range(E, App): where K's earliest is at or below this side's version, E2 =< W, App being app(_, _, W) by self_app/2, and this side's earliest at or below K's version, E =< V, by peer_app/2, the link opens and the agent is told known(K); otherwise it is closed.  No such link, or one open already: nothing.
 procedure version_step(LinkFound?, Key?, Range?, Integer?, LinkList?, LinkList, NetInStream, NetInStream?).
-version_step(found(Out?, wait(V)), K, range(E, app(_, _, W)), E2, Ls, [link(K?, Out, open) | Ls?], [known(K?) | A1?], A1) :-
+version_step(found(Out?, wait(V)), K, range(E, app(_, _, W), _), E2, Ls, [link(K?, Out, open) | Ls?], [known(K?) | A1?], A1) :-
     E? =< V?, E2? =< W?, ground(K?) | true.
 version_step(found([], wait(_)), _, _, _, Ls, Ls?, A1?, A1) :- otherwise | true.
 version_step(found(Out?, open), K, _, _, Ls, [link(K?, Out, open) | Ls?], A1?, A1) :- ground(K?) | true.

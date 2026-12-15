@@ -26,6 +26,8 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart' show rootBundle;
+import 'package:glp_packages/glp_packages.dart' show PackageStore;
+import 'package:glp_runtime/packages/package_channel.dart' show connectPackageStore;
 import 'package:path_provider/path_provider.dart';
 
 /// Resolved locations of the GLP source tree.
@@ -33,7 +35,12 @@ class GlpPaths {
   final String graphDir; // .../programs/social/graph
   final String cssnDir; // .../programs/cssn
   final String rootSelfGlp; // .../programs/self.glp
-  const GlpPaths(this.graphDir, this.cssnDir, this.rootSelfGlp);
+
+  /// The device's store of packages (GPM, the tech report "GLP Package
+  /// Manager"), connected to the engine as its package manager: every program
+  /// on the device calls the packages it names, by name and hash, in it.
+  final String? storeDir;
+  const GlpPaths(this.graphDir, this.cssnDir, this.rootSelfGlp, {this.storeDir});
 
   /// The Grassroots Super-App's program, and the mini-app it installs. A
   /// mini-app's certified artefact is read by `load_file/2` from the super-app's
@@ -97,11 +104,11 @@ Future<GlpPaths> resolveGlpPaths({bool? sandboxed}) async {
   final rel = Directory('../programs/social/graph');
   if (rel.existsSync()) {
     final base = Directory('../programs').absolute.path;
-    return GlpPaths('$base/social/graph', '$base/cssn', '$base/self.glp');
+    return _fromRepo(base);
   }
   const repo = '/Users/udi/Grassroots/GLP/programs';
   if (Directory('$repo/social/graph').existsSync()) {
-    return GlpPaths('$repo/social/graph', '$repo/cssn', '$repo/self.glp');
+    return _fromRepo(repo);
   }
 
   // A desktop build with no repo on disk — a released macOS app — carries the
@@ -124,5 +131,36 @@ Future<GlpPaths> _fromBundle() async {
     await out.writeAsBytes(data.buffer
         .asUint8List(data.offsetInBytes, data.lengthInBytes));
   }
-  return GlpPaths('$base/social/graph', '$base/cssn', '$base/self.glp');
+  // The packages came with the bundle, under store/ (tool/sync_glp_assets.sh).
+  final store = '${docs.path}/glp/store';
+  connectDeviceStore(store);
+  return GlpPaths('$base/social/graph', '$base/cssn', '$base/self.glp', storeDir: store);
 }
+
+/// Desktop dev: the repo's tree, and the device's store in the documents
+/// directory, seeded with the packages the repo's programs pin (each
+/// program's `store/`), each checked against its hash as it is added.
+Future<GlpPaths> _fromRepo(String base) async {
+  String root;
+  try {
+    root = (await getApplicationDocumentsDirectory()).path;
+  } catch (_) {
+    root = Directory.systemTemp.path;
+  }
+  final store = '$root/glp/store';
+  final s = PackageStore(Directory(store));
+  for (final f in Directory(base).listSync(recursive: true).whereType<File>()) {
+    final p = f.path;
+    if (!p.endsWith('.gpkg') || !p.contains('/store/packages/')) continue;
+    final hash = p.substring(p.lastIndexOf('/') + 1, p.length - '.gpkg'.length);
+    if (!s.has(hash)) s.receive(f.readAsBytesSync(), hash);
+  }
+  connectDeviceStore(store);
+  return GlpPaths('$base/social/graph', '$base/cssn', '$base/self.glp', storeDir: store);
+}
+
+/// Connects the engine's package manager to the device's store at [store]:
+/// one host for every program on the device, which calls a package only by
+/// the name and hash the program's text gives, and only where it is
+/// installed.
+void connectDeviceStore(String store) => connectPackageStore(store);

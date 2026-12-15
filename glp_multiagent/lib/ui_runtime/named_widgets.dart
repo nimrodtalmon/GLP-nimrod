@@ -269,85 +269,84 @@ Widget approvalSentence(
     List<int> at,
     void Function(GTerm path, GTerm raw) grant,
     GTerm? output) {
-  final (f, args) = ctorArgs(view);
-  if (f == 'approval' && args.length == 3) {
-    return _approvalWorded(context, construct, dflt, args, grant, output);
-  }
-  if (f != 'approval' || args.length != 2) {
-    return _cannotDraw(approvalSentenceName, view);
-  }
-  final p = questionAt(args[1]);
-  final pending = pendingAt(args[0]) != null;
-  final (_, state) = SocialState.read(output);
-  final wording = pending
-      ? null
-      : ApprovalWording.of(args[0], state, ApprovalWording.classesOf(dflt));
-  if (!pending && wording == null) {
-    return _cannotDraw(approvalSentenceName, view);
-  }
+  final parts = approvalParts(construct, dflt, view, grant, output);
+  if (parts == null) return _cannotDraw(approvalSentenceName, view);
   final theme = Theme.of(context);
   final small = TextStyle(fontSize: 12, color: Colors.grey.shade600);
-  final pAt = p == null ? null : [for (final i in p.items) (i as GInt).value];
-  final buttons = [
-    ('yes', wording?.yes ?? 'Yes'),
-    ('no', wording?.no ?? 'No'),
-  ];
-  final answer = formatTerm(args[1]);
-  final answered = [
-    for (final (c, label) in buttons)
-      if (c == answer) label,
-    displayText(args[1]),
-  ].first;
+  Widget quote(String text, [String? byline]) => Container(
+        margin: const EdgeInsets.only(top: 8),
+        padding: const EdgeInsets.only(left: 10),
+        decoration: BoxDecoration(border: Border(left: BorderSide(color: Colors.grey.shade400, width: 2))),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(text, style: theme.textTheme.bodyLarge),
+          if (byline != null) Text(byline, style: small),
+        ]),
+      );
   return Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text(wording?.sentence ?? '…',
-          key: sentenceKey(construct.id),
-          style: theme.textTheme.titleMedium),
-      for (final s in wording?.speech ?? const <({String text, String byline})>[])
-        Container(
-          margin: const EdgeInsets.only(top: 8),
-          padding: const EdgeInsets.only(left: 10),
-          decoration: BoxDecoration(
-              border: Border(
-                  left: BorderSide(color: Colors.grey.shade400, width: 2))),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(s.text, style: theme.textTheme.bodyLarge),
-              Text(s.byline, style: small),
-            ],
-          ),
-        ),
-      for (final n in wording?.notes ?? const <String>[])
-        Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: Text(n, style: small),
-        ),
-      if (wording?.question case final q?)
-        Padding(
-          padding: const EdgeInsets.only(top: 12),
-          child: Text(q, style: theme.textTheme.bodyLarge),
-        ),
-      if (p != null && pAt != null) ...[
+      Text(parts.sentence, key: sentenceKey(construct.id), style: theme.textTheme.titleMedium),
+      for (final v in parts.values)
+        Padding(padding: const EdgeInsets.only(top: 4), child: Text(v, style: theme.textTheme.bodyLarge)),
+      for (final q in parts.quotes) quote(q.text, q.byline),
+      for (final n in parts.notes) Padding(padding: const EdgeInsets.only(top: 4), child: Text(n, style: small)),
+      if (parts.question case final q?)
+        Padding(padding: const EdgeInsets.only(top: 12), child: Text(q, style: theme.textTheme.bodyLarge)),
+      if (parts.answers.isNotEmpty) ...[
         const SizedBox(height: 14),
         Row(children: [
-          for (final (c, label) in buttons) ...[
-            ElevatedButton(
-              key: answerKey(construct.id, c, pAt),
-              onPressed: () => grant(p, GAtom(c)),
-              child: Text(label),
-            ),
+          for (final a in parts.answers) ...[
+            ElevatedButton(key: a.key, onPressed: a.go, child: Text(a.label)),
             const SizedBox(width: 12),
           ],
         ]),
       ] else
-        // The question answered: the label of the button granting the answer, and no input taken.
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Text(answered),
-        ),
+        // The question answered: the label of the button that granted the answer, and no input taken.
+        Padding(padding: const EdgeInsets.only(top: 8), child: Text(parts.answered)),
     ],
+  );
+}
+
+/// An approval question as words and answers, apart from its drawing, so that a host can draw it in its own look
+/// (the standard UI package's app screens, app_screen.dart): the sentence, the values and the proposer's atoms under
+/// it, the speech acts quoted, the notes, the question above the answers, and each answer, its label, its key and
+/// what it grants; once answered, no answers and the label of the one given.  Null where [view] is not an approval
+/// question either widget draws.
+typedef ApprovalParts = ({
+  String sentence,
+  List<String> values,
+  List<({String text, String? byline})> quotes,
+  List<String> notes,
+  String? question,
+  List<({String label, Key key, VoidCallback go})> answers,
+  String answered,
+});
+
+ApprovalParts? approvalParts(OpenConstruct construct, GTerm dflt, GTerm view,
+    void Function(GTerm path, GTerm raw) grant, GTerm? output) {
+  final (f, args) = ctorArgs(view);
+  if (f == 'approval' && args.length == 3) {
+    return _approvalWordedParts(construct, dflt, args, grant, output);
+  }
+  if (f != 'approval' || args.length != 2) return null;
+  final p = questionAt(args[1]);
+  final pending = pendingAt(args[0]) != null;
+  final (_, state) = SocialState.read(output);
+  final wording = pending ? null : ApprovalWording.of(args[0], state, ApprovalWording.classesOf(dflt));
+  if (!pending && wording == null) return null;
+  final pAt = p == null ? null : [for (final i in p.items) (i as GInt).value];
+  final buttons = [('yes', wording?.yes ?? 'Yes'), ('no', wording?.no ?? 'No')];
+  final answer = formatTerm(args[1]);
+  return (
+    sentence: wording?.sentence ?? '…',
+    values: const <String>[],
+    quotes: [for (final s in wording?.speech ?? const <({String text, String byline})>[]) (text: s.text, byline: s.byline)],
+    notes: wording?.notes ?? const <String>[],
+    question: wording?.question,
+    answers: p == null || pAt == null
+        ? const <({String label, Key key, VoidCallback go})>[]
+        : [for (final (c, label) in buttons) (label: label, key: answerKey(construct.id, c, pAt), go: () => grant(p, GAtom(c)))],
+    answered: [for (final (c, label) in buttons) if (c == answer) label, displayText(args[1])].first,
   );
 }
 
@@ -381,12 +380,10 @@ String heldLine(GTerm atom, int k, SocialState? s) {
 }
 
 /// The approval question of a platform compiled from a contract with pragmas, `approval(Attempt, Ws, YesNo?)`: the sentence the contract puts to the person, `Ws`, which the platform writes, each word `text(S)` drawn as it is and `person(P)` by the person's name (vGLP 1126f4f, Section 6.2, "The words a platform shows": "the platform writes it into the approval question, and its widget draws it as it draws any output of the program"); under it the text of each speech act of the attempt's class, the program's output; and the two answers, each drawn by the label the widget term of `YesNo` carries, or by its constant where it carries none ("A construct family draws the label it is given, and the name of the type where it is given none").  Where the contract puts no sentence to the person, `[]`, the class is drawn as the program writes it, its schema and its persons by name.  No word of a contract is held here.
-Widget _approvalWorded(BuildContext context, OpenConstruct construct,
-    GTerm dflt, List<GTerm> args, void Function(GTerm path, GTerm raw) grant,
-    GTerm? output) {
+ApprovalParts _approvalWordedParts(OpenConstruct construct, GTerm dflt, List<GTerm> args,
+    void Function(GTerm path, GTerm raw) grant, GTerm? output) {
   final p = questionAt(args[2]);
   final pending = pendingAt(args[0]) != null || pendingAt(args[1]) != null;
-  final theme = Theme.of(context);
   final words = args[1] is GList ? (args[1] as GList).items : const <GTerm>[];
   // After the sentence, each value of the binding it does not name, by the name of its field, named(F, P) a person, valued(F, K) a number and shown(F, v(T)) a value over the constants, one to a line (vGLP 110caf4, Section 5.4, "The contract's words": "and shows after it each value of the binding the question does not name, by the name of its field").
   final said = [
@@ -403,8 +400,7 @@ Widget _approvalWorded(BuildContext context, OpenConstruct construct,
   final (_, seen) = SocialState.read(output);
   final held = [
     for (final w in words)
-      if (ctorArgs(w) case ('held', [final a, final k]))
-        heldLine(a, k is GInt ? k.value : 1, seen)
+      if (ctorArgs(w) case ('held', [final a, final k])) heldLine(a, k is GInt ? k.value : 1, seen)
   ];
   final (af, axs) = ctorArgs(args[0]);
   // The question Start raises asks of an attempt, attempt(I, N, K, C, R), of its class C; the one an arriving hello asks, hello(Q, N), of the meeting N (vGLP, Section 5.4, "The compilation").
@@ -415,7 +411,7 @@ Widget _approvalWorded(BuildContext context, OpenConstruct construct,
           : null;
   final (cf, cxs) = cls == null ? ('', const <GTerm>[]) : ctorArgs(cls);
   final sentence = pending
-      ? '\u2026'
+      ? '…'
       : said.isNotEmpty
           ? said
           : [
@@ -426,55 +422,24 @@ Widget _approvalWorded(BuildContext context, OpenConstruct construct,
   // A speech act drawn with its signers, innermost first, by name (vGLP 377aa37, Section 6.2, "The words a platform shows").
   final speech = [
     for (final x in cxs)
-      if (SpeechAct.of(x) case final a?)
-        '${a.text}\n${[for (final q in a.signers) personName(q)].join(', ')}'
+      if (SpeechAct.of(x) case final a?) (text: a.text, byline: [for (final q in a.signers) personName(q)].join(', '))
   ];
   final buttons = _answers(dflt);
   final pAt = p == null ? null : [for (final i in p.items) (i as GInt).value];
   final answer = formatTerm(args[2]);
-  final answered = [
-    for (final (shows, c) in buttons)
-      if (formatTerm(c) == answer) shows,
-    displayText(args[2]),
-  ].first;
-  return Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(sentence,
-          key: sentenceKey(construct.id), style: theme.textTheme.titleMedium),
-      if (!pending)
-        for (final v in [...values, ...held])
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text(v, style: theme.textTheme.bodyLarge),
-          ),
-      for (final t in speech)
-        Container(
-          margin: const EdgeInsets.only(top: 8),
-          padding: const EdgeInsets.only(left: 10),
-          decoration: BoxDecoration(
-              border: Border(
-                  left: BorderSide(color: Colors.grey.shade400, width: 2))),
-          child: Text(t, style: theme.textTheme.bodyLarge),
-        ),
-      if (p != null && pAt != null) ...[
-        const SizedBox(height: 14),
-        Row(children: [
-          for (final (shows, c) in buttons) ...[
-            ElevatedButton(
-              key: answerKey(construct.id, displayText(c), pAt),
-              onPressed: () => grant(p, c),
-              child: Text(shows),
-            ),
-            const SizedBox(width: 12),
+  return (
+    sentence: sentence,
+    values: pending ? const <String>[] : [...values, ...held],
+    quotes: speech,
+    notes: const <String>[],
+    question: null,
+    answers: p == null || pAt == null
+        ? const <({String label, Key key, VoidCallback go})>[]
+        : [
+            for (final (shows, c) in buttons)
+              (label: shows, key: answerKey(construct.id, displayText(c), pAt), go: () => grant(p, c))
           ],
-        ]),
-      ] else
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Text(answered),
-        ),
-    ],
+    answered: [for (final (shows, c) in buttons) if (formatTerm(c) == answer) shows, displayText(args[2])].first,
   );
 }
 

@@ -64,11 +64,6 @@ done
 # configuration is a file of the repository the app reads when it is built"),
 # beside the program; SuperAppHost reads it (readServices).
 stage social/graph/core/services.json
-# The drawing programs of the UI language (lib/ui_runtime/pictures.dart): GLP programs the device runs
-# for a screen, each loading on its own.
-for f in "$SRC"/gce/ui/pictures/*.glp; do
-  [ -f "$f" ] && stage "${f#"$SRC"/}"
-done
 # The look of each app, read where the site's build reads it
 # (lib/ui_runtime/look.dart; GSA #2, 2026-11-09): each family's colours,
 # apps/look.json; each contract's NAME.txt, whose interface pragmas open with
@@ -101,10 +96,30 @@ fi
                                    ../programs/currencies/sovereign/denominated \
                                    ../programs/currencies/bonds/dated \
                                    ../programs/apps/gsg \
-                                   ../programs/apps/gsn; do
+                                   ../programs/apps/gsn \
+                                   ../programs/gce/chess/chess; do
     printf ':artefact %s %s\n:quit\n' \
       "$prog" "../glp_multiagent/$DST/social/graph/core" | bin/glpc
   done ) | grep -E '(✓ Wrote|Artefact failed|Error:)' || true
+
+# The UI structures and styles of the mini-apps that have them, compiled
+# (programs/gce/ui/<Title>.ui.json; the UI layer): the app draws a mini-app's
+# screens from its description where it carries one (superapp_apps.dart); and
+# the app's About page, what this build is and what in it is grassroots
+# (grassroots_shell.dart).
+for f in "$SRC"/gce/ui/*.ui.json "$SRC"/gce/ui/about.txt "$SRC"/gce/ui/catalog.json; do
+  [ -f "$f" ] && stage "${f#"$SRC"/}"
+done
+
+# The packages the programs pin (GPM, the tech report "GLP Package Manager"):
+# every package of a program's store/, the device's store seeded with them,
+# one file per hash (lib/glp_sources.dart, the device's store).  A program
+# names each package it calls by name and hash, so a package is the same file
+# wherever it is found.
+mkdir -p "$OUT/store/packages"
+while read -r f; do
+  cp "$f" "$OUT/store/packages/$(basename "$f")"
+done < <(find "$SRC" -path '*/store/packages/*.gpkg' -type f | sort)
 
 # The staged tree laid out flat, with its manifest (above): written before the
 # artefacts are asserted, so that a missing one leaves the rest of the bundle.
@@ -116,9 +131,9 @@ while read -r p; do
   name=$(printf '%04d' "$n")
   cp "$OUT/$p" "$OUT/bundle/$name"
   printf '%s\t%s\n' "$name" "$p" >> "$OUT/manifest.txt"
-done < <(cd "$OUT" && find programs servers -type f | sort)
+done < <(cd "$OUT" && find programs servers store -type f | sort)
 
-for a in pingapp currency denominated dated gsg gsn; do
+for a in pingapp currency denominated dated gsg gsn chess; do
   test -s "$DST/social/graph/core/$a.glpw" \
     || { echo "sync_glp_assets: $a.glpw was not written" >&2; exit 1; }
 done

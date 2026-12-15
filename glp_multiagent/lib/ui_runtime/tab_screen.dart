@@ -167,6 +167,10 @@ class _TabScreenState extends State<TabScreen> {
           for (final a in approvals) _view(a, output),
           for (final o in others) _view(o, output),
         ],
+        asked: [
+          for (final a in approvals) _parts(a, output),
+          for (final _ in others) null,
+        ],
       );
     }
     // The tabs are the lists the view names (vGLP, Section 5.4, "The
@@ -189,6 +193,17 @@ class _TabScreenState extends State<TabScreen> {
           _view(c0, output, card: _declared(c0) != lastStateKey),
       ],
     );
+  }
+
+  /// An approval question as words and answers ([approvalParts]), where its widget is `approval_sentence`; null
+  /// otherwise.
+  ApprovalParts? _parts(OpenConstruct a, GTerm? output) {
+    var w = a.widget;
+    if (unfoldWidget(w, const {}) case (final u, _)) w = u;
+    w = unlabelled(w);
+    final nw = namedWidget(w);
+    if (nw == null || namedKey(w) != approvalSentenceKey) return null;
+    return approvalParts(a, nw.$2, a.view, (p, r) => widget.grant(a.id, p, r), output);
   }
 
   Widget _view(OpenConstruct c, GTerm? output, {bool card = true}) =>

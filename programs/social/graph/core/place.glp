@@ -33,7 +33,7 @@ PlaceState ::= st(TrustLevel, List(Key), List(Near), List(Key), List(Key)).
 exported procedure os_agent(Key?, List(Key)?, List(RvServer)?, Directory?, UserInStream?, NetInStream?, Stream(Presence)?, Stream(Presence)?, Stream(PeerAddress)?, Stream(Reach)?, AgentToUserStream, NetOutStream).
 os_agent(Id, Known, Servers, Dir, UserIn, NetIn, Pan, Lan, Pub, Reach, Out?, NetOut?) :-
     ground(Id?), ground(Known?), ground(Servers?), ground(Dir?) |
-    split_acts(Id?, UserIn?, AIn, Acts, LActs),
+    split_acts(Id?, UserIn?, AIn, Acts, LActs, Vouched),
     split_net(NetIn?, CNet, Asks),
     links # links(Id?, Servers?, Dir?, 0, LActs?, LOut, LNet, LCmds),
     merge(AIn?, LCmds?, AIn1),
@@ -43,7 +43,8 @@ os_agent(Id, Known, Servers, Dir, UserIn, NetIn, Pan, Lan, Pub, Reach, Out?, Net
     on(lan, Lan?, OnLan),
     merge(OnPan?, OnLan?, Pres),
     place(Id?, st(closed, [], [], [], []), Acts?, Asks?, Friends?, Pres?, POut, POs),
-    merge(AOs?, POs?, Os),
+    merge(AOs?, POs?, Os0),
+    merge(Os0?, Vouched?, Os),
     earliest(E),
     channels # channels(Id?, E?, Known?, Os?, CNet?, Pub?, ANet, CNetOut, Sigs),
     reaches(Reach?, Rs),
@@ -98,26 +99,28 @@ declare_servers([]).
 
 %% The person's acts Open place and Close place go to the place; every other act to the agent, and the person's yes to an introduction to a person, accept_intro(Other, P), to the place as well, know(Other): her yes to the act is her yes to knowing them (GSA paper, Section 4.2, "Whom the Grassroots App knows": "Acquaintance by GKK:2 and introduction by GKK:3 are the cases in which that consent is a clause's: Alice's yes to the act is her yes to knowing the agent"), so the layer recognises the other from then on.
 %% The person's acts on invitation links, Invite by link and the opening of a link, and on a directory, List, List unlisted and Unlist, go to the links process (links.glp), List as list(Email, Name, listed) and List unlisted as list(Email, Name, unlisted).
-procedure split_acts(Key?, UserInStream?, UserInStream, Stream(PlaceAct), Stream(LinkAct)).
-split_acts(Id, [msg(person, I, open_place) | Ms], As?, [open | Ps?], Ls?) :-
-    Id? =?= I? | split_acts(Id?, Ms?, As, Ps, Ls).
-split_acts(Id, [msg(person, I, close_place) | Ms], As?, [close | Ps?], Ls?) :-
-    Id? =?= I? | split_acts(Id?, Ms?, As, Ps, Ls).
-split_acts(Id, [msg(person, I, accept_intro(O, P)) | Ms], [msg(person, I?, accept_intro(O?, P?)) | As?], [know(O?) | Ps?], Ls?) :-
-    Id? =?= I?, ground(O?) | split_acts(Id?, Ms?, As, Ps, Ls).
-split_acts(Id, [msg(person, I, invite_link) | Ms], As?, Ps?, [invite_link | Ls?]) :-
-    Id? =?= I? | split_acts(Id?, Ms?, As, Ps, Ls).
-split_acts(Id, [msg(person, I, open_link(L)) | Ms], As?, Ps?, [open_link(L?) | Ls?]) :-
-    Id? =?= I? | split_acts(Id?, Ms?, As, Ps, Ls).
-split_acts(Id, [msg(person, I, list(E, N)) | Ms], As?, Ps?, [list(E?, N?, listed) | Ls?]) :-
-    Id? =?= I? | split_acts(Id?, Ms?, As, Ps, Ls).
-split_acts(Id, [msg(person, I, list_unlisted(E, N)) | Ms], As?, Ps?, [list(E?, N?, unlisted) | Ls?]) :-
-    Id? =?= I? | split_acts(Id?, Ms?, As, Ps, Ls).
-split_acts(Id, [msg(person, I, unlist) | Ms], As?, Ps?, [unlist | Ls?]) :-
-    Id? =?= I? | split_acts(Id?, Ms?, As, Ps, Ls).
-split_acts(Id, [M | Ms], [M? | As?], Ps?, Ls?) :-
-    otherwise | split_acts(Id?, Ms?, As, Ps, Ls).
-split_acts(_, [], [], [], []).
+procedure split_acts(Key?, UserInStream?, UserInStream, Stream(PlaceAct), Stream(LinkAct), Stream(OsMsg)).
+split_acts(Id, [msg(person, I, open_place) | Ms], As?, [open | Ps?], Ls?, Vs?) :-
+    Id? =?= I? | split_acts(Id?, Ms?, As, Ps, Ls, Vs).
+split_acts(Id, [msg(person, I, close_place) | Ms], As?, [close | Ps?], Ls?, Vs?) :-
+    Id? =?= I? | split_acts(Id?, Ms?, As, Ps, Ls, Vs).
+split_acts(Id, [msg(person, I, accept_intro(O, P)) | Ms], [msg(person, I?, accept_intro(O?, P?)) | As?], [know(O?) | Ps?], Ls?, Vs?) :-
+    Id? =?= I?, ground(O?) | split_acts(Id?, Ms?, As, Ps, Ls, Vs).
+split_acts(Id, [msg(person, I, invite_link) | Ms], As?, Ps?, [invite_link | Ls?], Vs?) :-
+    Id? =?= I? | split_acts(Id?, Ms?, As, Ps, Ls, Vs).
+split_acts(Id, [msg(person, I, open_link(L)) | Ms], As?, Ps?, [open_link(L?) | Ls?], Vs?) :-
+    Id? =?= I? | split_acts(Id?, Ms?, As, Ps, Ls, Vs).
+split_acts(Id, [msg(person, I, list(E, N)) | Ms], As?, Ps?, [list(E?, N?, listed) | Ls?], Vs?) :-
+    Id? =?= I? | split_acts(Id?, Ms?, As, Ps, Ls, Vs).
+split_acts(Id, [msg(person, I, list_unlisted(E, N)) | Ms], As?, Ps?, [list(E?, N?, unlisted) | Ls?], Vs?) :-
+    Id? =?= I? | split_acts(Id?, Ms?, As, Ps, Ls, Vs).
+split_acts(Id, [msg(person, I, unlist) | Ms], As?, Ps?, [unlist | Ls?], Vs?) :-
+    Id? =?= I? | split_acts(Id?, Ms?, As, Ps, Ls, Vs).
+split_acts(Id, [msg(person, I, vouch(K)) | Ms], As?, Ps?, Ls?, [vouch(K?) | Vs?]) :-
+    Id? =?= I?, ground(K?) | split_acts(Id?, Ms?, As, Ps, Ls, Vs).
+split_acts(Id, [M | Ms], [M? | As?], Ps?, Ls?, Vs?) :-
+    otherwise | split_acts(Id?, Ms?, As, Ps, Ls, Vs).
+split_acts(_, [], [], [], [], []).
 
 %% An encounter put to this agent goes to the place; every other message to the agent.
 procedure split_net(NetInStream?, NetInStream, NetInStream).

@@ -27,6 +27,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glp_multiagent/glp_sources.dart';
+import 'package:glp_runtime/runtime/body_kernels.dart' show processPackageCaller;
 
 const _pathProvider = MethodChannel('plugins.flutter.io/path_provider');
 
@@ -134,12 +135,6 @@ void main() {
     // a file of the repository the app reads when it is built"), which the
     // asset sync stages and SuperAppHost reads.
     expected.add('programs/social/graph/core/services.json');
-    // The drawing programs of the UI layer, which the asset sync stages
-    // beside them: the renderer loads each in an engine of its own
-    // (lib/ui_runtime/pictures.dart).
-    for (final f in Directory('$programs/gce/ui/pictures').listSync().whereType<File>()) {
-      if (f.path.endsWith('.glp')) expected.add(rel(f.path));
-    }
     // The look of each app, which the asset sync stages where the site's
     // build reads it (lib/ui_runtime/look.dart): the families' colours,
     // every contract's NAME.txt, a .txt with a "% Owner:" line, and the
@@ -152,6 +147,18 @@ void main() {
       }
     }
     expected.add('servers/peoplesweb/web/about.json');
+    // The compiled UI descriptions of the mini-apps (programs/gce/ui/<Title>.ui.json), which the app draws
+    // their screens from.
+    for (final f in Directory('$programs/gce/ui').listSync().whereType<File>()) {
+      if (f.path.endsWith('.ui.json') || f.path.endsWith('/about.txt') || f.path.endsWith('/catalog.json')) expected.add(rel(f.path));
+    }
+    // The packages the programs pin, each program's store/, which seed the
+    // device's store (GPM): one file per hash.
+    for (final f in Directory(programs).listSync(recursive: true).whereType<File>()) {
+      if (f.path.endsWith('.gpkg') && f.path.contains('/store/packages/')) {
+        expected.add('store/packages/${f.uri.pathSegments.last}');
+      }
+    }
     final sources = bundled.keys.where((p) => !p.endsWith('.glpw')).toSet();
     expect(sources, contains('programs/social/graph/ui/self.glp'));
     expect(sources.difference(expected), isEmpty,
@@ -187,5 +194,17 @@ void main() {
     expect(File(glp.rootSelfGlp).existsSync(), isTrue,
         reason: 'the desktop branch names no root self.glp on disc: '
             '${glp.rootSelfGlp}');
+  });
+
+  test('the device\'s store: the bundle\'s packages, called by name and hash', () async {
+    final glp = await resolveGlpPaths(sandboxed: true);
+    expect(glp.storeDir, '${docs.path}/glp/store');
+    final pins = File('../programs/gce/tictactoe/Tic-Tac-Toe.packages.json').readAsStringSync();
+    final hash = RegExp(r'"hash":"([0-9a-f]{64})"').firstMatch(pins)!.group(1)!;
+    expect(File('${glp.storeDir}/packages/$hash.gpkg').existsSync(), isTrue);
+    final caller = processPackageCaller!;
+    expect(caller('tictactoe@$hash', 'empty', []), ['.........']);
+    expect(caller('tictactoe@$hash', 'after', [4, '.........']), ['....x....']);
+    expect(() => caller('tictactoe', 'empty', []), throwsA(anything));
   });
 }

@@ -32,13 +32,19 @@
 /// `main_superapp_ui.dart`.
 library;
 
+import 'dart:convert';
+import 'dart:io';
+
 import 'app_identity.dart' show installedApp;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:glp_runtime/multiagent/agent_state_store.dart';
+import 'package:glp_runtime/wire/artefact.dart' show Artefact;
 import 'package:path_provider/path_provider.dart';
 
 import 'debuglog/app_reporting.dart';
 import 'glp_sources.dart';
+import 'grassroots_shell.dart';
 import 'invitation_link.dart';
 import 'manifests/superapp_ui.dart';
 import 'phone_network.dart';
@@ -46,7 +52,10 @@ import 'scripted_person.dart';
 import 'superapp_apps.dart';
 import 'superapp_host.dart';
 import 'ui_runtime/agent_surface.dart';
+import 'ui_runtime/app_screen.dart';
+import 'ui_runtime/described.dart';
 import 'ui_runtime/look.dart';
+import 'ui_runtime/term.dart';
 import 'ui_runtime/plain_look.dart';
 
 /// The persona's name in the seed of the agent's key pair, made once at the
@@ -121,6 +130,34 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
   /// The look of the Grassroots App's contract, once read; null until then.
   ContractLook? _look;
 
+  /// The mini-apps drawn from a description of their screens, by the name the person reads
+  /// (programs/gce/ui/<Title>.ui.json), and the device's UI packages, which a description names
+  /// (superapp_apps.dart, [describedScreen]).
+  Map<String, UiDescription> _described = const {};
+  Pictures? _pictures;
+
+  /// The standard UI package, which draws the app's own screens (grassroots_shell.dart), where the device holds
+  /// it; the looks of the contracts, whose icons it shows.
+  UiHost? _standard;
+  Looks? _looks;
+
+  /// The app's About page, what this build is and what in it is grassroots (programs/gce/ui/about.txt).
+  List<String> _about = const [];
+
+  /// What the person set on this phone alone (grassroots_shell.dart): her own name, the names she gave others,
+  /// her theme; the device's store, listed; and her key.
+  ShellSettings? _settings;
+
+  /// The apps the app carries, which the store offers (programs/gce/ui/catalog.json), and the directory of their
+  /// certified artefacts.
+  List<Map<String, dynamic>> _catalog = const [];
+  String? _core;
+  String? _storeDir;
+  String _key = '';
+
+  /// The mini-apps begun here, once each, when the person first opens one.
+  final Set<String> _begun = {};
+
   /// The app's own line, reported in a debuggable build.
   void _setStatus(String status) {
     _status = status;
@@ -130,8 +167,7 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
   /// An exception the app catches, reported in a debuggable build.
   void _caught(Object e, StackTrace stack) {
     if (debugLogOn) {
-      _reporter?.event('app', 'exception',
-          {'error': e.toString(), 'stack': stack.toString()});
+      _reporter?.event('app', 'exception', {'error': e.toString(), 'stack': stack.toString()});
     }
   }
 
@@ -160,7 +196,8 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
   }
 
   Future<void> _start() async {
-    if (debugLogOn && _reporter == null) {      // made once, so a second _start does not open a second reporter
+    if (debugLogOn && _reporter == null) {
+      // made once, so a second _start does not open a second reporter
       final reporter = await startDebugReporter();
       if (reporter != null) {
         _reporter = reporter;
@@ -172,8 +209,7 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
       final make = widget.script;
       final script = make?.call();
       if (debugLogOn && script != null) {
-        _reporter?.event('app', 'script',
-            {'mode': script.mode, 'known': script.known});
+        _reporter?.event('app', 'script', {'mode': script.mode, 'known': script.known});
       }
       final glp = await resolveGlpPaths();
       // The look the person's screen is drawn in, its contract's
@@ -184,13 +220,28 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
       } catch (e, stack) {
         _caught(e, stack);
       }
+      // The descriptions of the mini-apps' screens the app carries, and the device's UI packages.
+      try {
+        _described = describedApps(glp.rootSelfGlp);
+        if (glp.storeDir != null) _pictures = Pictures(glp.storeDir!);
+        _storeDir = glp.storeDir;
+        _settings = ShellSettings(File('${(await getApplicationSupportDirectory()).path}/shell.json'));
+        _standard = _pictures?.of(_settings!.layout) ?? _pictures?.of('standard-ui');
+        _looks = Looks.readSync(glp.rootSelfGlp);
+        final about = File('${File(glp.rootSelfGlp).parent.path}/gce/ui/about.txt');
+        if (about.existsSync()) _about = about.readAsLinesSync();
+        final catalog = File('${File(glp.rootSelfGlp).parent.path}/gce/ui/catalog.json');
+        if (catalog.existsSync())
+          _catalog = (jsonDecode(catalog.readAsStringSync()) as List).cast<Map<String, dynamic>>();
+        _core = glp.coreDir;
+      } catch (e, stack) {
+        _caught(e, stack);
+      }
       final reporter = debugLogOn ? _reporter : null;
       final net = await PhoneNetwork.open(
-          persona: _persona,
-          middleware: debugLogOn && reporter != null
-              ? [layerActions(reporter)]
-              : const []);
+          persona: _persona, middleware: debugLogOn && reporter != null ? [layerActions(reporter)] : const []);
       _net = net;
+      _key = net.key.hex;
       if (debugLogOn) reporter?.setPhone(net.key.hex);
       // The agent's local state is kept across the termination of the app by
       // a store in the app's own directory, which the person does not see
@@ -210,9 +261,7 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
         agentId: _persona,
         program: glp.coreDir,
         rootSelfGlpPath: glp.rootSelfGlp,
-        network: debugLogOn && reporter != null
-            ? ReportingGlpNetwork(net.network, reporter)
-            : net.network,
+        network: debugLogOn && reporter != null ? ReportingGlpNetwork(net.network, reporter) : net.network,
         manifest: superappManifest,
         services: readServices(glp.coreDir),
         firstAct: script?.firstAct,
@@ -225,10 +274,14 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
           reportHost(reporter, host, screen);
         }
       }
+      host.onAppsChange = () {
+        if (mounted) setState(() {});
+      };
       host.ui.onChange = () {
         // A link the phone handed the app is sent once the request form is
         // on the screen (invitation_link.dart).
         widget.links?.deliver(host.ui.bridge);
+        _tellNotices(host);
         if (mounted) setState(() {});
         _screenChanged();
       };
@@ -240,9 +293,7 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
       };
       setState(() {
         _host = host;
-        _setStatus(net.transports
-            ? 'Ready'
-            : 'Ready, with neither Bluetooth nor the local network');
+        _setStatus(net.transports ? 'Ready' : 'Ready, with neither Bluetooth nor the local network');
       });
       // The agent's state is saved when the app goes to the background, and
       // at no other time (IGLP d70ec2e, Implementation Notes, "Persistence";
@@ -277,48 +328,300 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
     }
   }
 
+  /// Home's own screen, as the super-app's program draws it: its questions, trust and install among them.
+  Widget _homeSurface(SuperAppHost host) => _look == null
+      ? AgentSurface(agentId: _persona, runtime: host.ui)
+      : Theme(data: _look!.theme(), child: AgentSurface(agentId: _persona, runtime: host.ui, icon: _look!.icon));
+
+  /// The app's own screens drawn by the standard UI package: each installed mini-app an activity, its page
+  /// the mini-app's screen, drawn from its description where it carries one; and home's own questions.
+  Widget _shell(SuperAppHost host, UiHost standard) {
+    List<ShellApp> apps() => [
+          for (final e in host.apps.entries)
+            (
+              name: e.key,
+              title: carriedTitles[e.key] ?? e.key,
+              icon: _looks?.of(carriedTitles[e.key] ?? e.key).icon ?? '•',
+              screen: e.value
+            )
+        ];
+    return GrassrootsShell(
+      standard: standard,
+      world: () {
+        final (pkgs, themes) = storeListing(_storeDir);
+        final st = _settings;
+        return shellWorld(st?.me ?? 'Me', host.ui, apps(),
+            about: _about,
+            key: _key,
+            linkHost: 'https://$invitationHost$invitationPath#',
+            nameOf: st == null ? null : (k) => st.names[k] ?? (k.length > 12 ? '${k.substring(0, 8)}…' : k),
+            packages: pkgs,
+            catalog: [
+              for (final c in _catalog)
+                {
+                  'name': c['name'] as String,
+                  'title': c['title'] as String,
+                  'line': c['line'] as String,
+                  'icon': _looks?.of(c['title'] as String).icon ?? '•',
+                  'installed': host.apps.containsKey(c['name']),
+                }
+            ],
+            layouts: themes,
+            layout: st?.layout ?? 'standard-ui',
+            colour: st?.colour ?? 'night',
+            vouched: st?.vouched ?? const []);
+      },
+      style: colourStyle(_settings?.colour ?? 'night'),
+      slot: (i) {
+        final as = apps();
+        if (i >= as.length) return _homeSurface(host);
+        final a = as[i];
+        // The app's own header goes back to the shell: its start screen's back arrow is the shell's back.  Its
+        // screens are drawn by the same UI package as the shell's, in the colours the person chose.
+        return Builder(
+            builder: (ctx) => describedScreen(
+                _described[a.title], _pictures, AgentSurface(agentId: host.agentId, runtime: a.screen),
+                host: DescribedHost(exit: ShellBack.of(ctx), drawer: AppDrawer(standard, colourStyle(_settings?.colour ?? 'night'))),
+                where: [a.title]));
+      },
+      onPick: (pick) => _pick(host, pick),
+      onOpen: (i) {
+        final as = apps();
+        if (i < as.length && as[i].screen.bridge.constructs.isEmpty && _begun.add(as[i].name)) {
+          host.activate(as[i].name);
+        }
+      },
+    );
+  }
+
+  /// A pick of the standard UI package: a request or an answer to the super-app's program, or the host's own
+  /// (grassroots_shell.dart; the package's picks, packages/examples/standard-ui/src/shell.rs).
+  Future<void> _pick(SuperAppHost host, String pick) async {
+    final i = pick.indexOf(':');
+    final (what, rest) = i < 0 ? (pick, '') : (pick.substring(0, i), pick.substring(i + 1));
+    final st = _settings;
+    switch (what) {
+      case 'invite':
+        final r = requestOfPick(pick);
+        if (r != null) requestOf(host.ui, r);
+      case 'answer':
+        final j = rest.indexOf(':');
+        if (j > 0) answerOf(host.ui, int.parse(rest.substring(0, j)), rest.substring(j + 1));
+      case 'copy':
+        await Clipboard.setData(ClipboardData(text: rest));
+        _tell('Copied.');
+      case 'paste-link':
+        final t = (await Clipboard.getData(Clipboard.kTextPlain))?.text?.trim() ?? '';
+        final uri = Uri.tryParse(t);
+        final link = (uri == null ? null : invitationLinkText(uri)) ?? t;
+        if (link.isEmpty) {
+          _tell('Copy a Grassroots link first, then tap Paste.');
+        } else if (requestOf(host.ui, GStruct('open_link', [GString(link)]))) {
+          _tell('Opening the link…');
+        } else {
+          _tell('The app is not ready yet. Try again in a moment.');
+        }
+      case 'request':
+        if (requestOf(host.ui, GAtom(rest))) {
+          final said = switch (rest) {
+            'invite_link' => 'Making a link…',
+            'open_place' => 'Your place is open: people near you can find you.',
+            'close_place' => 'Your place is closed.',
+            _ => null,
+          };
+          if (said != null) _tell(said);
+        }
+      case 'get':
+        // Get an app the app carries: trust the compiler its certificate names, then install it (home.vglp,
+        // trust and install), as the person would on home's form.
+        final c = _catalog.where((c) => c['name'] == rest).firstOrNull;
+        final core = _core;
+        if (c == null || core == null) return;
+        final file = File('$core/${c['file']}');
+        final compiler =
+            file.existsSync() ? Artefact.certifiedFromBytes(file.readAsBytesSync())?.certificate.compilerKey : null;
+        if (compiler != null) requestOf(host.ui, GStruct('trust', [GAtom(compiler.hex)]));
+        requestOf(host.ui, GStruct('install', [GAtom(rest), GString(c['file'] as String)]));
+      case 'ask':
+        // A request whose arguments the person types: `ask:<request>:<label>/<t|k>,...`, t a text, k a key or name.
+        final j = rest.indexOf(':');
+        if (j < 0) return;
+        final fields = [for (final f in rest.substring(j + 1).split(',')) f.split('/')];
+        final typed = await _askAll(fields.map((f) => f[0]).toList());
+        // What she typed or pasted, without the spaces and line ends a paste brings.
+        final got = typed?.map((g) => g.trim()).toList();
+        if (got == null || got.any((g) => g.isEmpty)) return;
+        final req = rest.substring(0, j);
+        if (req == 'open_link') {
+          // The link as sent, an address or the signed term's text: taken apart as an address where it is one.
+          final uri = Uri.tryParse(got[0]);
+          final link = (uri == null ? null : invitationLinkText(uri)) ?? got[0];
+          _tell(requestOf(host.ui, GStruct('open_link', [GString(link)]))
+              ? 'Opening the link…'
+              : 'The app is not ready yet. Try again in a moment.');
+          return;
+        }
+        final sent = requestOf(
+            host.ui,
+            GStruct(req, [
+              for (var k = 0; k < fields.length; k++)
+                fields[k].length > 1 && fields[k][1] == 'k' ? GAtom(got[k]) : GString(got[k])
+            ]));
+        if (!sent) {
+          _tell('The app is not ready yet. Try again in a moment.');
+        } else if (req == 'vouch' && st != null) {
+          // The person's acceptance, kept by the agent; the shell lists it for her.
+          if (!st.vouched.contains(got[0])) st.vouched.add(got[0]);
+          st.save();
+          _tell(
+              'Accepted ${got[0].length > 12 ? '${got[0].substring(0, 8)}…' : got[0]}. You can now meet it, by its link.');
+        } else {
+          _tell('Sent.');
+        }
+      case 'layout':
+        if (st != null && _pictures?.of(rest) != null) {
+          st.layout = rest;
+          st.save();
+          _standard = _pictures!.of(rest);
+        }
+      case 'color':
+        if (st != null) {
+          st.colour = rest;
+          st.save();
+        }
+      case 'input':
+        if (st == null) return;
+        final person = rest.startsWith('person:') ? rest.substring(7) : null;
+        final now = person == null ? st.me : (st.names[person] ?? '');
+        final t = await _ask(person == null ? 'Your name' : 'Their name', now);
+        if (t == null) return;
+        if (person == null) {
+          st.me = t.isEmpty ? 'Me' : t;
+        } else if (t.isEmpty) {
+          st.names.remove(person);
+        } else {
+          st.names[person] = t;
+        }
+        st.save();
+    }
+    if (mounted) setState(() {});
+  }
+
+  /// A short message at the foot of the screen.
+  void _tell(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      // Above the bar at the foot, never over it.
+      ..showSnackBar(SnackBar(
+          content: Text(text),
+          duration: const Duration(seconds: 4),
+          behavior: SnackBarBehavior.floating,
+          margin: const EdgeInsets.fromLTRB(16, 0, 16, 76)));
+  }
+
+  /// The notices of home already told the person as a message.
+  int _told = -1;
+
+  /// Each new notice of home told as a message ([noticesOf]): a link refused, a person come to know or befriended.
+  void _tellNotices(SuperAppHost host) {
+    final st = _settings;
+    final ns = noticesOf(host.ui, (k) => st?.names[k] ?? (k.length > 12 ? '${k.substring(0, 8)}…' : k));
+    if (_told < 0) {
+      _told = ns.length; // what was told before this start is not news
+      return;
+    }
+    if (ns.length > _told) {
+      final fresh = ns.sublist(_told);
+      _told = ns.length;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _tell(fresh.last));
+    }
+  }
+
+  /// The fields [labels] the person types, or null where she cancels.
+  Future<List<String>?> _askAll(List<String> labels) {
+    final cs = [for (final _ in labels) TextEditingController()];
+    return showDialog<List<String>>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+              content: Column(mainAxisSize: MainAxisSize.min, children: [
+                for (var k = 0; k < labels.length; k++)
+                  TextField(controller: cs[k], autofocus: k == 0, decoration: InputDecoration(labelText: labels[k])),
+              ]),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+                TextButton(
+                    onPressed: () => Navigator.pop(ctx, [for (final c in cs) c.text.trim()]),
+                    child: const Text('Send')),
+              ],
+            ));
+  }
+
+  /// A name the person types, or null where she cancels.
+  Future<String?> _ask(String title, String now) {
+    final c = TextEditingController(text: now);
+    return showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+              title: Text(title),
+              content: TextField(controller: c, autofocus: true, textCapitalization: TextCapitalization.words),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+                TextButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('Save')),
+              ],
+            ));
+  }
+
   @override
   Widget build(BuildContext context) {
     final host = _host;
     // The person sees what the program draws (GSA paper, Appendix "The
     // Operating System", "The person"); the app shows its own line only
     // while the agent is not running, or where the layer or the agent fails.
-    return Scaffold(
-      body: SafeArea(
-        child: host == null
-            ? Center(
-                child: Text(_status,
-                    style: const TextStyle(color: Colors.grey)))
-            : Column(
-                children: [
-                  if (_status != 'Ready')
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 4),
-                      child: Text(_status,
-                          style: const TextStyle(
-                              fontSize: 11, color: Colors.grey)),
-                    ),
-                  Expanded(
-                    child: KeyedSubtree(
-                      key: _surface,
-                      // Home, and each mini-app the person installed on a screen of its own
-                      // (superapp_apps.dart).
-                      child: SuperAppScreens(
-                        host: host,
-                        home: _look == null
-                            ? AgentSurface(agentId: _persona, runtime: host.ui)
-                            : Theme(
-                                data: _look!.theme(),
-                                child: AgentSurface(
-                                    agentId: _persona,
-                                    runtime: host.ui,
-                                    icon: _look!.icon)),
+    final colour = _settings?.colour ?? 'night';
+    final (seed, back, dark) = switch (colour) {
+      'night' => (const Color(0xFF3DDC84), const Color(0xFF0F1115), true),
+      'paper' => (const Color(0xFFB5542D), const Color(0xFFF4EFE6), false),
+      'rose' => (const Color(0xFFC81E1E), const Color(0xFFFDE8E8), false),
+      'light' => (const Color(0xFF0F8A4A), const Color(0xFFEEF0F3), false),
+      _ => (const Color(0xFF3DDC84), const Color(0xFF0F1115), true),
+    };
+    // The colours the person chose, for what Flutter draws around the UI package's screens: the mini-apps'
+    // screens in their slots, the dialogs and the messages.
+    final theme = ThemeData(
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(seedColor: seed, brightness: dark ? Brightness.dark : Brightness.light));
+    return Theme(
+      data: theme,
+      child: Scaffold(
+        backgroundColor: back,
+        body: SafeArea(
+          child: host == null
+              ? Center(child: Text(_status, style: const TextStyle(color: Colors.grey)))
+              : Column(
+                  children: [
+                    if (_status != 'Ready')
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                        child: Text(_status, style: const TextStyle(fontSize: 11, color: Colors.grey)),
+                      ),
+                    Expanded(
+                      child: KeyedSubtree(
+                        key: _surface,
+                        // Home, and each mini-app the person installed on a screen of its own
+                        // (superapp_apps.dart).
+                        child: _standard == null
+                            ? SuperAppScreens(
+                                host: host,
+                                appScreen: (app, title, surface) =>
+                                    describedScreen(_described[title], _pictures, surface),
+                                home: _homeSurface(host))
+                            : _shell(host, _standard!),
                       ),
                     ),
-                  ),
-                ],
-              ),
+                  ],
+                ),
+        ),
       ),
     );
   }
