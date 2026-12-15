@@ -1609,7 +1609,10 @@ class _DescribedScreenState extends State<DescribedScreen> {
             if (lk?['as'] == 'picked' && lk?['from'] == nm && lk?['on'] == by) {
               final (act, ways) = o;
               picked = (w) {
-                final r = c.request(act, {...ways.first, pe.key: GString(w)});
+                // The value as the type the UI package picks: a number where it picks an Integer (tictactoe-board's
+                // cell), text otherwise (chess-board's move).
+                final n = program.package.manifest.picks == 'Integer' ? int.tryParse(w) : null;
+                final r = c.request(act, {...ways.first, pe.key: n != null ? GInt(n) : GString(w)});
                 if (r == null) return setState(() => _note('${comp.label}: not allowed now', bad: true));
                 setState(() => _propose(r, comp.label, then: comp.then, thenIt: comp.thenIt, rest: rest, subject: subject, quiet: true));
               };

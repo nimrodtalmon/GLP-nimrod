@@ -97,7 +97,8 @@ fi
                                    ../programs/currencies/bonds/dated \
                                    ../programs/apps/gsg \
                                    ../programs/apps/gsn \
-                                   ../programs/gce/chess/chess; do
+                                   ../programs/gce/chess/chess \
+                                   ../programs/gce/tictactoe/tictactoe; do
     printf ':artefact %s %s\n:quit\n' \
       "$prog" "../glp_multiagent/$DST/social/graph/core" | bin/glpc
   done ) | grep -E '(✓ Wrote|Artefact failed|Error:)' || true

@@ -1,0 +1,106 @@
+%% ---------------------------------------------------------------------------
+%% programs/gce/tictactoe/tictactoe --- the app of Tic-Tac-Toe (GCE, ../Tic-Tac-Toe.txt and ../Tic-Tac-Toe.glp), as a
+%% mini-app of the Grassroots Super-App, compiled down the cascade from its act schemas: the canonical CVA platform,
+%% platform.vglp, as cascade.sh prints it (cascade/Tic-Tac-Toe), compiled to GLP when the directory loads; the entry
+%% miniapp/3, miniapp.glp, the same file as programs/gce/chess/chess's.  Its functions call the tictactoe logic package
+%% by name and hash (GPM, the tech report "GLP Package Manager"), so the device's package manager must hold that
+%% package.  It calls nothing that reaches the network or the person, so the REPL's :artefact certifies it, and its
+%% artefact tictactoe.glpw is what the super-app installs.
+%%
+%% The types of platform.vglp, written again for the declarations of this directory's modules, as
+%% programs/gce/chess/chess/self.glp writes them for Chess's.
+%% ---------------------------------------------------------------------------
+
+Peer      ::= Key.
+Speech    ::= speech(Utterance, Peer).
+Utterance ::= utterance(String) ; program(Module) ; Speech.
+Class ::=
+establish(Peer)
+;
+acquaint(Peer, Peer)
+;
+introduce(Peer, Peer, Peer)
+;
+befriend(Peer, Peer)
+;
+unfriend(Peer, Peer)
+;
+start(Peer, Peer, Constant, Constant)
+;
+play(Peer, Peer, Constant, Integer, Constant, Constant)
+;
+win(Peer, Peer, Constant, Constant)
+;
+draw(Peer, Peer, Constant, Constant)
+.
+Proposal ::=
+establish(Peer)
+;
+acquaint(Peer, Peer)
+;
+introduce(Peer, Peer, Peer)
+;
+befriend(Peer, Peer)
+;
+unfriend(Peer, Peer)
+;
+start(Peer, Peer, Constant, Constant)
+;
+play(Peer, Peer, Constant, Integer, Constant, Constant)
+;
+win(Peer, Peer, Constant, Constant)
+;
+draw(Peer, Peer, Constant, Constant)
+.
+Request ::= propose(Proposal).
+YesNo     ::= yes ; no.
+Reason    ::= declined ; unable ; unable(List(Atom), List(Atom), List(String)).
+Vote      ::= yes(Bindings) ; yes(Bindings, GAtoms) ; no(Reason).
+Decision  ::= commit(Binding) ; abort(Peer, Reason) ; yield.
+Rho       ::= one(Class) ; rho(Proposal).
+Names     ::= none ; request(Rho, Integer).
+Attempt   ::= attempt(Peer, Integer, Integer, Class, Names).
+Cargo     ::= start(Attempt) ; vote(Attempt, Vote) ; outcome(Attempt, Decision)
+            ; yield(Attempt) ; ready(Attempt) ; request(Rho, Integer).
+Content   ::= hello(Peer, Proposal) ; ihello(Peer) ; intro(Peer, Peer) ; cargo(Peer, Cargo).
+Net       ::= msg(Peer, Content).
+Atom ::=
+identity
+;
+person
+;
+knows(Peer)
+;
+friend(Peer)
+;
+started(Constant)
+;
+at(Constant, Peer, Constant)
+;
+mark(Constant, Integer)
+;
+marked(Constant, Integer)
+;
+won(Constant, Peer)
+;
+drawn(Constant, Peer, Constant)
+.
+CName     ::= community(Peer) ; dot(CName, Speech) ; dot_any(CName).
+Output    ::= view(Key, List(Atom), List(Key), List(Approved), List(Tab)) ; refused(Approved, Key, Reason).
+Tab       ::= tab(String, Constant) ; tab(String, Constant, Constant).
+Asking    ::= Attempt ; hello(Peer, Proposal).
+Approved  ::= Proposal.
+Approval  ::= approval(Asking, List(Word), YesNo?).
+Word      ::= text(String) ; person(Peer) ; named(String, Peer) ; valued(String, Number) ; held(Atom, Integer) ; shown(String, Val).
+
+Asked     ::= Class ; Attempt.
+Seen      ::= Output ; menu(Key, List(Key)) ; gave(Asked, YesNo).
+
+NetEvent  ::= opened(Key, RootChannel(Net)) ; sent(Net) ; declined(Key).
+Route     ::= route(Key, Stream(Net)?).
+Routes    ::= [] ; [Route | Routes].
+Sending   ::= went ; held(Net).
+
+imported procedure miniapp#miniapp(Key?, PersonChannel(Drawn)?, SgChannel(Net)?).
+exported procedure miniapp(Key?, PersonChannel(Drawn)?, SgChannel(Net)?).
+miniapp(Id, Ui, Sg) :- miniapp # miniapp(Id?, Ui?, Sg?).
