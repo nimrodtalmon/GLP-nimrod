@@ -24,7 +24,8 @@
 //!
 //! Slots: the activity of contract `i` is slot `i`; the super-app's own
 //! questions (adding someone, the store) are the slot after the contracts.
-//! Picks: `invite:<contract>:<person>`, an invitation to the contract the
+//! Picks: `offer:<contract>:<person>`, the contract's program given to the
+//! person (GPD:3); `invite:<contract>:<person>`, an invitation to the contract the
 //! host asks the super-app's program to send; `answer:<construct>:<value>`,
 //! the person's answer to one of the program's questions; `request:<act>`, a
 //! request to it; `copy:<text>`, `input:me`,
@@ -484,6 +485,15 @@ pub fn layout(world: &Value, sel: &str, settings: &str, w: i64, h: i64) -> Shell
             let c = &contracts[i];
             y = d.row(y, Mark::Icon(s(&c["icon"]), s(&c["id"])), s(&c["name"]), &format!("Invite {}", name), 0,
                       format!("pick:invite:{}:{}", s(&c["id"]), id));
+        }
+        // GPD:3, Offer: the person gives the friend an app she has, its program forwarded to them.
+        if !order.is_empty() {
+            y = d.section(y + 4, "Give them an app");
+        }
+        for &i in &order {
+            let c = &contracts[i];
+            y = d.row(y, Mark::Icon(s(&c["icon"]), s(&c["id"])), s(&c["name"]), &format!("Give it to {}", name), 0,
+                      format!("pick:offer:{}:{}", s(&c["id"]), id));
         }
         let _ = y;
     } else if let Some(id) = page.strip_prefix("contract:") {

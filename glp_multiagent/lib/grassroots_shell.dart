@@ -59,10 +59,13 @@ bool requestOf(UiRuntime home, GTerm request) {
 }
 
 /// The value a pick of the standard UI package names, as a request to the super-app's program:
-/// `invite:<app>:<person>`, invite(App, Friend).  Null for any other.
+/// `invite:<app>:<person>`, invite(App, Friend), and `offer:<app>:<person>`, offer(App, Friend), GPD:3.  Null for
+/// any other.
 GTerm? requestOfPick(String pick) {
   final parts = pick.split(':');
-  if (parts.length == 3 && parts[0] == 'invite') return GStruct('invite', [GString(parts[1]), GAtom(parts[2])]);
+  if (parts.length == 3 && (parts[0] == 'invite' || parts[0] == 'offer')) {
+    return GStruct(parts[0], [GString(parts[1]), GAtom(parts[2])]);
+  }
   return null;
 }
 

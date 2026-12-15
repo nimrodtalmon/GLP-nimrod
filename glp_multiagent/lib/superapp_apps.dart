@@ -23,7 +23,7 @@ const Map<String, String> carriedTitles = {'friendship': 'Friendship', 'groups':
 /// The mini-apps whose screens the app draws from a description, the UI structure and UI style compiled
 /// (programs/gce/ui/<Title>.ui.json; the UI layer), by the title the person reads: Chess, whose board its UI
 /// style draws by a UI package.  Every other mini-app draws its own screens.
-const Set<String> describedTitles = {'Chess'};
+const Set<String> describedTitles = {'Chess', 'Tic-Tac-Toe'};
 
 /// The descriptions of [describedTitles] beside the root [rootSelfGlp], those the app carries.
 Map<String, UiDescription> describedApps(String rootSelfGlp) {
