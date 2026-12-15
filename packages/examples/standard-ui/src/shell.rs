@@ -34,8 +34,8 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use serde_json::{json, Value};
 
-/// The look: the colours are the person's UI style, one line of it (`COLOR IS NIGHT.`, `COLOR IS PAPER.`, or
-/// none, light), read at each call; the layout is the package itself (this one, or, built with the feature `grid`,
+/// The look: the colours are the person's UI style, one line of it (`COLOR IS NIGHT.`, `COLOR IS PAPER.`,
+/// `COLOR IS ROSE.`, or none, light), read at each call; the layout is the package itself (this one, or, built with the feature `grid`,
 /// grid-ui, a home of app tiles).
 pub struct Palette {
     bg: &'static str,
@@ -62,6 +62,12 @@ const PAPER: Palette = Palette {
     line: "#e0d7c6", acc: "#b5542d", red: "#c0392b", on_acc: "#ffffff",
 };
 
+/// Light red, to see at a glance which screens the person's colours reach.
+const ROSE: Palette = Palette {
+    bg: "#fde8e8", surf: "#fff5f5", surf2: "#fbd5d5", ink: "#3b1010", mute: "#8a5a5a",
+    line: "#f3c4c4", acc: "#c81e1e", red: "#7f1d1d", on_acc: "#ffffff",
+};
+
 /// The palette of this call (the package runs one call at a time, in a fresh instance).
 static mut PAL: &Palette = &LIGHT;
 
@@ -75,6 +81,7 @@ pub fn colours(settings: &str) -> &'static Palette {
         match line.trim().trim_end_matches('.') {
             "COLOR IS NIGHT" => return &NIGHT,
             "COLOR IS PAPER" => return &PAPER,
+            "COLOR IS ROSE" => return &ROSE,
             _ => {}
         }
     }
@@ -242,12 +249,6 @@ impl Draw {
         self.round(x, y + ROW / 2 - 17, pw, 34, 17, if filled { pal().acc } else { pal().surf2 });
         self.text(x + pw / 2, y + ROW / 2, 14, if filled { pal().on_acc } else { pal().ink }, label);
         self.hit(x, y + ROW / 2 - 22, pw, 44, does);
-    }
-    /// A box of the picture of how the app is built: a title and a line.
-    fn boxed(&mut self, x: i64, y: i64, w: i64, title: &str, sub: &str, strong: bool) {
-        self.round(x, y, w, 56, 12, if strong { pal().acc } else { pal().surf2 });
-        self.text(x + w / 2, y + 20, 14, if strong { pal().on_acc } else { pal().ink }, title);
-        self.text(x + w / 2, y + 40, 11, if strong { pal().on_acc } else { pal().mute }, sub);
     }
     fn section(&mut self, y: i64, t: &str) -> i64 {
         self.bold(16, y + 22, 13, pal().mute, &t.to_uppercase());
@@ -546,30 +547,9 @@ pub fn layout(world: &Value, sel: &str, settings: &str, w: i64, h: i64) -> Shell
         y = d.row(y, Mark::Plus, "Accept a device", "Without proof, as a server's bot", 0, String::from("pick:ask:vouch:Key/k"));
         d.action(top, "Accept", String::from("pick:ask:vouch:Key/k"), false);
         y += 8;
-        y = d.section(y, "How it is built");
-        let bw = (w - 48) / 2;
-        d.boxed(16, y, w - 32, "Screen", "drawn by a UI package, WebAssembly", false);
-        d.line(w / 2, y + 56, w / 2, y + 72);
-        d.boxed(16, y + 72, w - 32, "Your agent", "GLP on this phone: people, contracts, acts", true);
-        d.line(16 + bw / 2, y + 128, 16 + bw / 2, y + 144);
-        d.line(32 + bw + bw / 2, y + 128, 32 + bw + bw / 2, y + 144);
-        d.boxed(16, y + 144, bw, "Logic packages", "WebAssembly, no network", false);
-        d.boxed(32 + bw, y + 144, bw, "Friends' agents", "phone to phone", false);
-        y += 212;
         let pk = world["packages"].as_array().map(|a| a.len()).unwrap_or(0) as i64;
         y = d.row(y, Mark::Plus, "Packages on this phone", &plural(pk, "package", "packages"), 0, go("packages"));
-        y += 8;
-        let lines: Vec<&str> = world["about"].as_array().map(|a| a.iter().map(s).collect()).unwrap_or_default();
-        for l in lines.iter().skip(1) {
-            if l.trim().is_empty() {
-                continue;
-            }
-            if l.trim_end().ends_with('.') {
-                y = d.para(16, y + 4, w - 32, 14, pal().ink, l) + 6;
-            } else {
-                y = d.section(y, l);
-            }
-        }
+        let _ = y;
     } else if page == "packages" {
         title = String::from("Packages");
         y = d.para(16, y + 20, w - 32, 13, pal().mute, "Code this phone runs beside GLP, each named by its hash: logic packages that contracts call, and UI packages that draw.") + 4;

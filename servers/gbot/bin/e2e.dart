@@ -136,6 +136,7 @@ Future<void> main(List<String> argv) async {
 
       Future<(SuperAppHost, HeadlessGrassrootsNetwork)> person(String name) async {
         final id = await loadOrCreateIdentity('${tmp.path}/$name.json');
+        final store = name == 'bot' ? FileAgentStateStore('${tmp.path}/bot.state') : null;
         final layer = HeadlessGrassrootsNetwork(
             identity: id, sodium: sodium, outboundQueueStore: FileOutboundQueueStore('${tmp.path}/$name-q.json'));
         final host = SuperAppHost(
@@ -145,6 +146,7 @@ Future<void> main(List<String> argv) async {
             network: HeadlessGlpNetwork(layer),
             manifest: superappManifest,
             services: services,
+            stateStore: store,
             installedApp: const glp.Application(developer: 'bot', name: 'grassroots.bot', version: 1));
         host.onOutput = (l) {
           if (l.startsWith('[ERROR]')) say('$name $l');
@@ -157,14 +159,29 @@ Future<void> main(List<String> argv) async {
         return (host, layer);
       }
 
-      final (botHost, _) = await person('bot');
+      var (botHost, botLayer) = await person('bot');
+      if (argv.contains('--restart-bot')) {
+        // The bot as on a server after a restart: it gets Chess and begins it, is saved, stopped, and started again
+        // from its saved state.
+        final first = GrassrootsBot(botHost, core: core, chess: chessPkg, packages: PackageHost(PackageStore(Directory(store)), null));
+        first.onAct = (l) => say('BOT(before) $l');
+        first.start();
+        await until(() => botHost.apps['chess']?.bridge.constructs.isNotEmpty ?? false, 'chess at the bot', const Duration(seconds: 60));
+        await Future<void>.delayed(const Duration(seconds: 15));
+        say('bot saved: ${await botHost.save()}');
+        first.dispose();
+        botHost.dispose();
+        await botLayer.dispose();
+        (botHost, botLayer) = await person('bot');
+        say('bot restarted');
+      }
       final (alice, _) = await person('alice');
       final b = botHost.key, a = alice.key;
       final bot = GrassrootsBot(botHost, core: core, chess: chessPkg, packages: PackageHost(PackageStore(Directory(store)), null));
       String? link;
       bot.onAct = (l) {
         if (l.startsWith('LINK ')) link = l.substring(5);
-        if (!l.startsWith('proposed in chess establish')) say('BOT $l');
+        say('BOT $l');
       };
       bot.start();
       // Each accepts the other: the bot is a server's agent, and Alice, headless here, has no attestation either.
