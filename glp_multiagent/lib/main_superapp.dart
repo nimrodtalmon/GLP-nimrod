@@ -367,10 +367,10 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
             ],
             layouts: themes,
             layout: st?.layout ?? 'standard-ui',
-            colour: st?.colour ?? 'light',
+            colour: st?.colour ?? 'night',
             vouched: st?.vouched ?? const []);
       },
-      style: colourStyle(_settings?.colour ?? 'light'),
+      style: colourStyle(_settings?.colour ?? 'night'),
       slot: (i) {
         final as = apps();
         if (i >= as.length) return _homeSurface(host);
@@ -409,7 +409,7 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
         if (j > 0) answerOf(host.ui, int.parse(rest.substring(0, j)), rest.substring(j + 1));
       case 'copy':
         await Clipboard.setData(ClipboardData(text: rest));
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Copied')));
+        _tell('Copied.');
       case 'paste-link':
         final t = (await Clipboard.getData(Clipboard.kTextPlain))?.text?.trim() ?? '';
         final uri = Uri.tryParse(t);
@@ -501,7 +501,12 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(text), duration: const Duration(seconds: 4)));
+      // Above the bar at the foot, never over it.
+      ..showSnackBar(SnackBar(
+          content: Text(text),
+          duration: const Duration(seconds: 4),
+          behavior: SnackBarBehavior.floating,
+          margin: const EdgeInsets.fromLTRB(16, 0, 16, 76)));
   }
 
   /// The notices of home already told the person as a message.
@@ -562,11 +567,13 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
     // The person sees what the program draws (GSA paper, Appendix "The
     // Operating System", "The person"); the app shows its own line only
     // while the agent is not running, or where the layer or the agent fails.
-    final colour = _settings?.colour ?? 'light';
+    final colour = _settings?.colour ?? 'night';
     final (seed, back, dark) = switch (colour) {
       'night' => (const Color(0xFF3DDC84), const Color(0xFF0F1115), true),
       'paper' => (const Color(0xFFB5542D), const Color(0xFFF4EFE6), false),
-      _ => (const Color(0xFF0F8A4A), const Color(0xFFEEF0F3), false),
+      'rose' => (const Color(0xFFC81E1E), const Color(0xFFFDE8E8), false),
+      'light' => (const Color(0xFF0F8A4A), const Color(0xFFEEF0F3), false),
+      _ => (const Color(0xFF3DDC84), const Color(0xFF0F1115), true),
     };
     // The colours the person chose, for what Flutter draws around the UI package's screens: the mini-apps'
     // screens in their slots, the dialogs and the messages.

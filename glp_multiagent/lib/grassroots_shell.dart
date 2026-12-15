@@ -194,10 +194,11 @@ const Map<String, (String, String)> layoutTitles = {
 };
 
 /// The colours: a line of the UI style each, which every layout reads.
-const List<(String, String)> colourChoices = [('light', 'Light'), ('night', 'Night'), ('paper', 'Paper')];
+const List<(String, String)> colourChoices = [('night', 'Night'), ('light', 'Light'), ('paper', 'Paper'), ('rose', 'Rose')];
 
 /// The UI style's line for the colour [c].
-String colourStyle(String c) => switch (c) { 'night' => 'COLOR IS NIGHT.', 'paper' => 'COLOR IS PAPER.', _ => '' };
+String colourStyle(String c) =>
+    switch (c) { 'night' => 'COLOR IS NIGHT.', 'paper' => 'COLOR IS PAPER.', 'rose' => 'COLOR IS ROSE.', _ => '' };
 
 /// What the person set on this phone alone, which no one else sees and the agent does not read: the name she
 /// sees for herself, the names she gave the persons she knows, the layout (a UI package that draws the app's
@@ -207,7 +208,7 @@ class ShellSettings {
   final File file;
   String me = 'Me';
   String layout = 'standard-ui';
-  String colour = 'light';
+  String colour = 'night';
   final Map<String, String> names = {};
   final List<String> vouched = [];
   ShellSettings(this.file) {
