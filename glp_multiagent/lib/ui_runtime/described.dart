@@ -22,6 +22,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:glp_runtime/vglp/canonical.dart' show ActCondition, DeclaredAct, DeclaredField;
 
+import 'app_screen.dart';
 import 'named_widgets.dart';
 import 'picture_box.dart';
 import 'pictures.dart';
@@ -318,7 +319,11 @@ class DescribedHost {
   /// A program's look: the symbol and the colour its contract gives it (its Look line); null where it has none.
   final ({String icon, Color tone})? Function(GTerm program)? lookOf;
 
-  const DescribedHost({this.start, this.exit, this.share, this.waiting, this.programs = const [], this.focus, this.lookOf});
+  /// The package that draws the app's screens in the look of the device's own, where the device gives one
+  /// (app_screen.dart); the screens are drawn here otherwise, and where the package cannot draw one.
+  final AppDrawer? drawer;
+
+  const DescribedHost({this.start, this.exit, this.share, this.waiting, this.programs = const [], this.focus, this.lookOf, this.drawer});
 }
 
 /// The key of a control of a described screen.
@@ -332,6 +337,10 @@ class DescribedScreen extends StatefulWidget {
 
   /// The questions put to the person, each drawn by the construct family.
   final List<Widget> questions;
+
+  /// The same questions as words and answers ([approvalParts]), for a host that draws them in its own look; null for
+  /// a question that is not an approval question.
+  final List<ApprovalParts?> asked;
 
   /// The routing rules the person chose, by schema, yes or no: after she takes, on the start screen, an act of one
   /// place, herself, that every other act she may take needs (as Establish), she is asked once "Do “Establish” for
@@ -353,6 +362,7 @@ class DescribedScreen extends StatefulWidget {
       required this.state,
       required this.ask,
       required this.questions,
+      this.asked = const [],
       this.rules,
       this.where = const [],
       this.pictures,
@@ -1556,6 +1566,13 @@ class _DescribedScreenState extends State<DescribedScreen> {
     // A chain is drawn as its first step, under its own button, the other steps asked in turn.
     final comps = UiDescription.drawn(scr);
     final open = widget.ask?.at != null;
+    // Drawn by the device's package, where it gives one: the same screen as a model it draws ([AppScreenModel]); where
+    // the screen has a part the model does not carry, it is drawn here.
+    final drawer = sheet ? null : widget.host?.drawer;
+    final m = drawer == null ? null : AppScreenModel();
+    var drawnHere = m == null || widget.asked.length != widget.questions.length || widget.asked.contains(null);
+    final picBlocks = <Map<String, Object?>>[];
+    final hintModels = <int, Map<String, Object?>>{};
     // The ways each action offers.
     final offered = <int, (DeclaredAct, List<DescribedWay>)>{};
     for (final (i, (comp, _)) in comps.indexed) {
@@ -1599,10 +1616,12 @@ class _DescribedScreenState extends State<DescribedScreen> {
             }
           }
         }
-        pics.add(Padding(
-          padding: const EdgeInsets.fromLTRB(10, 10, 10, 4),
-          child: PictureBox(key: describedKey('picture:$nm:$here'), program: program, value: vt, onPicked: open ? picked : null, keyName: nm),
-        ));
+        final box = PictureBox(key: describedKey('picture:$nm:$here'), program: program, value: vt, onPicked: open ? picked : null, keyName: nm, style: drawer?.style ?? '');
+        pics.add(Padding(padding: const EdgeInsets.fromLTRB(10, 10, 10, 4), child: box));
+        if (m != null) {
+          m.slots.add(box);
+          picBlocks.add({'t': 'picture'});
+        }
       }
     }
     // An important action not offered: in its place, what is in its way and the first step of a way to it, whose
@@ -1621,11 +1640,21 @@ class _DescribedScreenState extends State<DescribedScreen> {
       if (r == null) continue;
       final f = r.first;
       Widget? way;
+      final hm = <String, Object?>{'t': 'hint', 'text': 'To ${comp.label}: ${r.why}.'};
+      hintModels[e.key] = hm;
       if (f != null) {
         final fk = UiDescription.keyOf(f.c), then = [...r.then, comp.label].join(', then ');
         final fs = f.at == name ? subject : null;
         if (f.about != null) {
           final about = f.about!;
+          if (m != null) {
+            hm['text'] = '${hm['text']} There “${f.c.label}”, then $then.';
+            hm['label'] = '${c.show(about)}’s page ›';
+            hm['does'] = m.pick(() => setState(() {
+                  _stack.add((f.at, about));
+                  _glow = f.c.label;
+                }));
+          }
           way = Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, children: [
             FilledButton.tonal(
                 key: describedKey('page:${f.at}:${c.key(about)}'),
@@ -1639,6 +1668,11 @@ class _DescribedScreenState extends State<DescribedScreen> {
         } else if (usedFirst.add(fk)) {
           hintFirst[e.key] = f.c.label;
           if (f.at == name) byHint.add(fk);
+          if (m != null) {
+            hm['text'] = '${hm['text']} First “${f.c.label}”, then $then.';
+            hm['label'] = f.c.label;
+            hm['does'] = m.pick(() => _tap(f.c, f.act, f.ways, fs, rest: f.rest));
+          }
           way = Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, children: [
             FilledButton.tonal(
                 key: describedKey('$fk${fs == null ? '' : ':${c.key(fs)}'}'),
@@ -1648,9 +1682,11 @@ class _DescribedScreenState extends State<DescribedScreen> {
           ]);
         } else {
           way = Text('First “${f.c.label}”, then $then.', style: muted);
+          hm['text'] = '${hm['text']} First “${f.c.label}”, then $then.';
         }
       } else if (r.other != null) {
         way = Text('It comes when another person takes “${r.other}”.', style: muted);
+        hm['text'] = '${hm['text']} It comes when another person takes “${r.other}”.';
       }
       hints[e.key] = Container(
         key: describedKey('important:${UiDescription.keyOf(comp)}'),
@@ -1670,6 +1706,7 @@ class _DescribedScreenState extends State<DescribedScreen> {
       );
     }
     final hintCards = <Widget>[];
+    final mHints = <Map<String, Object?>>[];
     // An empty screen points to where to start: its first marked action, or else its first.
     var lists = 0, filled = 0, emptyAt = -1, emptyFills = false;
     // The actions offered here as rows, each under its heading (UNDER; "More" for those IN THE MENU), those that end
@@ -1677,11 +1714,25 @@ class _DescribedScreenState extends State<DescribedScreen> {
     final rows = <({String? under, String label, VoidCallback go, Key key, bool ends})>[];
     String? firstMarked, firstAction;
     body.addAll(pics);
+    m?.blocks.addAll(picBlocks);
+    var mEmptyAt = -1;
     for (final (i, (comp, rest)) in comps.indexed) {
       switch (comp.kind) {
         case 'questions':
           if (widget.questions.isNotEmpty) {
             body.add(Padding(padding: const EdgeInsets.only(top: 4), child: Column(children: widget.questions)));
+          }
+          if (m != null) {
+            for (final q in widget.asked) {
+              if (q == null) continue;
+              m.blocks.add({
+                't': 'ask',
+                'text': q.sentence,
+                'lines': [...q.values, for (final x in q.quotes) x.byline == null ? '“${x.text}”' : '“${x.text}” — ${x.byline}', ...q.notes, if (q.question != null) q.question],
+                'answers': [for (final a in q.answers) {'label': a.label, 'does': m.pick(a.go)}],
+                'answered': q.answered,
+              });
+            }
           }
         case 'show':
           final of = comp.j['of'] as String, pos = comp.j['pos'] as int?;
@@ -1704,6 +1755,7 @@ class _DescribedScreenState extends State<DescribedScreen> {
                 given?[c.pred(a)] as String? ?? () { final l = c.label(c.pred(a)); return l.isEmpty ? l : l[0].toUpperCase() + l.substring(1); }()
           };
           if (labels.isEmpty) break;
+          m?.blocks.add({'t': 'chips', 'items': labels.toList()});
           body.add(Padding(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
             child: Wrap(spacing: 6, runSpacing: 6, children: [
@@ -1720,6 +1772,13 @@ class _DescribedScreenState extends State<DescribedScreen> {
           // The conversation on the screen is read.
           for (final (a, _) in lines) {
             _seen.add(c.key(a));
+          }
+          if (m != null) {
+            if (lines.isEmpty) m.blocks.add({'t': 'text', 'text': 'No messages yet.'});
+            for (final (a, x) in lines) {
+              final (text, mine) = c.line(a, x);
+              m.blocks.add({'t': 'talk', 'text': text, 'mine': mine});
+            }
           }
           body.add(Padding(
             padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
@@ -1751,6 +1810,7 @@ class _DescribedScreenState extends State<DescribedScreen> {
           // its screen (OPENS) is reached by holding it.  On the start screen the landmarks and the device's own
           // programs follow, where the UI style puts the landmarks among the icons.
           if (comp.look == 'icons') {
+            drawnHere = true;
             final host = widget.host;
             final tiles = <Widget>[
               for (final it in items)
@@ -1784,6 +1844,7 @@ class _DescribedScreenState extends State<DescribedScreen> {
             lists++;
             break;
           }
+          m?.blocks.add({'t': 'section', 'text': comp.j['title'] as String});
           body.add(Padding(
             padding: const EdgeInsets.fromLTRB(16, 18, 16, 6),
             child: Text((comp.j['title'] as String).toUpperCase(),
@@ -1797,7 +1858,9 @@ class _DescribedScreenState extends State<DescribedScreen> {
             if (emptyAt < 0) {
               emptyAt = body.length;
               emptyFills = fill.isNotEmpty;
+              mEmptyAt = m?.blocks.length ?? -1;
             }
+            m?.blocks.add({'t': 'text', 'text': comp.j['empty'] is String ? comp.j['empty'] as String : 'None yet.$fill'});
             body.add(Padding(
                 key: describedKey('empty:${comp.j['title']}'),
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
@@ -1825,6 +1888,16 @@ class _DescribedScreenState extends State<DescribedScreen> {
                       if (c.shownAs(talk ?? scr, k + 1, x) case final t?) t
                   ].join(' · ')
                 : chips.join(' · ');
+            if (m != null) {
+              m.blocks.add({
+                't': 'row',
+                'title': c.show(lead),
+                'sub': sub,
+                'id': c.key(lead),
+                'badge': unread,
+                'does': opens == null ? '' : m.pick(() => setState(() => _stack.add((opens, it)))),
+              });
+            }
             if (comp.look == 'chips') {
               rows.add(ActionChip(
                   key: describedKey('row:${c.key(it)}'),
@@ -1872,6 +1945,7 @@ class _DescribedScreenState extends State<DescribedScreen> {
         case 'action':
           if (hints[i] case final h?) {
             hintCards.add(h);
+            if (hintModels[i] case final hm?) mHints.add(hm);
             if (hintFirst[i] case final fl?) {
               if (comp.where == 'primary') {
                 firstMarked ??= fl;
@@ -1906,6 +1980,7 @@ class _DescribedScreenState extends State<DescribedScreen> {
               tc.clear();
             }
 
+            drawnHere = true;
             composer = Padding(
               padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
               child: Row(children: [
@@ -1936,6 +2011,7 @@ class _DescribedScreenState extends State<DescribedScreen> {
           final k = describedKey('${UiDescription.keyOf(comp)}${subject == null ? '' : ':${c.key(subject)}'}');
           // PRIMARY: the screen's one big button at the bottom; every other action a row, under its heading.
           if (comp.where == 'primary') {
+            if (m != null) m.primary.add({'label': comp.label, 'does': m.pick(go)});
             primary.add(_lit(
                 comp.label,
                 FilledButton(
@@ -1962,6 +2038,14 @@ class _DescribedScreenState extends State<DescribedScreen> {
       } else {
         body[emptyAt] = h;
       }
+      if (m != null && mEmptyAt >= 0) {
+        final mh = {'t': 'text', 'text': start == null ? 'Nothing here yet.' : 'Nothing here yet. Start with “$start”.'};
+        if (emptyFills) {
+          m.blocks.insert(mEmptyAt + 1, mh);
+        } else {
+          m.blocks[mEmptyAt] = mh;
+        }
+      }
     }
     // The routing rule, asked once, on the start screen.
     final rule = _rule;
@@ -1970,6 +2054,16 @@ class _DescribedScreenState extends State<DescribedScreen> {
             _rules.value = {..._rules.value, rule.schema: yes};
             _rule = null;
           });
+      m?.blocks.insert(0, {
+        't': 'ask',
+        'text': 'Do “${rule.label}” for you in each app you open?',
+        'lines': const <String>[],
+        'answers': [
+          {'label': 'Yes', 'does': m.pick(() => answer(true))},
+          {'label': 'No', 'does': m.pick(() => answer(false))},
+        ],
+        'answered': '',
+      });
       body.insert(
           0,
           Container(
@@ -2006,6 +2100,25 @@ class _DescribedScreenState extends State<DescribedScreen> {
         (h, [for (final r in rows) if (r.under == h && !(h == null && r.ends)) r].where((r) => !r.ends).followedBy([for (final r in rows) if (h != null && r.under == h && r.ends) r]).map(rowTile).toList()),
       (null, [for (final r in rows) if (r.under == null && r.ends) rowTile(r)]),
     ].where((g) => g.$2.isNotEmpty).toList();
+    if (m != null) {
+      final heads0 = <String?>[null, for (final r in rows) if (r.under != null) r.under].toSet().toList();
+      final mgroups = [
+        for (final h in heads0)
+          (h, [
+            ...[for (final r in rows) if (r.under == h && !(h == null && r.ends)) r].where((r) => !r.ends),
+            for (final r in rows) if (h != null && r.under == h && r.ends) r
+          ]),
+        (null, [for (final r in rows) if (r.under == null && r.ends) r]),
+      ].where((g) => g.$2.isNotEmpty);
+      for (final (h, rs) in mgroups) {
+        m.blocks.add({
+          't': 'group',
+          'title': h ?? '',
+          'rows': [for (final r in rs) {'label': r.label, 'does': m.pick(r.go), 'ends': r.ends}],
+        });
+      }
+      m.blocks.addAll(mHints);
+    }
     final actionCards = <Widget>[
       for (final (h, tiles) in groups) ...[
         if (h != null)
@@ -2157,6 +2270,17 @@ class _DescribedScreenState extends State<DescribedScreen> {
         ]),
       ),
     );
+    if (m != null && !drawnHere && marks.isEmpty && dock.isEmpty) {
+      final about = isStart || isLandmark ? null : (scr.fact != null && c.args(subject!).isNotEmpty ? c.args(subject).first : subject!);
+      m.value['title'] = isStart && exit == null && !isLandmark ? 'Hi, $shown' : shown;
+      if (subtitle != null) m.value['sub'] = subtitle;
+      if (about != null) m.value['mark'] = {'name': c.show(about), 'id': c.key(about)};
+      if (canBack || exit != null) m.value['back'] = m.pick(canBack ? back : exit!);
+      m.value['help'] = m.pick(_help);
+      m.value['open'] = open;
+      m.notes.addAll([for (final n in _notes) {'text': n.text, 'bad': n.bad}]);
+      return AppScreenView(key: ValueKey('app:$here'), drawer: drawer!, model: m);
+    }
     void land(String l) => _land(l);
     final content = <Widget>[
       if (sheet) Center(child: Container(margin: const EdgeInsets.only(top: 8), width: 36, height: 4, decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2)))),
@@ -2248,8 +2372,10 @@ class _DescribedScreenState extends State<DescribedScreen> {
           ),
         ),
     ];
+    // Drawn here where the device's package draws the others: in the light look these widgets are made for.
+    final base = widget.host?.drawer != null ? ThemeData(useMaterial3: true, colorSchemeSeed: const Color(0xFF0F8A4A)) : theme;
     return Theme(
-        data: _looked(theme),
+        data: _looked(base),
         child: ColoredBox(
           color: sheet ? Colors.white : _background(),
           child: Column(mainAxisSize: sheet ? MainAxisSize.min : MainAxisSize.max, children: content),
@@ -2565,13 +2691,13 @@ class _SheetState extends State<_Sheet> {
           child: Text('No one to choose yet.', style: TextStyle(color: Colors.grey.shade600)))
       : Container(
         constraints: const BoxConstraints(maxHeight: 320),
-        decoration: BoxDecoration(border: Border.all(color: Colors.grey.shade200), borderRadius: BorderRadius.circular(14)),
+        decoration: BoxDecoration(border: Border.all(color: Theme.of(context).colorScheme.outlineVariant), borderRadius: BorderRadius.circular(14)),
         clipBehavior: Clip.antiAlias,
         child: Material(
-          color: Colors.white,
+          color: Theme.of(context).colorScheme.surface,
           child: ListView(shrinkWrap: true, padding: EdgeInsets.zero, children: [
             for (final (i, (k, v, label, on, tap)) in rows.indexed) ...[
-              if (i > 0) Divider(height: 1, indent: 64, color: Colors.grey.shade200),
+              if (i > 0) Divider(height: 1, indent: 64, color: Theme.of(context).colorScheme.outlineVariant),
               ListTile(
                 key: k,
                 leading: v == null ? null : widget.mark(v),

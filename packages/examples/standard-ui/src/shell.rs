@@ -38,15 +38,15 @@ use serde_json::{json, Value};
 /// `COLOR IS ROSE.`, or none, light), read at each call; the layout is the package itself (this one, or, built with the feature `grid`,
 /// grid-ui, a home of app tiles).
 pub struct Palette {
-    bg: &'static str,
-    surf: &'static str,
-    surf2: &'static str,
-    ink: &'static str,
-    mute: &'static str,
-    line: &'static str,
-    acc: &'static str,
-    red: &'static str,
-    on_acc: &'static str,
+    pub bg: &'static str,
+    pub surf: &'static str,
+    pub surf2: &'static str,
+    pub ink: &'static str,
+    pub mute: &'static str,
+    pub line: &'static str,
+    pub acc: &'static str,
+    pub red: &'static str,
+    pub on_acc: &'static str,
 }
 
 const LIGHT: Palette = Palette {
@@ -69,9 +69,9 @@ const ROSE: Palette = Palette {
 };
 
 /// The palette of this call (the package runs one call at a time, in a fresh instance).
-static mut PAL: &Palette = &LIGHT;
+pub(crate) static mut PAL: &Palette = &LIGHT;
 
-fn pal() -> &'static Palette {
+pub(crate) fn pal() -> &'static Palette {
     unsafe { *core::ptr::addr_of!(PAL) }
 }
 
@@ -92,18 +92,18 @@ pub fn colours(settings: &str) -> &'static Palette {
 /// as a phone's own home screen; the bar at the foot in both.
 const GRID: bool = cfg!(feature = "grid");
 
-const HEAD: i64 = 64;
+pub(crate) const HEAD: i64 = 64;
 const BAR: i64 = 64;
-const ROW: i64 = 72;
+pub(crate) const ROW: i64 = 72;
 
 /// A place on the screen and what a tap there does: `sel:` a new selection,
 /// `pick:` a value for the host.
 pub struct Hit {
-    x: i64,
-    y: i64,
-    w: i64,
-    h: i64,
-    does: String,
+    pub x: i64,
+    pub y: i64,
+    pub w: i64,
+    pub h: i64,
+    pub does: String,
 }
 
 pub struct Shell {
@@ -127,16 +127,16 @@ fn tabs_kept(settings: &str) -> Vec<String> {
     ["people", "contracts", "activities"].iter().map(|t| t.to_string()).collect()
 }
 
-fn n(v: &Value) -> i64 {
+pub(crate) fn n(v: &Value) -> i64 {
     v.as_i64().unwrap_or(0)
 }
 
-fn s<'a>(v: &'a Value) -> &'a str {
+pub(crate) fn s<'a>(v: &'a Value) -> &'a str {
     v.as_str().unwrap_or("")
 }
 
 /// The colour of a name, the same for the same name everywhere.
-fn colour(id: &str) -> &'static str {
+pub(crate) fn colour(id: &str) -> &'static str {
     const C: [&str; 8] = ["#e76f51", "#2a9d8f", "#6d597a", "#457b9d", "#d08c2f", "#5a8f29", "#b5476b", "#3d5a80"];
     let mut h: u32 = 7;
     for b in id.bytes() {
@@ -153,40 +153,40 @@ fn plural(k: i64, one: &str, many: &str) -> String {
     format!("{} {}", k, if k == 1 { one } else { many })
 }
 
-struct Draw {
-    ops: Vec<Value>,
-    hits: Vec<Hit>,
-    w: i64,
+pub(crate) struct Draw {
+    pub ops: Vec<Value>,
+    pub hits: Vec<Hit>,
+    pub w: i64,
 }
 
 impl Draw {
-    fn rect(&mut self, x: i64, y: i64, w: i64, h: i64, fill: &str) {
+    pub(crate) fn rect(&mut self, x: i64, y: i64, w: i64, h: i64, fill: &str) {
         self.ops.push(json!({"op": "rect", "x": x, "y": y, "w": w, "h": h, "fill": fill}));
     }
-    fn round(&mut self, x: i64, y: i64, w: i64, h: i64, r: i64, fill: &str) {
+    pub(crate) fn round(&mut self, x: i64, y: i64, w: i64, h: i64, r: i64, fill: &str) {
         self.ops.push(json!({"op": "rect", "x": x, "y": y, "w": w, "h": h, "r": r, "fill": fill}));
     }
-    fn line(&mut self, x1: i64, y1: i64, x2: i64, y2: i64) {
+    pub(crate) fn line(&mut self, x1: i64, y1: i64, x2: i64, y2: i64) {
         self.ops.push(json!({"op": "line", "x1": x1, "y1": y1, "x2": x2, "y2": y2, "stroke": pal().line, "width": 1}));
     }
-    fn circle(&mut self, x: i64, y: i64, r: i64, fill: &str) {
+    pub(crate) fn circle(&mut self, x: i64, y: i64, r: i64, fill: &str) {
         self.ops.push(json!({"op": "circle", "x": x, "y": y, "r": r, "fill": fill}));
     }
-    fn text(&mut self, x: i64, y: i64, size: i64, fill: &str, t: &str) {
+    pub(crate) fn text(&mut self, x: i64, y: i64, size: i64, fill: &str, t: &str) {
         self.ops.push(json!({"op": "text", "x": x, "y": y, "size": size, "fill": fill, "text": t}));
     }
-    fn left(&mut self, x: i64, y: i64, size: i64, fill: &str, t: &str) {
+    pub(crate) fn left(&mut self, x: i64, y: i64, size: i64, fill: &str, t: &str) {
         self.ops.push(json!({"op": "text", "x": x, "y": y, "size": size, "fill": fill, "text": t, "align": "left"}));
     }
-    fn bold(&mut self, x: i64, y: i64, size: i64, fill: &str, t: &str) {
+    pub(crate) fn bold(&mut self, x: i64, y: i64, size: i64, fill: &str, t: &str) {
         self.ops.push(json!({"op": "text", "x": x, "y": y, "size": size, "fill": fill, "text": t, "align": "left", "bold": 1}));
     }
-    fn hit(&mut self, x: i64, y: i64, w: i64, h: i64, does: String) {
+    pub(crate) fn hit(&mut self, x: i64, y: i64, w: i64, h: i64, does: String) {
         self.hits.push(Hit { x, y, w, h, does });
     }
     /// Text over lines no wider than [width], its words kept whole; returns
     /// the y below it.
-    fn para(&mut self, x: i64, mut y: i64, width: i64, size: i64, fill: &str, t: &str) -> i64 {
+    pub(crate) fn para(&mut self, x: i64, mut y: i64, width: i64, size: i64, fill: &str, t: &str) -> i64 {
         let per = ((width * 20) / (size * 11)).max(8) as usize;
         let mut line = String::new();
         for word in t.split(' ') {
@@ -206,18 +206,18 @@ impl Draw {
         }
         y
     }
-    fn avatar(&mut self, cx: i64, cy: i64, r: i64, name: &str, id: &str) {
+    pub(crate) fn avatar(&mut self, cx: i64, cy: i64, r: i64, name: &str, id: &str) {
         self.circle(cx, cy, r, colour(id));
         self.text(cx, cy, r, "#ffffff", &initial(name));
     }
-    fn badge(&mut self, cx: i64, cy: i64, k: i64) {
+    pub(crate) fn badge(&mut self, cx: i64, cy: i64, k: i64) {
         if k > 0 {
             self.circle(cx, cy, 11, pal().acc);
             self.text(cx, cy, 12, pal().on_acc, &k.to_string());
         }
     }
     /// A row of a list: its mark, its title, its line, the count waiting.
-    fn row(&mut self, y: i64, mark: Mark, title: &str, sub: &str, waiting: i64, does: String) -> i64 {
+    pub(crate) fn row(&mut self, y: i64, mark: Mark, title: &str, sub: &str, waiting: i64, does: String) -> i64 {
         let w = self.w;
         self.rect(0, y, w, ROW, pal().surf);
         match mark {
@@ -243,7 +243,7 @@ impl Draw {
         y + ROW
     }
     /// A button at the right end of the row just drawn at [y].
-    fn action(&mut self, y: i64, label: &str, does: String, filled: bool) {
+    pub(crate) fn action(&mut self, y: i64, label: &str, does: String, filled: bool) {
         let pw = 24 + label.chars().count() as i64 * 9;
         let x = self.w - pw - 16;
         // The row's title and line end before the button: cut, with an ellipsis, where they would run under it.
@@ -264,13 +264,13 @@ impl Draw {
         self.text(x + pw / 2, y + ROW / 2, 14, if filled { pal().on_acc } else { pal().ink }, label);
         self.hit(x, y + ROW / 2 - 22, pw, 44, does);
     }
-    fn section(&mut self, y: i64, t: &str) -> i64 {
+    pub(crate) fn section(&mut self, y: i64, t: &str) -> i64 {
         self.bold(16, y + 22, 13, pal().mute, &t.to_uppercase());
         y + 36
     }
 }
 
-enum Mark<'a> {
+pub(crate) enum Mark<'a> {
     Person(&'a str, &'a str),
     Icon(&'a str, &'a str),
     Plus,

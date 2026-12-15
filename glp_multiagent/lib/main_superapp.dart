@@ -52,6 +52,7 @@ import 'scripted_person.dart';
 import 'superapp_apps.dart';
 import 'superapp_host.dart';
 import 'ui_runtime/agent_surface.dart';
+import 'ui_runtime/app_screen.dart';
 import 'ui_runtime/described.dart';
 import 'ui_runtime/look.dart';
 import 'ui_runtime/term.dart';
@@ -375,14 +376,13 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
         final as = apps();
         if (i >= as.length) return _homeSurface(host);
         final a = as[i];
-        // The app's own header goes back to the shell: its start screen's back arrow is the shell's back.  The app
-        // is drawn in its own look, its UI style's, whatever colours the person chose for the shell's screens.
-        return Theme(
-            data: ThemeData(useMaterial3: true, colorSchemeSeed: const Color(0xFF0F8A4A)),
-            child: Builder(
+        // The app's own header goes back to the shell: its start screen's back arrow is the shell's back.  Its
+        // screens are drawn by the same UI package as the shell's, in the colours the person chose.
+        return Builder(
             builder: (ctx) => describedScreen(
                 _described[a.title], _pictures, AgentSurface(agentId: host.agentId, runtime: a.screen),
-                host: DescribedHost(exit: ShellBack.of(ctx)), where: [a.title])));
+                host: DescribedHost(exit: ShellBack.of(ctx), drawer: AppDrawer(standard, colourStyle(_settings?.colour ?? 'night'))),
+                where: [a.title]));
       },
       onPick: (pick) => _pick(host, pick),
       onOpen: (i) {
