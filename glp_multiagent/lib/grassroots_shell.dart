@@ -314,6 +314,16 @@ String shellWorld(String me, UiRuntime home, List<ShellApp> apps,
   });
 }
 
+/// Back from an activity's page, the contract's own UI, to the shell's page it was opened from: what the app's own
+/// header does with its back arrow ([ShellBack.of]).
+class ShellBack extends InheritedWidget {
+  final VoidCallback back;
+  const ShellBack({super.key, required this.back, required super.child});
+  static VoidCallback? of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<ShellBack>()?.back;
+  @override
+  bool updateShouldNotify(ShellBack old) => false;
+}
+
 /// The shell: the standard UI package's drawing of [world] at the person's place in it, with [slots], the
 /// screens it leaves room for, by their index, built when shown.
 class GrassrootsShell extends StatefulWidget {
@@ -406,7 +416,13 @@ class _GrassrootsShellState extends State<GrassrootsShell> {
             top: s.y.toDouble(),
             width: s.w.toDouble(),
             height: s.h.toDouble(),
-            child: widget.slot(s.index),
+            child: ShellBack(
+                back: () => setState(() {
+                      final up = _at.split('/')..removeLast();
+                      _at = up.isEmpty ? 'home' : up.join('/');
+                      _scroll = 0;
+                    }),
+                child: widget.slot(s.index)),
           ),
       ]);
     });

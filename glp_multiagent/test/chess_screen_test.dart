@@ -243,8 +243,15 @@ void main() {
               child: GrassrootsShell(
                 standard: standard,
                 world: () => shellWorld('Alice', bob.ui, apps),
+                style: k == 0 ? 'COLOR IS NIGHT.' : '',
                 slot: (i) => i == 1
-                    ? DescribedUi(ui: ui, pictures: pictures, child: AgentSurface(agentId: 'alice', runtime: alice.ui, muteNotices: true))
+                    ? Builder(
+                        builder: (ctx) => DescribedUi(
+                            ui: ui,
+                            pictures: pictures,
+                            host: DescribedHost(exit: ShellBack.of(ctx)),
+                            where: const ['Chess'],
+                            child: AgentSurface(agentId: 'alice', runtime: alice.ui, muteNotices: true)))
                     : const SizedBox(),
               )));
       await tester.pumpWidget(MaterialApp(
@@ -253,7 +260,7 @@ void main() {
           home: Scaffold(body: Row(children: [phone(0), phone(1)]))));
       await tester.pumpAndSettle();
       final o = tester.getTopLeft(find.byKey(shells[1]));
-      await tester.tapAt(o + Offset(_phone.width * 7 / 8, _phone.height - 30));
+      await tester.tapAt(o + Offset(_phone.width * 7 / 10, _phone.height - 30));
       await tester.pumpAndSettle();
       await tester.tapAt(o + const Offset(150, 64 + 72 + 36));
       await tester.pumpAndSettle();

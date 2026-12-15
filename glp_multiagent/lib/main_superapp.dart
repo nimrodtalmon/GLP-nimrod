@@ -375,7 +375,14 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
         final as = apps();
         if (i >= as.length) return _homeSurface(host);
         final a = as[i];
-        return describedScreen(_described[a.title], _pictures, AgentSurface(agentId: host.agentId, runtime: a.screen));
+        // The app's own header goes back to the shell: its start screen's back arrow is the shell's back.  The app
+        // is drawn in its own look, its UI style's, whatever colours the person chose for the shell's screens.
+        return Theme(
+            data: ThemeData(useMaterial3: true, colorSchemeSeed: const Color(0xFF0F8A4A)),
+            child: Builder(
+            builder: (ctx) => describedScreen(
+                _described[a.title], _pictures, AgentSurface(agentId: host.agentId, runtime: a.screen),
+                host: DescribedHost(exit: ShellBack.of(ctx)), where: [a.title])));
       },
       onPick: (pick) => _pick(host, pick),
       onOpen: (i) {
