@@ -89,14 +89,14 @@ void main() {
     final t = texts('activities');
     expect(t.indexOf('Chess'), lessThan(t.indexOf('Groups')));
     expect(tap('activities', 100, 64 + 30), 'sel:activities/act:chess');
-    expect(tap('activities/act:chess', 10, 30), 'sel:activities');
+    expect(tap('activities/act:chess', w - 20, h - 30), 'sel:settings', reason: 'the bar, under the activity');
   });
 
-  test("an activity's page is the contract's own UI, in a slot", () {
+  test("an activity's page is the contract's own UI, in a slot from the top", () {
     final slot = ui.draw(world, 'activities/act:chess', w, h).whereType<SlotOp>().single;
     expect(slot.index, 1);
-    expect(slot.y, 64);
-    expect(slot.h, h - 64 - 64);
+    expect(slot.y, 0, reason: "the contract's own UI, its own header on top");
+    expect(slot.h, h - 64, reason: 'the bar at the foot');
   });
 
   test("a person's page and a contract's page; adding someone draws what home asks", () {

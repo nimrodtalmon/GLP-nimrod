@@ -34,7 +34,12 @@ void main() {
         body: GrassrootsShell(
           standard: standard,
           world: () => shellWorld('Alice', home, apps),
-          slot: (i) => Text(i < apps.length ? 'the screen of ${apps[i].title}' : 'home', key: ValueKey('slot$i')),
+          // The app's own screen, its own header's back going back to the shell (ShellBack).
+          slot: (i) => Builder(
+              builder: (ctx) => Column(children: [
+                    TextButton(onPressed: ShellBack.of(ctx), child: const Text('back')),
+                    Text(i < apps.length ? 'the screen of ${apps[i].title}' : 'home', key: ValueKey('slot$i')),
+                  ])),
           onOpen: opened.add,
         ),
       ),
@@ -50,8 +55,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('the screen of Groups'), findsOneWidget);
     expect(opened, contains(0));
-    // Back.
-    await tester.tapAt(const Offset(20, 32));
+    // Back, by the app's own header.
+    await tester.tap(find.text('back'));
     await tester.pumpAndSettle();
     expect(find.text('the screen of Groups'), findsNothing);
     await tester.tapAt(const Offset(150, 64 + 72 + 36));
