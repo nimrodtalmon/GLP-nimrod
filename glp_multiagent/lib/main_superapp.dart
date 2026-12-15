@@ -447,9 +447,20 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
         final j = rest.indexOf(':');
         if (j < 0) return;
         final fields = [for (final f in rest.substring(j + 1).split(',')) f.split('/')];
-        final got = await _askAll(fields.map((f) => f[0]).toList());
+        final typed = await _askAll(fields.map((f) => f[0]).toList());
+        // What she typed or pasted, without the spaces and line ends a paste brings.
+        final got = typed?.map((g) => g.trim()).toList();
         if (got == null || got.any((g) => g.isEmpty)) return;
         final req = rest.substring(0, j);
+        if (req == 'open_link') {
+          // The link as sent, an address or the signed term's text: taken apart as an address where it is one.
+          final uri = Uri.tryParse(got[0]);
+          final link = (uri == null ? null : invitationLinkText(uri)) ?? got[0];
+          _tell(requestOf(host.ui, GStruct('open_link', [GString(link)]))
+              ? 'Opening the link…'
+              : 'The app is not ready yet. Try again in a moment.');
+          return;
+        }
         final sent = requestOf(
             host.ui,
             GStruct(req, [
