@@ -16,7 +16,10 @@ class PictureBox extends StatefulWidget {
   /// Told the value the taps give; null, and the picture takes no tap.
   final void Function(String value)? onPicked;
   final String keyName;
-  const PictureBox({super.key, required this.program, required this.value, this.onPicked, required this.keyName});
+
+  /// The UI style's lines the package is given, the screen's colours among them.
+  final String style;
+  const PictureBox({super.key, required this.program, required this.value, this.onPicked, required this.keyName, this.style = ''});
 
   @override
   State<PictureBox> createState() => _PictureBoxState();
@@ -32,11 +35,11 @@ class _PictureBoxState extends State<PictureBox> {
   static int heightFor(int w) => w + 32;
 
   List<DrawOp> _draw(int w) {
-    final k = '${widget.value}|$_selection|$w';
+    final k = '${widget.value}|$_selection|$w|${widget.style}';
     if (_drawnFor != k) {
       _drawnFor = k;
       try {
-        _ops = widget.program.draw(widget.value ?? '', _selection, w, heightFor(w));
+        _ops = widget.program.draw(widget.value ?? '', _selection, w, heightFor(w), style: widget.style);
       } on Exception {
         _ops = const [];
       }
@@ -55,7 +58,7 @@ class _PictureBoxState extends State<PictureBox> {
     if (v == null || done == null) return;
     final TapResult r;
     try {
-      r = widget.program.tap(v, _selection, w, heightFor(w), at.dx.floor(), at.dy.floor());
+      r = widget.program.tap(v, _selection, w, heightFor(w), at.dx.floor(), at.dy.floor(), style: widget.style);
     } on Exception {
       return;
     }
