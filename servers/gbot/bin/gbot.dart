@@ -147,15 +147,15 @@ Future<void> _run(String? programsArg, String dataArg) async {
   _state = 'running';
 
   // The keys the bot accepts without proof, a line each in accept.txt beside its data: a test person's headless
-  // agent, which has no attestation as a phone has.
+  // agent, which has no attestation as a phone has.  Read again every 20 seconds, a key added being accepted then.
   final accept = File('${data.path}${sep}accept.txt');
-  if (accept.existsSync()) {
-    Timer(const Duration(seconds: 5), () {
-      for (final k in accept.readAsLinesSync().map((l) => l.trim()).where((l) => RegExp(r'^[0-9a-f]{64}$').hasMatch(l))) {
-        _line('BOT accepts $k: ${_request(host, GStruct('vouch', [GAtom(k)]))}');
-      }
-    });
-  }
+  final accepted = <String>{};
+  Timer.periodic(const Duration(seconds: 20), (_) {
+    if (!accept.existsSync()) return;
+    for (final k in accept.readAsLinesSync().map((l) => l.trim()).where((l) => RegExp(r'^[0-9a-f]{64}$').hasMatch(l))) {
+      if (accepted.add(k)) _line('BOT accepts $k: ${_request(host, GStruct('vouch', [GAtom(k)]))}');
+    }
+  });
 
   _newLink = () => _request(host, const GAtom('invite_link'));
 

@@ -460,7 +460,7 @@ pub fn layout(world: &Value, sel: &str, settings: &str, w: i64, h: i64) -> Shell
             let name = s(&p["name"]);
             y = d.row(y, Mark::Person(name, s(&p["id"])), name, "", n(&p["waiting"]), go(&format!("person:{}", s(&p["id"]))));
         }
-        d.row(y, Mark::Plus, "Add someone", "Show your code, or scan theirs", home_waiting, go("add"));
+        d.row(y, Mark::Plus, "Add someone", "By a link, or nearby", home_waiting, go("add"));
     } else if page == "contracts" || page == "activities" {
         for &i in &order {
             let c = &contracts[i];
@@ -558,7 +558,7 @@ pub fn layout(world: &Value, sel: &str, settings: &str, w: i64, h: i64) -> Shell
             y = d.row(y, Mark::Person(s(&v["name"]), s(&v["id"])), s(&v["name"]), "Accepted without proof", 0, String::new());
         }
         let top = y;
-        y = d.row(y, Mark::Plus, "Accept a device", "Without proof, as a server's bot", 0, String::from("pick:ask:vouch:Key/k"));
+        y = d.row(y, Mark::Plus, "Accept a device", "A bot, without proof", 0, String::from("pick:ask:vouch:Key/k"));
         d.action(top, "Accept", String::from("pick:ask:vouch:Key/k"), false);
         y += 8;
         let pk = world["packages"].as_array().map(|a| a.len()).unwrap_or(0) as i64;
@@ -681,7 +681,7 @@ pub fn layout(world: &Value, sel: &str, settings: &str, w: i64, h: i64) -> Shell
         y = d.row(y, Mark::Plus, "List me", "By email and name", 0, String::from("pick:ask:list:Email/t,Name/t"));
         d.action(top, "List", String::from("pick:ask:list:Email/t,Name/t"), true);
         let top = y;
-        y = d.row(y, Mark::Plus, "List me, unlisted", "Found only by those who know your email", 0, String::from("pick:ask:list_unlisted:Email/t,Name/t"));
+        y = d.row(y, Mark::Plus, "List me, unlisted", "Found by your email only", 0, String::from("pick:ask:list_unlisted:Email/t,Name/t"));
         d.action(top, "List", String::from("pick:ask:list_unlisted:Email/t,Name/t"), false);
         let top = y;
         y = d.row(y, Mark::Plus, "Unlist me", "Leave the directory", 0, String::from("pick:request:unlist"));
@@ -691,13 +691,13 @@ pub fn layout(world: &Value, sel: &str, settings: &str, w: i64, h: i64) -> Shell
         y = d.row(y, Mark::Plus, "Trust a compiler", "By its key", 0, String::from("pick:ask:trust:Compiler key/k"));
         d.action(top, "Trust", String::from("pick:ask:trust:Compiler key/k"), false);
         let top = y;
-        y = d.row(y, Mark::Plus, "Install from a file", "A certified program beside the app", 0, String::from("pick:ask:install:Name/k,File/t"));
+        y = d.row(y, Mark::Plus, "Install from a file", "A certified program", 0, String::from("pick:ask:install:Name/k,File/t"));
         d.action(top, "Install", String::from("pick:ask:install:Name/k,File/t"), false);
         let top = y;
         y = d.row(y, Mark::Plus, "Get to know someone", "By their key, no friendship", 0, String::from("pick:ask:acquaint:Key/k"));
         d.action(top, "Ask", String::from("pick:ask:acquaint:Key/k"), false);
         let top = y;
-        y = d.row(y, Mark::Plus, "Accept a device", "Without proof, as a server's bot", 0, String::from("pick:ask:vouch:Key/k"));
+        y = d.row(y, Mark::Plus, "Accept a device", "A bot, without proof", 0, String::from("pick:ask:vouch:Key/k"));
         d.action(top, "Accept", String::from("pick:ask:vouch:Key/k"), false);
         let notes = world["home"]["notes"].as_array().cloned().unwrap_or_default();
         if !notes.is_empty() {
