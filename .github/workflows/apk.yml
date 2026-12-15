@@ -5,6 +5,10 @@
 name: Android APK
 on:
   workflow_dispatch:
+    inputs:
+      steps:
+        description: 'Steps for the emulator, separated by ";" (.github/phone/drive.sh); empty: .github/phone/steps.txt'
+        default: ''
   push:
     branches: [apk-build]
 jobs:
@@ -33,3 +37,50 @@ jobs:
         with:
           name: grassroots-app-apk
           path: glp_multiagent/build/app/outputs/flutter-apk/app-release.apk
+      # The same app for an x86_64 emulator, for the job below.
+      - name: The APK for the emulator
+        working-directory: glp_multiagent
+        run: flutter build apk --release --target-platform android-x64 && cp build/app/outputs/flutter-apk/app-release.apk ../app-x64.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: grassroots-app-apk-x64
+          path: app-x64.apk
+  # The app on an Android emulator, driven by steps (.github/phone/drive.sh), each screenshot kept: the run's artifact
+  # phone-shots.
+  phone:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github
+      - uses: actions/download-artifact@v4
+        with:
+          name: grassroots-app-apk-x64
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: The emulator, the app and the steps
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          STEPS_IN: ${{ github.event.inputs.steps }}
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            adb install -r app-x64.apk
+            adb shell monkey -p com.eshapiro.grassapp -c android.intent.category.LAUNCHER 1
+            sleep 25
+            if [ -n "$STEPS_IN" ]; then export STEPS="$(echo "$STEPS_IN" | tr ';' '\n')"; fi; bash .github/phone/drive.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phone-shots
+          path: shots
