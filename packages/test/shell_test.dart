@@ -108,10 +108,11 @@ void main() {
     expect(texts('people/add/more'), containsAll(['THE DIRECTORY', 'List me', 'Unlist me', 'ADVANCED', 'Trust a compiler']));
   });
 
-  test('Settings, from the bar: you, the layout and the colours apart, the devices you accepted, how it is built', () {
+  test('Settings, from the bar: you, the layout and the colours apart, the devices you accepted, the packages', () {
     final t = texts('settings');
+    expect(t, isNot(contains('Your agent')), reason: 'settings only, no picture of how it is built');
     expect(t, containsAll(['Settings', 'Alice', 'Copy', 'LAYOUT', 'List', 'Grid', 'COLORS', 'Light', 'Night', 'Paper',
-        'DEVICES YOU ACCEPTED', 'Grassroots Bot', 'Accept a device', 'Your agent']));
+        'DEVICES YOU ACCEPTED', 'Grassroots Bot', 'Accept a device', 'Packages on this phone']));
     expect(t, contains('ab12cd34ef56 … cd34ef56ab12'));
     expect(tap('settings', 100, 64 + 12 + 30), 'pick:input:me');
     expect(tap('settings', 340, 64 + 12 + 108), startsWith('pick:copy:ab12'));
@@ -131,6 +132,8 @@ void main() {
     // Night: the same page in other colours.
     final night = ui.draw(world, 'settings', w, h, style: 'COLOR IS NIGHT.');
     expect(night.whereType<RectOp>().first.fill, isNot(ops.whereType<RectOp>().first.fill));
+    final rose = ui.draw(world, 'settings', w, h, style: 'COLOR IS ROSE.');
+    expect(rose.whereType<RectOp>().first.fill, isNot(night.whereType<RectOp>().first.fill));
   });
 
   test('Add someone: what home asks, nearby, by link, and More', () {
