@@ -148,9 +148,18 @@ Future<void> _run(String? programsArg, String dataArg) async {
     });
   }
 
-  // A new invitation link every 45 minutes: one expires an hour after it is made.
+  // A new invitation link every 45 minutes, one expiring an hour after it is made; and one at once after a new
+  // friend, a link admitting one first contact only.
   Timer.periodic(const Duration(minutes: 45), (_) {
     _line('BOT asked for a new invitation link: ${_request(host, const GAtom('invite_link'))}');
+  });
+  var friends = bot.friends.length;
+  Timer.periodic(const Duration(seconds: 5), (_) {
+    final now = bot.friends.length;
+    if (now > friends) {
+      _line('BOT has a new friend; asked for a new invitation link: ${_request(host, const GAtom('invite_link'))}');
+    }
+    friends = now;
   });
   // Its state saved every few minutes, so that a restart goes on with its friends and games.
   Timer.periodic(const Duration(minutes: 3), (_) => host.save());
