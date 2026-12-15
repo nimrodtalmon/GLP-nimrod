@@ -379,7 +379,8 @@ agent(Id, [msg(person, Id1, trust(K))|UserIn], NetIn, Outs,
 agent(Id, [msg(person, Id1, trust_developer(K))|UserIn], NetIn, Outs,
       host(Apps, Atts, Pend, trust(Cs, Ds))) :-
     Id? =?= Id1?, ground(K?) |
-    agent(Id?, UserIn?, NetIn?, Outs?, host(Apps?, Atts?, Pend?, trust(Cs?, [K? | Ds?]))).
+    take_held(K?, Pend?, Pend1),
+    agent(Id?, UserIn?, NetIn?, Outs?, host(Apps?, Atts?, Pend1?, trust(Cs?, [K? | Ds?]))).
 
 %% The names of the installed mini-apps, for a play to read back.
 agent(Id, [msg(person, Id1, installed(Names?))|UserIn], NetIn, Outs,
@@ -476,6 +477,17 @@ agent(Id, UserIn, [msg(From, Id1, invite(Src, InvSig, End))|NetIn], Outs,
     signature(InvSig?, Sg),
     invite_signed(Sg?, Id?, From?, Src?, InvSig?, End?, UserIn?, NetIn?, Outs?,
                   host(Apps?, Atts?, Pend?, Trusted?)).
+
+%% Packages:2 at the friend offered: a package forwarded by a friend is
+%% installed at once where the person trusts the friend as a developer, and
+%% held otherwise, until the person does (Packages:3; take_held/3).
+agent(Id, UserIn, [msg(From, Id1, package_offer(Pin, T))|NetIn], Outs,
+      host(Apps, Atts, Pend, trust(Cs, Ds))) :-
+    Id? =?= Id1?, ground(From?), string(Pin?), string(T?), ground(Ds?) |
+    self_key(Me),
+    developer_trusted(From?, Me?, Ds?, D),
+    take_or_hold(D?, From?, Pin?, T?, Pend?, Pend1),
+    agent(Id?, UserIn?, NetIn?, Outs?, host(Apps?, Atts?, Pend1?, trust(Cs?, Ds?))).
 
 %% GPD:3 at the friend offered: a program forwarded by a friend is told to
 %% the person, who may install it (GPD:4; home's card), unless a mini-app of
@@ -829,9 +841,49 @@ tell_offered(named(_), _, _, _, _, Outs, Outs?).
 %% forward_program(H, App, Friend, Outs, Outs1): the program held sent to the
 %% friend, GPD:3; nothing where none is installed under the name.
 procedure forward_program(Holding?, Constant?, Key?, OutputsList?, OutputsList).
-forward_program(holding(M, W), App, Friend, Outs, Outs1?) :-
-    send_os(msg(Friend?, program_offer(App?, M?, W?)), Outs?, Outs1).
+forward_program(holding(M, W), App, Friend, Outs, Outs2?) :-
+    ground(Friend?), module(M?) |
+    package_pins(M?, Pins),
+    forward_packages(Pins?, Friend?, Outs?, Outs1),
+    send_os(msg(Friend?, program_offer(App?, M?, W?)), Outs1?, Outs2).
 forward_program(not_held, _, _, Outs, Outs?).
+
+%% forward_packages(Pins, Friend, Outs, Outs1): each package of Pins the
+%% device holds forwarded to the friend as text, Packages:2; one it lacks,
+%% nothing.
+procedure forward_packages(List(String)?, Key?, OutputsList?, OutputsList).
+forward_packages([Pin | Pins], Friend, Outs, Outs2?) :-
+    ground(Pin?), ground(Friend?) |
+    package_text(Pin?, T),
+    forward_package(T?, Pin?, Friend?, Outs?, Outs1),
+    forward_packages(Pins?, Friend?, Outs1?, Outs2).
+forward_packages([], _, Outs, Outs?).
+
+procedure forward_package(String?, String?, Key?, OutputsList?, OutputsList).
+forward_package(T, _, _, Outs, Outs?) :- T? =?= "" | true.
+forward_package(T, Pin, Friend, Outs, Outs1?) :-
+    otherwise |
+    send_os(msg(Friend?, package_offer(Pin?, T?)), Outs?, Outs1).
+
+%% take_or_hold(D, From, Pin, T, Pend, Pend1): a package from a developer the
+%% person trusts installed (its verdict, a refusal included, is the device's
+%% package manager's: install.dart's checks), one from another held.
+procedure take_or_hold(Constant?, Key?, String?, String?, PendingInv?, PendingInv).
+take_or_hold(true, _, Pin, T, Pend, Pend?) :-
+    package_take(Pin?, T?, _).
+take_or_hold(false, From, Pin, T, Pend, [package(From?, Pin?, T?) | Pend?]).
+
+%% take_held(K, Pend, Pend1): the packages held from K installed, now that
+%% the person trusts K as a developer, and taken off the list.
+procedure take_held(Key?, PendingInv?, PendingInv).
+take_held(K, [package(F, Pin, T) | Pend], Pend1?) :-
+    K? =?= F? |
+    package_take(Pin?, T?, _),
+    take_held(K?, Pend?, Pend1).
+take_held(K, [P | Pend], [P? | Pend1?]) :-
+    otherwise |
+    take_held(K?, Pend?, Pend1).
+take_held(_, [], []).
 
 %% app_program(App, Apps, Apps1, H): the installed mini-app's module and its
 %% developer's warranty, the list passed through.

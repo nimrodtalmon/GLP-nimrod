@@ -503,6 +503,9 @@ procedure '_string_concat'(List(String)?, String).
 procedure '_term_to_string'(_?, String).
 procedure '_hash'(String?, Hash).
 procedure(X) '_package_call'(String?, String?, List(Constant)?, X).
+procedure '_package_pins'(Module?, List(String)).
+procedure '_package_text'(String?, String).
+procedure '_package_take'(String?, String?, String).
 procedure(X) '_string_to_term'(String?, X).
 
 % Time and random
@@ -993,6 +996,28 @@ procedure(X) package_call(String?, String?, List(Constant)?, X).
 package_call(P, F, Args, V?) :-
   string(P?), string(F?), ground(Args?) |
   '_package_call'(P?, F?, Args?, V).
+
+% Packages friend to friend (GPM; the contract Packages, its Offer package
+% and Install package): package_pins(M, Pins), the packages the module M
+% pins, each `name@hash` once, read from its code; package_text(Pin, T), the
+% package's bytes as base64 text, the empty string where the device has none;
+% package_take(Pin, T, V), the package installed from T, V `ok`, `present`
+% or why the device refused it: its bytes are to hash to the pin's hash, its
+% name to be the pin's, and a logic package to pass the package profile.
+procedure package_pins(Module?, List(String)).
+package_pins(M, Pins?) :-
+  module(M?) |
+  '_package_pins'(M?, Pins).
+
+procedure package_text(String?, String).
+package_text(P, T?) :-
+  string(P?) |
+  '_package_text'(P?, T).
+
+procedure package_take(String?, String?, String).
+package_take(P, T, V?) :-
+  string(P?), string(T?) |
+  '_package_take'(P?, T?, V).
 
 % string_to_term(S, T): T is the ground term the reader reads from the string
 % S, the converse of term_to_string: term_to_string(T, S), string_to_term(S?,
