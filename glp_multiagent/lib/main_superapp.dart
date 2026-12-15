@@ -404,6 +404,9 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
       case 'invite':
         final r = requestOfPick(pick);
         if (r != null) requestOf(host.ui, r);
+      case 'offer':
+        final r = requestOfPick(pick);
+        if (r != null && requestOf(host.ui, r)) _tell('Sent. They can install it from their Home.');
       case 'answer':
         final j = rest.indexOf(':');
         if (j > 0) answerOf(host.ui, int.parse(rest.substring(0, j)), rest.substring(j + 1));

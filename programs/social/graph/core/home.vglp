@@ -109,6 +109,7 @@ Person      ::= Key.
 Request ::= trust(CompilerKey)
           ; install(AppName, Artefact)
           ; invite(AppName, Friend)
+          ; offer(AppName, Friend)
           ; open_place
           ; close_place
           ; invite_link
@@ -142,6 +143,17 @@ MiniApp       ::= Constant.
 InviteParties ::= invited(Friend, MiniApp).
 InviteRequest ::= approval(InviteParties, List(Word), Decision?).
 InviteRequest =::= approval_sentence.
+
+%% The card of a program a friend offered, GPD:3 at the person offered: the
+%% friend and the mini-app, offered(F, A), the words that ask the person to
+%% install it, GPD:4, trusting the friend as its developer, GPD:2, and the
+%% compiler that certified it, as the super-app's installation requires
+%% (agent.glp, verify_install/4), which the program writes for the person to
+%% see, and the person's answer, yes or no.  It is drawn by the widget
+%% approval_sentence, as the card of an invitation is.
+OfferParties ::= offered(Friend, MiniApp).
+OfferRequest ::= approval(OfferParties, List(Word), Decision?).
+OfferRequest =::= approval_sentence.
 
 %% The card of a person who wishes that the two know each other, Knowledge:2
 %% at the person asked: the person, the words Knowledge's interface pragma
@@ -221,6 +233,31 @@ procedure (InviteRequest)*respond_invite(Key?, Key?, Constant?, Stream(UserInMsg
 procedure decide_invite(Decision?, Key?, Key?, Constant?, Stream(UserInMsg)).
 decide_invite(yes, Id, From, App, [msg(person, Id?, accept_invite(App?, From?))]).
 decide_invite(no, Id, From, App, [msg(person, Id?, decline_invite(App?, From?))]).
+
+%% =============================================================================
+%% The person's answer to a program a friend offered.
+%% =============================================================================
+
+%% Ask the person whether to install the program the friend offered, GPD:4,
+%% and on yes trust the friend as its developer, GPD:2, and the compiler that
+%% certified it, and install it under the name it has at the friend, with the
+%% person's end of a fresh person channel opened as install_act/8 opens it;
+%% on no, nothing.
+procedure (OfferRequest)*respond_offered(Key?, Key?, Constant?, String?, Module?, String?, Stream(UserInMsg), Stream(Opened)).
+(approval(offered(From?, App?), [person(From?), text(" offers you the program "), text(S?), text(". Install it, trusting them as its developer and the compiler that certified it?")], Answer))*respond_offered(Id, From, App, S, M, W, Cmds?, Os?) :-
+    ground(Id?), ground(From?), ground(App?), string(S?) |
+    decide_offered(Answer?, Id?, From?, App?, M?, W?, Cmds, Os).
+
+procedure decide_offered(Decision?, Key?, Key?, Constant?, Module?, String?, Stream(UserInMsg), Stream(Opened)).
+decide_offered(yes, Id, From, App, M, W,
+               [msg(person, Id?, trust_developer(From?)), msg(person, Id?, trust(CK?)),
+                msg(person, Id?, install(App1?, M?, W?, Ui?))],
+               [opened(App2?, Person?)]) :-
+    ground(Id?), ground(App?), module(M?) |
+    App1 = App?, App2 = App?,
+    decompose_module(M?, CK, _, _),
+    new_channel(Ui, Person).
+decide_offered(no, _, _, _, _, _, [], []).
 
 %% =============================================================================
 %% Inviting a friend to a mini-app by picking them.
@@ -461,6 +498,17 @@ serve(Reqs, Id, Cd, [msg(agent, person, invited(From, App)) | Outs], Cmds?, Os?)
     merge(Answer?, Cmds1?, Cmds),
     serve(Reqs?, Id?, Cd?, Outs?, Cmds1, Os).
 
+%% A friend offers the person a program, GPD:3: the person answers on a card
+%% of their own, and on yes it is installed, opened as one the person
+%% installed from a file is.
+serve(Reqs, Id, Cd, [msg(agent, person, offered(From, App, M, W)) | Outs], Cmds?, Os?) :-
+    ground(Id?), ground(From?), ground(App?), module(M?), string(W?) |
+    term_to_string(App?, S),
+    respond_offered(Id?, From?, App?, S?, M?, W?, Got, Opened),
+    merge(Got?, Cmds1?, Cmds),
+    merge(Opened?, Os1?, Os),
+    serve(Reqs?, Id?, Cd?, Outs?, Cmds1, Os1).
+
 %% The persons nearby whom the person knows (GPE's interface pragma Nearby):
 %% a card with befriend for each not offered before and not a friend.
 serve(Reqs, Id, Cd, [msg(agent, person, nearby(Ks)) | Outs], Cmds?, Os?) :-
@@ -507,6 +555,11 @@ serve([install(App, Name) | Reqs], Id, Cd, Outs, Cmds?, Os?) :-
     ground(Id?), ground(App?), ground(Name?) |
     load_file(Name?, C),
     install_act(C?, App?, Id?, Cd?, Reqs?, Outs?, Cmds, Os).
+
+%% Offer a friend a mini-app installed here, GPD:3.
+serve([offer(App, Friend) | Reqs], Id, Cd, Outs, Cmds?, Os?) :-
+    ground(Id?), ground(App?), ground(Friend?) |
+    place_act(offer(App?, Friend?), Id?, Cd?, Reqs?, Outs?, Cmds, Os).
 
 %% Invite a friend to a mini-app installed here.
 serve([invite(App, Friend) | Reqs], Id, Cd, Outs, Cmds?, Os?) :-

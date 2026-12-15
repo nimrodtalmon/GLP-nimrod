@@ -354,6 +354,17 @@ agent(Id, [msg(person, Id1, decline_invite(App, From))|UserIn], NetIn, Outs,
     decline_lookup(L?, Id?, From?, UserIn?, NetIn?, Outs?,
                    host(Apps1?, Atts?, Pend?, Trusted?)).
 
+%% GPD:3, Offer: the person offers a friend a mini-app installed here,
+%% forwarding its program --- its module and its developer's warranty, under
+%% the name it has here --- over the friend channel.  A mini-app not
+%% installed here is offered nothing.
+agent(Id, [msg(person, Id1, offer(App, Friend))|UserIn], NetIn, Outs,
+      host(Apps, Atts, Pend, Trusted)) :-
+    Id? =?= Id1?, ground(App?), ground(Friend?) |
+    app_program(App?, Apps?, Apps1, H),
+    forward_program(H?, App?, Friend?, Outs?, Outs1),
+    agent(Id?, UserIn?, NetIn?, Outs1?, host(Apps1?, Atts?, Pend?, Trusted?)).
+
 %% Reconnection (GSA paper, Section 4.2) is the operating system's
 %% (core/reconnect.glp, core/channels.glp), not the agent's.
 
@@ -465,6 +476,18 @@ agent(Id, UserIn, [msg(From, Id1, invite(Src, InvSig, End))|NetIn], Outs,
     signature(InvSig?, Sg),
     invite_signed(Sg?, Id?, From?, Src?, InvSig?, End?, UserIn?, NetIn?, Outs?,
                   host(Apps?, Atts?, Pend?, Trusted?)).
+
+%% GPD:3 at the friend offered: a program forwarded by a friend is told to
+%% the person, who may install it (GPD:4; home's card), unless a mini-app of
+%% its source identity is installed here already; what is not a module is
+%% dropped by the network catch-all.
+agent(Id, UserIn, [msg(From, Id1, program_offer(App, M, W))|NetIn], Outs,
+      host(Apps, Atts, Pend, Trusted)) :-
+    Id? =?= Id1?, ground(From?), ground(App?), module(M?), string(W?) |
+    decompose_module(M?, _, Src, _),
+    app_of_source(Src?, Apps?, Apps1, Named),
+    tell_offered(Named?, From?, App?, M?, W?, Outs?, Outs1),
+    agent(Id?, UserIn?, NetIn?, Outs1?, host(Apps1?, Atts?, Pend?, Trusted?)).
 
 %% The handshake, at the inviter: the invitee joins with its undertaking,
 %% which must be signed over the source identity, its program's version and
@@ -794,6 +817,30 @@ procedure tell_invited(Named?, Key?, OutputsList?, OutputsList).
 tell_invited(named(App), From, Outs, Outs1?) :-
     send_user(msg(agent, person, invited(From?, App?)), Outs?, Outs1).
 tell_invited(none, _, Outs, Outs?).
+
+%% tell_offered(Named, From, App, M, W, Outs, Outs1): a program offered that
+%% is not installed here, told to the person with what installing it needs;
+%% one installed here already, told nothing.
+procedure tell_offered(Named?, Key?, Constant?, Module?, String?, OutputsList?, OutputsList).
+tell_offered(none, From, App, M, W, Outs, Outs1?) :-
+    send_user(msg(agent, person, offered(From?, App?, M?, W?)), Outs?, Outs1).
+tell_offered(named(_), _, _, _, _, Outs, Outs?).
+
+%% forward_program(H, App, Friend, Outs, Outs1): the program held sent to the
+%% friend, GPD:3; nothing where none is installed under the name.
+procedure forward_program(Holding?, Constant?, Key?, OutputsList?, OutputsList).
+forward_program(holding(M, W), App, Friend, Outs, Outs1?) :-
+    send_os(msg(Friend?, program_offer(App?, M?, W?)), Outs?, Outs1).
+forward_program(not_held, _, _, Outs, Outs?).
+
+%% app_program(App, Apps, Apps1, H): the installed mini-app's module and its
+%% developer's warranty, the list passed through.
+procedure app_program(Constant?, AppList?, AppList, Holding).
+app_program(App, [app(A, M, C, St) | Rest], [app(A?, M?, C?, St?) | Rest?], holding(M?, C?)) :-
+    App? =?= A? | true.
+app_program(App, [E | Rest], [E? | Rest1?], H?) :-
+    otherwise | app_program(App?, Rest?, Rest1, H).
+app_program(_, [], [], not_held).
 
 %% app_of_source(Src, Apps, Apps1, Named): the name of the mini-app installed
 %% here whose source identity is Src, from its certificate; none where none is.

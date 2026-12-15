@@ -10,13 +10,15 @@ Link ::= String.
 Email ::= String.
 Name ::= String.
 Person ::= Key.
-Request ::= trust(CompilerKey) ; install(AppName, Artefact) ; invite(AppName, Friend) ; open_place ; close_place ; invite_link ; open_link(Link) ; list(Email, Name) ; list_unlisted(Email, Name) ; unlist ; acquaint(Person) ; vouch(Person).
+Request ::= trust(CompilerKey) ; install(AppName, Artefact) ; invite(AppName, Friend) ; offer(AppName, Friend) ; open_place ; close_place ; invite_link ; open_link(Link) ; list(Email, Name) ; list_unlisted(Email, Name) ; unlist ; acquaint(Person) ; vouch(Person).
 Invite ::= invite.
 Invitation ::= invitation(Friend, MiniApp, Invite?).
 FriendRequest ::= from(Friend, Decision?).
 MiniApp ::= Constant.
 InviteParties ::= invited(Friend, MiniApp).
 InviteRequest ::= approval(InviteParties, List(Word), Decision?).
+OfferParties ::= offered(Friend, MiniApp).
+OfferRequest ::= approval(OfferParties, List(Word), Decision?).
 AcquaintParties ::= acquaint(Person).
 AcquaintRequest ::= approval(AcquaintParties, List(Word), Decision?).
 Introducer ::= Key.
@@ -31,7 +33,7 @@ NearbyPerson ::= nearby(Friend, Befriend?).
 Made ::= friend(Key) ; installed(Constant).
 Opened ::= opened(Constant, Channel(PersonOut(Opaque), PersonIn(Opaque))).
 
-Question ::= friendRequest_w(FriendRequest) ; acquaintRequest_w(AcquaintRequest) ; inviteRequest_w(InviteRequest) ; invitation_w(Invitation) ; introRequest_w(IntroRequest) ; nearbyPerson_w(NearbyPerson) ; introduction_w(Introduction) ; stream_request_r(Stream(Request)?).
+Question ::= friendRequest_w(FriendRequest) ; acquaintRequest_w(AcquaintRequest) ; inviteRequest_w(InviteRequest) ; offerRequest_w(OfferRequest) ; invitation_w(Invitation) ; introRequest_w(IntroRequest) ; nearbyPerson_w(NearbyPerson) ; introduction_w(Introduction) ; stream_request_r(Stream(Request)?).
 
 procedure respond_friend(Key?, Key?, PendingValue?, Stream(UserInMsg), Stream(Ask(Question))).
 respond_friend(S1, S2, S3, S4?, [ask('FriendRequest', friendRequest_w(X?)) | D?]) :- respond_friend1(S1?, S2?, S3?, S4, X, D).
@@ -58,6 +60,16 @@ respond_invite1(Id, From, App, Cmds?, approval(invited(From?, App?), [person(Fro
 procedure decide_invite(Decision?, Key?, Key?, Constant?, Stream(UserInMsg)).
 decide_invite(yes, Id, From, App, [msg(person, Id?, accept_invite(App?, From?))]).
 decide_invite(no, Id, From, App, [msg(person, Id?, decline_invite(App?, From?))]).
+
+procedure respond_offered(Key?, Key?, Constant?, String?, Module?, String?, Stream(UserInMsg), Stream(Opened), Stream(Ask(Question))).
+respond_offered(S1, S2, S3, S4, S5, S6, S7?, S8?, [ask('OfferRequest', offerRequest_w(X?)) | D?]) :- respond_offered1(S1?, S2?, S3?, S4?, S5?, S6?, S7, S8, X, D).
+
+procedure respond_offered1(Key?, Key?, Constant?, String?, Module?, String?, Stream(UserInMsg), Stream(Opened), OfferRequest, Stream(Ask(Question))).
+respond_offered1(Id, From, App, S, M, W, Cmds?, Os?, approval(offered(From?, App?), [person(From?), text(' offers you the program '), text(S?), text('. Install it, trusting them as its developer and the compiler that certified it?')], Answer), []) :- ground(Id?), ground(From?), ground(App?), string(S?) | decide_offered(Answer?, Id?, From?, App?, M?, W?, Cmds, Os).
+
+procedure decide_offered(Decision?, Key?, Key?, Constant?, Module?, String?, Stream(UserInMsg), Stream(Opened)).
+decide_offered(yes, Id, From, App, M, W, [msg(person, Id?, trust_developer(From?)), msg(person, Id?, trust(CK?)), msg(person, Id?, install(App1?, M?, W?, Ui?))], [opened(App2?, Person?)]) :- ground(Id?), ground(App?), module(M?) | App1 = App?, App2 = App?, decompose_module(M?, CK, _, _), new_channel(Ui, Person).
+decide_offered(no, _, _, _, _, _, [], []).
 
 procedure invite_card(Key?, Key?, Constant?, Stream(UserInMsg), Stream(Ask(Question))).
 invite_card(S1, S2, S3, S4?, [ask('Invitation', invitation_w(X?)) | D?]) :- invite_card1(S1?, S2?, S3?, S4, X, D).
@@ -163,6 +175,7 @@ serve(Reqs, Id, Cd, [msg(agent, person, befriend(From, P)) | Outs], Cmds?, Os?, 
 serve(Reqs, Id, Cd, [msg(agent, person, acquaint(From, P)) | Outs], Cmds?, Os?, D?) :- ground(Id?), ground(From?) | respond_acquaint(Id?, From?, P?, Answer, D1), merge(Answer?, Cmds1?, Cmds), serve(Reqs?, Id?, Cd?, Outs?, Cmds1, Os, D2), merge(D1?, D2?, D).
 serve(Reqs, Id, Cd, [msg(agent, person, befriend_intro(From, Other, P)) | Outs], Cmds?, Os?, D?) :- ground(Id?), ground(From?), ground(Other?) | respond_intro(Id?, From?, Other?, P?, Answer, D1), merge(Answer?, Cmds1?, Cmds), serve(Reqs?, Id?, Cd?, Outs?, Cmds1, Os, D2), merge(D1?, D2?, D).
 serve(Reqs, Id, Cd, [msg(agent, person, invited(From, App)) | Outs], Cmds?, Os?, D?) :- ground(Id?), ground(From?), ground(App?) | respond_invite(Id?, From?, App?, Answer, D1), merge(Answer?, Cmds1?, Cmds), serve(Reqs?, Id?, Cd?, Outs?, Cmds1, Os, D2), merge(D1?, D2?, D).
+serve(Reqs, Id, Cd, [msg(agent, person, offered(From, App, M, W)) | Outs], Cmds?, Os?, D?) :- ground(Id?), ground(From?), ground(App?), module(M?), string(W?) | term_to_string(App?, S), respond_offered(Id?, From?, App?, S?, M?, W?, Got, Opened, D1), merge(Got?, Cmds1?, Cmds), merge(Opened?, Os1?, Os), serve(Reqs?, Id?, Cd?, Outs?, Cmds1, Os1, D2), merge(D1?, D2?, D).
 serve(Reqs, Id, Cd, [msg(agent, person, nearby(Ks)) | Outs], Cmds?, Os?, D?) :- ground(Id?), ground(Ks?), ground(Cd?) | offer(Ks?, Id?, Cd?, Cd1, Picks, D1), merge(Picks?, Cmds1?, Cmds), serve(Reqs?, Id?, Cd1?, Outs?, Cmds1, Os, D2), merge(D1?, D2?, D).
 serve(Reqs, Id, Cd, [msg(agent, person, known(K)) | Outs], Cmds?, Os?, D?) :- ground(Id?), ground(K?), ground(Cd?) | offer([K?], Id?, Cd?, Cd1, Picks, D1), merge(Picks?, Cmds1?, Cmds), serve(Reqs?, Id?, Cd1?, Outs?, Cmds1, Os, D2), merge(D1?, D2?, D).
 serve(Reqs, Id, Cd, [msg(agent, person, connected(K)) | Outs], Cmds?, Os?, D?) :- ground(Id?), ground(K?), ground(Cd?) | serve(Reqs?, Id?, [K? | Cd?], Outs?, Cmds, Os, D).
@@ -170,6 +183,7 @@ serve(Reqs, Id, Cd, [_ | Outs], Cmds?, Os?, D?) :- ground(Id?), otherwise | serv
 serve(_, _, _, [], [], [], []).
 serve([trust(Key) | Reqs], Id, Cd, Outs, Cmds?, Os?, D?) :- ground(Id?), ground(Key?) | trust_act(Key?, Id?, Cd?, Reqs?, Outs?, Cmds, Os, D).
 serve([install(App, Name) | Reqs], Id, Cd, Outs, Cmds?, Os?, D?) :- ground(Id?), ground(App?), ground(Name?) | load_file(Name?, C), install_act(C?, App?, Id?, Cd?, Reqs?, Outs?, Cmds, Os, D).
+serve([offer(App, Friend) | Reqs], Id, Cd, Outs, Cmds?, Os?, D?) :- ground(Id?), ground(App?), ground(Friend?) | place_act(offer(App?, Friend?), Id?, Cd?, Reqs?, Outs?, Cmds, Os, D).
 serve([invite(App, Friend) | Reqs], Id, Cd, Outs, Cmds?, Os?, D?) :- ground(Id?), ground(App?), ground(Friend?) | invite_act(App?, Friend?, Id?, Cd?, Reqs?, Outs?, Cmds, Os, D).
 serve([open_place | Reqs], Id, Cd, Outs, Cmds?, Os?, D?) :- ground(Id?) | place_act(open_place, Id?, Cd?, Reqs?, Outs?, Cmds, Os, D).
 serve([close_place | Reqs], Id, Cd, Outs, Cmds?, Os?, D?) :- ground(Id?) | place_act(close_place, Id?, Cd?, Reqs?, Outs?, Cmds, Os, D).
@@ -277,10 +291,10 @@ form_string(_, refused) :- otherwise | true.
 
 %% --- the construct process of each interactive type ---
 
-Drawn ::= friendRequest_w(View_friendRequest) ; acquaintRequest_w(View_acquaintRequest) ; inviteRequest_w(View_inviteRequest) ; invitation_w(View_invitation) ; introRequest_w(View_introRequest) ; nearbyPerson_w(View_nearbyPerson) ; introduction_w(View_introduction) ; stream_request_r(View_stream_request_r) ; output(List(Output)) ; Decision ; Invite ; Befriend ; Introduce ; Request ; approval_sentence.
+Drawn ::= friendRequest_w(View_friendRequest) ; acquaintRequest_w(View_acquaintRequest) ; inviteRequest_w(View_inviteRequest) ; offerRequest_w(View_offerRequest) ; invitation_w(View_invitation) ; introRequest_w(View_introRequest) ; nearbyPerson_w(View_nearbyPerson) ; introduction_w(View_introduction) ; stream_request_r(View_stream_request_r) ; output(List(Output)) ; Decision ; Invite ; Befriend ; Introduce ; Request ; approval_sentence.
 
 exported procedure dispatch(Stream(Ask(Question))?, PersonChannel(Drawn)?, Channel(Stream(Input(Drawn)), Stream(Output))).
-dispatch(Asks, PCh, ch(MIn?, MOut)) :- dispatch(Asks?, PCh?, MIn, ODs?, G0s, Ss), output(thread(form(msg, [field('Constant', shown), field('Constant', shown), field('NoticeContent', menu([form(befriend, [field('Key', shown)]), form(acquaint, [field('Key', shown)]), form(known, [field('Key', shown)]), form(befriend_intro, [field('Key', shown), field('Key', shown)]), form(invitation, [field('SignedTerm', shown)]), form(verify, [field('String', shown)]), form(listed, [field('String', shown)]), form(connected, [field('Key', shown)]), shown, form(rejected, [field('Constant', shown)]), form(unfriended, [field('Constant', shown)]), form(received, [field('Key', shown), field('Constant', shown)]), form(invited, [field('Key', shown), field('Constant', shown)]), form(not_a_friend, [field('Key', shown)]), form(nearby, [field('List(Key)', thread)])]))])), MOut?, G0s?, ODs), constructs(Ss?).
+dispatch(Asks, PCh, ch(MIn?, MOut)) :- dispatch(Asks?, PCh?, MIn, ODs?, G0s, Ss), output(thread(form(msg, [field('Constant', shown), field('Constant', shown), field('NoticeContent', menu([form(befriend, [field('Key', shown)]), form(acquaint, [field('Key', shown)]), form(known, [field('Key', shown)]), form(befriend_intro, [field('Key', shown), field('Key', shown)]), form(invitation, [field('SignedTerm', shown)]), form(verify, [field('String', shown)]), form(listed, [field('String', shown)]), form(connected, [field('Key', shown)]), shown, form(rejected, [field('Constant', shown)]), form(unfriended, [field('Constant', shown)]), form(received, [field('Key', shown), field('Constant', shown)]), form(invited, [field('Key', shown), field('Constant', shown)]), form(offered, [field('Key', shown), field('Constant', shown)]), form(not_a_friend, [field('Key', shown)]), form(nearby, [field('List(Key)', thread)])]))])), MOut?, G0s?, ODs), constructs(Ss?).
 
 procedure constructs(Stream(Spawn(Question, Drawn))?).
 constructs([spawn(Id, Q, Gs, Ds?) | Ss]) :- construct(Id?, Q?, Gs?, Ds), constructs(Ss?).
@@ -290,11 +304,12 @@ procedure construct(Integer?, Question?, Inputs(Drawn)?, Stream(Draw(Drawn))).
 construct(Id, friendRequest_w(X), Gs, Ds?) :- present_friendRequest([], X?, Gs1?, _, Vs, Done), run_friendRequest_w(Id?, form(from, [field('Friend', shown), field('Decision', buttons([yes, no]))]), Vs?, Done?, Gs?, Gs1, Ds).
 construct(Id, acquaintRequest_w(X), Gs, Ds?) :- present_acquaintRequest([], X?, Gs1?, _, Vs, Done), run_acquaintRequest_w(Id?, named(approval_sentence, form(approval, [field('AcquaintParties', form(acquaint, [field('Person', shown)])), field('List(Word)', thread(menu([form(text, [field('String', shown)]), form(person, [field('Key', shown)])]))), field('Decision', buttons([yes, no]))])), Vs?, Done?, Gs?, Gs1, Ds).
 construct(Id, inviteRequest_w(X), Gs, Ds?) :- present_inviteRequest([], X?, Gs1?, _, Vs, Done), run_inviteRequest_w(Id?, named(approval_sentence, form(approval, [field('InviteParties', form(invited, [field('Friend', shown), field('MiniApp', shown)])), field('List(Word)', thread(menu([form(text, [field('String', shown)]), form(person, [field('Key', shown)])]))), field('Decision', buttons([yes, no]))])), Vs?, Done?, Gs?, Gs1, Ds).
+construct(Id, offerRequest_w(X), Gs, Ds?) :- present_offerRequest([], X?, Gs1?, _, Vs, Done), run_offerRequest_w(Id?, named(approval_sentence, form(approval, [field('OfferParties', form(offered, [field('Friend', shown), field('MiniApp', shown)])), field('List(Word)', thread(menu([form(text, [field('String', shown)]), form(person, [field('Key', shown)])]))), field('Decision', buttons([yes, no]))])), Vs?, Done?, Gs?, Gs1, Ds).
 construct(Id, invitation_w(X), Gs, Ds?) :- present_invitation([], X?, Gs1?, _, Vs, Done), run_invitation_w(Id?, form(invitation, [field('Friend', shown), field('MiniApp', shown), field('Invite', button(invite))]), Vs?, Done?, Gs?, Gs1, Ds).
 construct(Id, introRequest_w(X), Gs, Ds?) :- present_introRequest([], X?, Gs1?, _, Vs, Done), run_introRequest_w(Id?, named(approval_sentence, form(approval, [field('IntroParties', form(intro, [field('Introducer', shown), field('Other', shown)])), field('List(Word)', thread(menu([form(text, [field('String', shown)]), form(person, [field('Key', shown)])]))), field('Decision', buttons([yes, no]))])), Vs?, Done?, Gs?, Gs1, Ds).
 construct(Id, nearbyPerson_w(X), Gs, Ds?) :- present_nearbyPerson([], X?, Gs1?, _, Vs, Done), run_nearbyPerson_w(Id?, form(nearby, [field('Friend', shown), field('Befriend', button(befriend))]), Vs?, Done?, Gs?, Gs1, Ds).
 construct(Id, introduction_w(X), Gs, Ds?) :- present_introduction([], X?, Gs1?, _, Vs, Done), run_introduction_w(Id?, form(introduction, [field('Friend', shown), field('Other', shown), field('Introduce', button(introduce))]), Vs?, Done?, Gs?, Gs1, Ds).
-construct(Id, stream_request_r(X?), Gs, Ds?) :- answer_stream_request([], X, Gs1?, _, Done), run_stream_request_r(Id?, input_box(menu([form(trust, [field('CompilerKey', peer)]), form(install, [field('AppName', text), field('Artefact', text)]), form(invite, [field('AppName', text), field('Friend', peer)]), button(open_place), button(close_place), button(invite_link), form(open_link, [field('Link', text)]), form(list, [field('Email', text), field('Name', text)]), form(list_unlisted, [field('Email', text), field('Name', text)]), button(unlist), form(acquaint, [field('Person', peer)]), form(vouch, [field('Person', peer)])])), [input([])], Done?, Gs?, Gs1, Ds).
+construct(Id, stream_request_r(X?), Gs, Ds?) :- answer_stream_request([], X, Gs1?, _, Done), run_stream_request_r(Id?, input_box(menu([form(trust, [field('CompilerKey', peer)]), form(install, [field('AppName', text), field('Artefact', text)]), form(invite, [field('AppName', text), field('Friend', peer)]), form(offer, [field('AppName', text), field('Friend', peer)]), button(open_place), button(close_place), button(invite_link), form(open_link, [field('Link', text)]), form(list, [field('Email', text), field('Name', text)]), form(list_unlisted, [field('Email', text), field('Name', text)]), button(unlist), form(acquaint, [field('Person', peer)]), form(vouch, [field('Person', peer)])])), [input([])], Done?, Gs?, Gs1, Ds).
 
 procedure output(Widget(Drawn)?, Stream(Output)?, Inputs(Drawn)?, Stream(Draw(Drawn))).
 output(W, Ms, Gs, [draw(0, W?, output([])) | Ds?]) :- ground(W?) | output_more(W?, Ms?, [], Gs?, Ds).
@@ -400,6 +415,30 @@ run_inviteRequest_w_last(Id, W, V, Done, [input(I, P, R) | Gs], [input(I?, P?, R
 procedure run_inviteRequest_w_grants(Inputs(Drawn)?, Inputs(Drawn)).
 run_inviteRequest_w_grants([input(I, P, R) | Gs], [input(I?, P?, R?) | Gs1?]) :- run_inviteRequest_w_grants(Gs?, Gs1).
 run_inviteRequest_w_grants([refresh | Gs], Gs1?) :- run_inviteRequest_w_grants(Gs?, Gs1).
+
+View_offerRequest ::= approval(OfferParties, List(Word), Questioned(Decision)).
+procedure present_offerRequest(Path?, OfferRequest?, Inputs(Drawn)?, Inputs(Drawn), Stream(View_offerRequest), Done).
+present_offerRequest(P, approval(H1, H2, H3?), Gs, Gs1?, [approval(H1?, H2?, input(M3?))], D3?) :- ground(P?), ground(H1?), ground(H2?) | path(P?, 3, M3), path(P?, 3, Q3), answer_decision(Q3?, H3, Gs?, Gs1, D3).
+
+procedure run_offerRequest_w(Integer?, Widget(Drawn)?, Stream(View_offerRequest)?, Done?, Inputs(Drawn)?, Inputs(Drawn), Stream(Draw(Drawn))).
+run_offerRequest_w(Id, W, [V | Vs], Done, Gs, Gs1?, [draw(Id?, W?, offerRequest_w(V?)) | Ds?]) :- ground(W?), ground(V?) | run_offerRequest_w_more(Id?, W?, V?, Vs?, Done?, Gs?, Gs1, Ds).
+run_offerRequest_w(Id, _, [], Done, Gs, Gs1?, Ds?) :- run_offerRequest_w_grants(Gs?, Gs1), run_end(Id?, Done?, Ds).
+
+procedure run_offerRequest_w_more(Integer?, Widget(Drawn)?, View_offerRequest?, Stream(View_offerRequest)?, Done?, Inputs(Drawn)?, Inputs(Drawn), Stream(Draw(Drawn))).
+run_offerRequest_w_more(Id, _, _, _, done, Gs, Gs?, [withdraw(Id?)]).
+run_offerRequest_w_more(Id, W, _, [V | Vs], Done, Gs, Gs1?, [draw(Id?, W?, offerRequest_w(V?)) | Ds?]) :- ground(W?), ground(V?) | run_offerRequest_w_more(Id?, W?, V?, Vs?, Done?, Gs?, Gs1, Ds).
+run_offerRequest_w_more(Id, W, V, Vs, Done, [refresh | Gs], Gs1?, [draw(Id?, W?, offerRequest_w(V?)) | Ds?]) :- ground(W?), ground(V?) | run_offerRequest_w_more(Id?, W?, V?, Vs?, Done?, Gs?, Gs1, Ds).
+run_offerRequest_w_more(Id, W, V, Vs, Done, [input(I, P, R) | Gs], [input(I?, P?, R?) | Gs1?], Ds?) :- run_offerRequest_w_more(Id?, W?, V?, Vs?, Done?, Gs?, Gs1, Ds).
+run_offerRequest_w_more(Id, W, V, [], Done, Gs, Gs1?, Ds?) :- run_offerRequest_w_last(Id?, W?, V?, Done?, Gs?, Gs1, Ds).
+
+procedure run_offerRequest_w_last(Integer?, Widget(Drawn)?, View_offerRequest?, Done?, Inputs(Drawn)?, Inputs(Drawn), Stream(Draw(Drawn))).
+run_offerRequest_w_last(Id, _, _, done, Gs, Gs?, [withdraw(Id?)]).
+run_offerRequest_w_last(Id, W, V, Done, [refresh | Gs], Gs1?, [draw(Id?, W?, offerRequest_w(V?)) | Ds?]) :- ground(W?), ground(V?) | run_offerRequest_w_last(Id?, W?, V?, Done?, Gs?, Gs1, Ds).
+run_offerRequest_w_last(Id, W, V, Done, [input(I, P, R) | Gs], [input(I?, P?, R?) | Gs1?], Ds?) :- run_offerRequest_w_last(Id?, W?, V?, Done?, Gs?, Gs1, Ds).
+
+procedure run_offerRequest_w_grants(Inputs(Drawn)?, Inputs(Drawn)).
+run_offerRequest_w_grants([input(I, P, R) | Gs], [input(I?, P?, R?) | Gs1?]) :- run_offerRequest_w_grants(Gs?, Gs1).
+run_offerRequest_w_grants([refresh | Gs], Gs1?) :- run_offerRequest_w_grants(Gs?, Gs1).
 
 procedure form_invite(Drawn?, Formed(Invite)).
 form_invite(invite, formed(invite)).
@@ -547,6 +586,11 @@ join_request_invite_2(formed(X1), formed(X2), formed(invite(X1?, X2?))).
 join_request_invite_2(refused, _, refused).
 join_request_invite_2(_, refused, refused).
 
+procedure join_request_offer_2(Formed(AppName)?, Formed(Friend)?, Formed(Request)).
+join_request_offer_2(formed(X1), formed(X2), formed(offer(X1?, X2?))).
+join_request_offer_2(refused, _, refused).
+join_request_offer_2(_, refused, refused).
+
 procedure join_request_open_link_1(Formed(Link)?, Formed(Request)).
 join_request_open_link_1(formed(X1), formed(open_link(X1?))).
 join_request_open_link_1(refused, refused).
@@ -573,6 +617,7 @@ procedure form_request(Drawn?, Formed(Request)).
 form_request(trust(R1), F?) :- form_string(R1?, F1), join_request_trust_1(F1?, F).
 form_request(install(R1, R2), F?) :- form_string(R1?, F1), form_string(R2?, F2), join_request_install_2(F1?, F2?, F).
 form_request(invite(R1, R2), F?) :- form_string(R1?, F1), form_string(R2?, F2), join_request_invite_2(F1?, F2?, F).
+form_request(offer(R1, R2), F?) :- form_string(R1?, F1), form_string(R2?, F2), join_request_offer_2(F1?, F2?, F).
 form_request(open_place, formed(open_place)).
 form_request(close_place, formed(close_place)).
 form_request(invite_link, formed(invite_link)).
