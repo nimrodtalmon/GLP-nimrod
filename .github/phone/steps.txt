@@ -28,7 +28,8 @@ shot linktyped
 tap 828 915
 wait 3
 shot linksent
-wait 30
+reach
+wait 10
 tap 105 2250
 wait 3
 shot home1
