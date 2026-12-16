@@ -44,10 +44,17 @@ shot afterbefriend
 tap 540 756
 wait 3
 shot offers
-key BACK
-wait 2
+tap 291 744
+wait 6
+shot yes1
+tap 291 744
+wait 6
+shot yes2
 tap 537 2250
+wait 3
+shot contracts
+tap 321 2250
 wait 3
 tap 300 390
 wait 3
-shot getmore
+shot bot
