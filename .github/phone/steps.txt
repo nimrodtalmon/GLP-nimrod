@@ -36,7 +36,17 @@ shot home2
 tap 540 969
 wait 3
 shot waiting
-wait 20
+tap 909 504
+wait 25
 tap 105 2250
 wait 3
-shot home3
+shot afterbefriend
+tap 540 969
+wait 3
+shot offers
+tap 321 2250
+wait 3
+shot people2
+tap 537 2250
+wait 3
+shot contracts
