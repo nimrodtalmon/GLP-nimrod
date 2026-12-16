@@ -52,7 +52,12 @@ tapt 10 =Chess
 wait 12
 shot chessapp
 answer 720 game1 | =yes | =Yes | =Accept | =Set up my identity | @bot | Scrim | =Make friends
+tapt 10 =yes
+wait 15
 shot started
+tapt 10 =‹
+wait 4
+shot chesshome
 tapt 10 game1
 wait 6
 shot game1
