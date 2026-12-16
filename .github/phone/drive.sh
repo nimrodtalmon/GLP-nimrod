@@ -14,7 +14,9 @@ mkdir -p shots
 pkg=com.eshapiro.grassapp
 steps=${STEPS:-$(cat .github/phone/steps.txt)}
 n=0
+stop=
 while IFS= read -r -u 3 line; do
+  [ -n "$stop" ] && break
   [ -z "$line" ] && continue
   set -- $line
   echo "step: $line"
@@ -48,17 +50,11 @@ while IFS= read -r -u 3 line; do
            sleep 20
          done
          echo "bot run ends in $(( ($(sed -n 10p bot.txt | tr -dc 0-9) - $(date +%s)) / 60 )) minutes";;
-    reach) # until the device has the bot as a UDP peer (2.5 minutes); otherwise the app is restarted, a fresh socket, and
-         # waited for once more: between two GitHub machines about half the first tries are never answered
+    reach) # until the device has the bot as a UDP peer (four minutes); otherwise the drive stops, marking shots/unreached,
+         # and the workflow tries again on a fresh machine: from some emulators the bot is never answered
          k=$(head -c 16 botkey.txt)
-         for try in 1 2; do
-           for i in $(seq 30); do grep -q "UDP peer connected: wan/$k" flutter.log && break 2; sleep 5; done
-           [ $try = 2 ] && { echo "the bot was not reached"; break; }
-           echo "the bot not reached: restarting the app"
-           adb shell am force-stop com.eshapiro.grassapp; sleep 3
-           adb shell monkey -p com.eshapiro.grassapp -c android.intent.category.LAUNCHER 1 > /dev/null; sleep 20
-         done
-         grep -q "UDP peer connected: wan/$k" flutter.log && echo "the bot reached";;
+         for i in $(seq 48); do grep -q "UDP peer connected: wan/$k" flutter.log && break; sleep 5; done
+         if grep -q "UDP peer connected: wan/$k" flutter.log; then echo "the bot reached"; else echo "the bot not reached"; touch shots/unreached; stop=1; fi;;
     mykey) # the device's key, from its log, kept in mykey.txt and put on this repository's branch phone-key
          for i in $(seq 60); do cat flutter.log 2>/dev/null | grep -o '\[identity\] [0-9a-f]\{64\}' | tail -1 | sed 's/.* //' > mykey.txt; [ -s mykey.txt ] && break; sleep 2; done
          echo "my key $(cat mykey.txt)"

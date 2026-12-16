@@ -12,10 +12,13 @@ on:
       steps:
         description: 'Steps for the emulator, separated by ";" (.github/phone/drive.sh); empty: .github/phone/steps.txt'
         default: ''
+      try:
+        description: 'Which try this drive is: one where the bot was not reached dispatches the next, up to the third'
+        default: '1'
   push:
     branches: [apk-build]
 permissions:
-  actions: read
+  actions: write
   contents: write
 jobs:
   apk:
@@ -98,3 +101,12 @@ jobs:
         with:
           name: phone-shots
           path: shots
+      - name: Another try where the bot was not reached
+        if: ${{ always() && hashFiles('shots/unreached') != '' && (github.event.inputs.try || '1') != '3' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          next=$(( ${{ github.event.inputs.try || '1' }} + 1 ))
+          gh api -X POST repos/${{ github.repository }}/actions/workflows/apk.yml/dispatches -f ref=${{ github.ref_name }} \
+            -f "inputs[run]=${{ github.event.inputs.run || github.run_id }}" -f "inputs[steps]=${{ github.event.inputs.steps }}" -f "inputs[try]=$next"
+          echo "the bot was not reached: try $next dispatched"
