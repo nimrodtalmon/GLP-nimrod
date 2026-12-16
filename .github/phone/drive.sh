@@ -38,16 +38,16 @@ while IFS= read -r -u 3 line; do
          sed -n 4p bot.txt > botkey.txt; sed -n 7p bot.txt > botlink.txt
          echo "bot link now $(head -c 60 botlink.txt) ($(head -1 bot.txt))";;
     mykey) # the device's key, from its log, kept in mykey.txt and put on this repository's branch phone-key
-         for i in $(seq 60); do adb logcat -d | grep -o '\[identity\] [0-9a-f]\{64\}' | tail -1 | sed 's/.* //' > mykey.txt; [ -s mykey.txt ] && break; sleep 2; done
+         for i in $(seq 60); do cat flutter.log 2>/dev/null | grep -o '\[identity\] [0-9a-f]\{64\}' | tail -1 | sed 's/.* //' > mykey.txt; [ -s mykey.txt ] && break; sleep 2; done
          echo "my key $(cat mykey.txt)"
          d=$(mktemp -d); cp mykey.txt $d/key.txt
          (cd $d && git init -q -b phone-key && git add key.txt && git -c user.name=phone -c user.email=phone@users.noreply.github.com commit -qm "The emulator's key" && git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" phone-key);;
     waitaccept) # until the bots' accept list holds the device's key (at most ten minutes)
          for i in $(seq 120); do
-           curl -s -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github.raw" "https://api.github.com/repos/nimrodtalmon/grassroots-bots/contents/accept.txt?ref=accept" | grep -q "$(cat mykey.txt)" && { echo accepted; break; }
+           [ -s mykey.txt ] && curl -s -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github.raw" "https://api.github.com/repos/nimrodtalmon/grassroots-bots/contents/accept.txt?ref=accept" | grep -q "$(cat mykey.txt)" && { echo accepted; break; }
            sleep 5
          done;;
     *) echo "unknown step $1";;
   esac
 done 3<<< "$steps"
-adb logcat -d | grep -i -E "flutter|glp|grassroots|FATAL|AndroidRuntime" | tail -400 > shots/log.txt || true
+{ cat flutter.log; adb logcat -d | grep -i -E 'FATAL|AndroidRuntime'; } | grep -v 'Peer updated' | tail -600 > shots/log.txt || true

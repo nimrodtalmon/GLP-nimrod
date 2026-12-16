@@ -88,8 +88,8 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
             adb shell settings put global hide_error_dialogs 1 || true
-            adb shell pm disable-user --user 0 com.google.android.apps.nexuslauncher || true
             adb install -r app-x64.apk
+            adb logcat -c; (adb logcat -s flutter > flutter.log &)
             adb shell monkey -p com.eshapiro.grassapp -c android.intent.category.LAUNCHER 1
             sleep 25
             if [ -n "$STEPS_IN" ]; then export STEPS="$(echo "$STEPS_IN" | tr ';' '\n')"; fi; bash .github/phone/drive.sh
