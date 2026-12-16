@@ -26,9 +26,17 @@ while IFS= read -r -u 3 line; do
     paste) adb shell input text "$(head -1 "$2" | sed 's/ /%s/g; s/#/\\#/g; s/&/\\&/g')";;
     key) adb shell input keyevent "KEYCODE_$2";;
     wait) sleep "$2";;
-    bot) curl -s "https://raw.githubusercontent.com/nimrodtalmon/grassroots-bots/$2/bot.txt" > bot.txt
+    bot) curl -s -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github.raw" "https://api.github.com/repos/nimrodtalmon/grassroots-bots/contents/bot.txt?ref=$2" > bot.txt
          sed -n 4p bot.txt > botkey.txt; sed -n 7p bot.txt > botlink.txt
          echo "bot key $(cat botkey.txt)"; echo "bot link $(head -c 60 botlink.txt)";;
+    newbot) # until the bot's page shows a link other than the one fetched last (at most four minutes)
+         old=$(cat botlink.txt 2>/dev/null)
+         for i in $(seq 48); do
+           curl -s -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github.raw" "https://api.github.com/repos/nimrodtalmon/grassroots-bots/contents/bot.txt?ref=$2" > bot.txt
+           [ -n "$(sed -n 7p bot.txt)" ] && [ "$(sed -n 7p bot.txt)" != "$old" ] && break; sleep 5
+         done
+         sed -n 4p bot.txt > botkey.txt; sed -n 7p bot.txt > botlink.txt
+         echo "bot link now $(head -c 60 botlink.txt) ($(head -1 bot.txt))";;
     mykey) # the device's key, from its log, kept in mykey.txt and put on this repository's branch phone-key
          for i in $(seq 60); do adb logcat -d | grep -o '\[identity\] [0-9a-f]\{64\}' | tail -1 | sed 's/.* //' > mykey.txt; [ -s mykey.txt ] && break; sleep 2; done
          echo "my key $(cat mykey.txt)"

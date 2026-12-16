@@ -14,7 +14,7 @@ tap 828 915
 wait 3
 shot accepted
 waitaccept
-bot cloud
+newbot cloud
 tap 321 2250
 wait 3
 tap 300 390
