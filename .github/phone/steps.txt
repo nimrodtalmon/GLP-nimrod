@@ -51,7 +51,7 @@ shot chesscontract
 tapt 10 =Chess
 wait 12
 shot chessapp
-answer 720 game1 | =yes | =Yes | =Accept | =Set up my identity | @bot | Scrim | =Make friends
+answer 720 game1 | =yes | =Yes | =Accept | =Set up my identity | =@row | Scrim | =Make friends
 tapt 10 =yes
 wait 15
 shot started

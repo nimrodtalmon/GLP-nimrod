@@ -32,13 +32,15 @@ while IFS= read -r -u 3 line; do
          done
          if [ -n "$at" ]; then adb shell input tap $at; echo "tapped “$label” at $at"; else echo "no “$label”"; fi;;
     answer) # answer SECS STOP | LABEL | LABEL ...: for SECS seconds, or until STOP is on the screen ("-": none), tap
-         # whichever LABEL is on the screen, the first that is, every six seconds
+         # whichever LABEL is on the screen, the first that is, every six seconds; @row: the bot as a row of a list of
+         # persons labels it, its initial and its key's first eight characters
          secs=$2; shift 2; IFS='|' read -r -a parts <<< "$*"; until=$(echo "${parts[0]}" | xargs)
          until="${until//@bot/$(head -c 8 botkey.txt)}"; end=$(( $(date +%s) + secs ))
          while [ $(date +%s) -lt $end ]; do
            [ "$until" != "-" ] && [ -n "$(python3 .github/phone/ui.py flutter.log "$until")" ] && { echo "“$until” is there"; break; }
            for l in "${parts[@]:1}"; do
-             l=$(echo "$l" | xargs); l="${l//@bot/$(head -c 8 botkey.txt)}"; at=$(python3 .github/phone/ui.py flutter.log "$l")
+             l=$(echo "$l" | xargs); k=$(head -c 8 botkey.txt); l="${l//@row/$(echo ${k:0:1} | tr a-z A-Z) ${k}…}"; l="${l//@bot/$k}"
+             at=$(python3 .github/phone/ui.py flutter.log "$l")
              [ -n "$at" ] && { adb shell input tap $at; echo "tapped “$l”"; break; }
            done
            sleep 6
