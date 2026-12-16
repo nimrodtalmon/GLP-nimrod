@@ -73,3 +73,11 @@ wait 12
 shot chessapp
 wait 15
 shot chessapp2
+tap 186 575
+wait 6
+shot knowyes
+tap 289 1286
+wait 20
+shot identity
+wait 40
+shot later
