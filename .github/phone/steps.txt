@@ -76,8 +76,11 @@ shot chessapp2
 tap 186 575
 wait 6
 shot knowyes
-tap 289 1286
+tap 291 1131
 wait 20
 shot identity
 wait 40
 shot later
+swipe 540 1600 540 600
+wait 2
+shot scrolled
