@@ -43,15 +43,7 @@ shot chesscontract
 tapt 10 =Chess
 wait 12
 shot chessapp
-yesuntil 300 =Make friends
-shot identity
-tapt 10 =Make friends
-wait 4
-shot makefriends
-tapt 10 @bot
-wait 10
-shot friended
-yesuntil 480 game1
+answer 720 game1 | =yes | =Yes | =Accept | =Set up my identity | @bot | Scrim | =Make friends
 shot started
 tapt 10 game1
 wait 6
