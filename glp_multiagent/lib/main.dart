@@ -11,15 +11,17 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 
 import 'main_superapp.dart' as superapp;
+import 'semantics_log.dart';
 
 /// Flutter's semantics, kept on in a build made with `--dart-define=SEMANTICS=true`: the emulator check's build
-/// (the fork's .github/phone), whose drive finds what is on the screen by its words.  Null in every other build.
+/// (the fork's .github/phone), whose drive finds what is on the screen by its words in the log (semantics_log.dart).  Null in every other build.
 SemanticsHandle? keptSemantics;
 
 void main() {
   if (const bool.fromEnvironment('SEMANTICS')) {
     WidgetsFlutterBinding.ensureInitialized();
     keptSemantics = SemanticsBinding.instance.ensureSemantics();
+    startSemanticsLog();
   }
   superapp.main();
 }
