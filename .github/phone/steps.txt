@@ -90,13 +90,15 @@ shot makefriends
 tap 540 2217
 wait 20
 shot friended
-tap 792 2067
-wait 4
-shot newgame
-tap 540 2217
-wait 4
-shot newgame2
-wait 15
+wait 60
+shot asked
+tap 186 575
+wait 10
+shot started
+wait 20
+shot started2
+tap 540 560
+wait 6
 shot game1
 tap 597 1221
 wait 3
@@ -104,7 +106,7 @@ shot picked
 tap 597 969
 wait 6
 shot moved
-wait 30
+wait 40
 shot answered
-wait 30
+wait 40
 shot answered2
