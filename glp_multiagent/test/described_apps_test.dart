@@ -11,11 +11,13 @@ import 'package:glp_multiagent/ui_runtime/described.dart';
 import 'programs_dir.dart';
 
 void main() {
-  test('Chess is described, its board drawn by chess-board; the other apps are not', () {
+  test('Chess and Tic-Tac-Toe are described, their boards drawn by their UI packages; the other apps are not', () {
     final d = describedApps('${programsDir()}/self.glp');
-    expect(d.keys, ['Chess']);
+    expect(d.keys, ['Chess', 'Tic-Tac-Toe']);
     expect(d['Chess']!.pictures['Board'], 'chess-board');
+    expect(d['Tic-Tac-Toe']!.pictures['Board'], 'tictactoe-board');
     expect(carriedTitles['chess'], 'Chess');
+    expect(carriedTitles['tictactoe'], 'Tic-Tac-Toe');
     expect(Pictures('${programsDir()}/gce/ui/store').of(d['Chess']!.pictures['Board']!), isNotNull);
   });
 
