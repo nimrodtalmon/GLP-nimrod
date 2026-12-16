@@ -30,47 +30,17 @@ wait 3
 shot linksent
 reach
 wait 10
-tap 105 2250
-wait 3
+tapt 10 =Home
 shot home1
-wait 30
+answer 240 - | Waiting | =Befriend | =Yes | =yes | =Accept
 shot home2
-tap 540 969
-wait 3
-shot waiting
-tap 909 504
-wait 25
-tap 105 2250
-wait 3
-shot afterbefriend
-tap 540 756
-wait 3
-shot offers
-tap 291 744
-wait 6
-shot yes1
-tap 291 744
-wait 6
-shot yes2
-tap 537 2250
-wait 3
+tapt 10 =Contracts
+wait 4
 shot contracts
-tap 321 2250
-wait 3
-tap 300 390
-wait 3
-shot bot
-tap 360 702
-wait 12
-shot chess1
-tap 537 2250
-wait 3
-tap 400 385
-wait 12
-shot chessopen
-wait 15
-shot chessopen2
-tap 540 493
+tapt 10 =Chess
+wait 6
+shot chesscontract
+tapt 10 =Chess
 wait 12
 shot chessapp
 yesuntil 300 =Make friends

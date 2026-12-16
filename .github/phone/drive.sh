@@ -31,6 +31,18 @@ while IFS= read -r -u 3 line; do
            at=$(python3 .github/phone/ui.py flutter.log "$label"); [ -n "$at" ] && break; sleep 2
          done
          if [ -n "$at" ]; then adb shell input tap $at; echo "tapped “$label” at $at"; else echo "no “$label”"; fi;;
+    answer) # answer SECS STOP | LABEL | LABEL ...: for SECS seconds, or until STOP is on the screen ("-": none), tap
+         # whichever LABEL is on the screen, the first that is, every six seconds
+         secs=$2; shift 2; IFS='|' read -r -a parts <<< "$*"; stop=$(echo "${parts[0]}" | xargs)
+         stop="${stop//@bot/$(head -c 8 botkey.txt)}"; end=$(( $(date +%s) + secs ))
+         while [ $(date +%s) -lt $end ]; do
+           [ "$stop" != "-" ] && [ -n "$(python3 .github/phone/ui.py flutter.log "$stop")" ] && { echo "“$stop” is there"; break; }
+           for l in "${parts[@]:1}"; do
+             l=$(echo "$l" | xargs); l="${l//@bot/$(head -c 8 botkey.txt)}"; at=$(python3 .github/phone/ui.py flutter.log "$l")
+             [ -n "$at" ] && { adb shell input tap $at; echo "tapped “$l”"; break; }
+           done
+           sleep 6
+         done;;
     yesuntil) # yesuntil SECS LABEL...: answer yes to each question, and set up the identity, until LABEL is on the screen
          secs=$2; shift 2; label="$*"; label="${label//@bot/$(head -c 8 botkey.txt)}"; end=$(( $(date +%s) + secs ))
          while [ $(date +%s) -lt $end ]; do
