@@ -50,7 +50,7 @@ jobs:
       # The same app for an x86_64 emulator, for the job below.
       - name: The APK for the emulator
         working-directory: glp_multiagent
-        run: flutter build apk --release --target-platform android-x64 && cp build/app/outputs/flutter-apk/app-release.apk ../app-x64.apk
+        run: flutter build apk --release --target-platform android-x64 --dart-define=SEMANTICS=true && cp build/app/outputs/flutter-apk/app-release.apk ../app-x64.apk
       - uses: actions/upload-artifact@v4
         with:
           name: grassroots-app-apk-x64
