@@ -61,5 +61,10 @@ shot bot
 tap 360 702
 wait 12
 shot chess1
-wait 25
-shot chess2
+tap 537 2250
+wait 3
+tap 400 385
+wait 12
+shot chessopen
+wait 15
+shot chessopen2
