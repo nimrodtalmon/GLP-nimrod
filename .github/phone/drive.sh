@@ -27,7 +27,7 @@ while IFS= read -r -u 3 line; do
     key) adb shell input keyevent "KEYCODE_$2";;
     wait) sleep "$2";;
     bot) curl -s "https://raw.githubusercontent.com/nimrodtalmon/grassroots-bots/$2/bot.txt" > bot.txt
-         sed -n 4p bot.txt > botkey.txt; sed -n 7p bot.txt | sed 's/.*#//' > botlink.txt
+         sed -n 4p bot.txt > botkey.txt; sed -n 7p bot.txt > botlink.txt
          echo "bot key $(cat botkey.txt)"; echo "bot link $(head -c 60 botlink.txt)";;
     *) echo "unknown step $1";;
   esac
