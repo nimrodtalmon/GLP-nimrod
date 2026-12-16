@@ -52,9 +52,7 @@ shot chesscontract
 tapt 10 =Chess
 wait 12
 shot chessapp
-answer 720 game1 | =Set up my identity | =Yes | =yes | =Accept | =Befriend | =@row | Scrim | =@bot… | =Make friends
-tapt 10 =yes
-wait 15
+answer 900 =Game1 | =Set up my identity | =Yes | =yes | =Accept | =Befriend | =@row | Scrim | =@bot… | =Make friends | =‹
 shot started
 tapt 10 =Game1
 wait 8
