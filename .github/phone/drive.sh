@@ -29,7 +29,7 @@ while IFS= read -r -u 3 line; do
     bot) curl -s "https://raw.githubusercontent.com/nimrodtalmon/grassroots-bots/$2/bot.txt" > bot.txt
          sed -n 4p bot.txt > botkey.txt; sed -n 7p bot.txt > botlink.txt
          echo "bot key $(cat botkey.txt)"; echo "bot link $(head -c 60 botlink.txt)";;
-    key) # the device's key, from its log, kept in mykey.txt and put on this repository's branch phone-key
+    mykey) # the device's key, from its log, kept in mykey.txt and put on this repository's branch phone-key
          for i in $(seq 60); do adb logcat -d | grep -o '\[identity\] [0-9a-f]\{64\}' | tail -1 | sed 's/.* //' > mykey.txt; [ -s mykey.txt ] && break; sleep 2; done
          echo "my key $(cat mykey.txt)"
          d=$(mktemp -d); cp mykey.txt $d/key.txt
