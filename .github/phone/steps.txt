@@ -41,12 +41,13 @@ wait 25
 tap 105 2250
 wait 3
 shot afterbefriend
-tap 540 969
+tap 540 756
 wait 3
 shot offers
-tap 321 2250
-wait 3
-shot people2
+key BACK
+wait 2
 tap 537 2250
 wait 3
-shot contracts
+tap 300 390
+wait 3
+shot getmore
