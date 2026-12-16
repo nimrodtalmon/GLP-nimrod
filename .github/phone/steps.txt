@@ -30,6 +30,6 @@ wait 3
 shot home1
 wait 30
 shot home2
-tap 321 2250
+tap 540 969
 wait 3
-shot people
+shot waiting
