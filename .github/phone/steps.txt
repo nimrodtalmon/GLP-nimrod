@@ -96,8 +96,15 @@ shot newgame
 tap 540 2217
 wait 4
 shot newgame2
-tap 540 2217
-wait 20
+wait 15
 shot game1
-wait 20
-shot game2
+tap 597 1221
+wait 3
+shot picked
+tap 597 969
+wait 6
+shot moved
+wait 30
+shot answered
+wait 30
+shot answered2
