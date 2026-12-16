@@ -216,6 +216,9 @@ void main() {
     await tap(alice, find.byKey(describedKey('submit')));
     await yes(bob);
     expect(alice.atoms, contains('knows(bob)'));
+    // Someone already known is befriended from the start screen too (Befriend, Bob FROM knows): Make friends,
+    // Acquaint AND Befriend, would ask again for an acquaintance that holds.
+    expect(model(alice).json(), contains('Befriend'));
     await pick(alice, 'Bob');
     expect(model(alice).value['mark'], isNotNull, reason: 'Bob’s screen shows him');
     await pick(alice, 'Befriend');
