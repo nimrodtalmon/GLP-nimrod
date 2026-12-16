@@ -31,6 +31,10 @@ while IFS= read -r -u 3 line; do
            at=$(python3 .github/phone/ui.py flutter.log "$label"); [ -n "$at" ] && break; sleep 2
          done
          if [ -n "$at" ]; then adb shell input tap $at; echo "tapped “$label” at $at"; else echo "no “$label”"; fi;;
+    e2e4) # the move e2-e4 on the board on the screen, found by its pieces (ui.py --e2e4)
+         at=$(python3 .github/phone/ui.py flutter.log --e2e4)
+         if [ -n "$at" ]; then set -- $at; adb shell input tap $1 $2; sleep 3; adb shell input tap $3 $4; echo "played e2-e4 at $at"
+         else echo "no board"; fi;;
     answer) # answer SECS STOP | LABEL | LABEL ...: for SECS seconds, or until STOP is on the screen ("-": none), tap
          # whichever LABEL is on the screen, the first that is, every six seconds; @row: the bot as a row of a list of
          # persons labels it, its initial and its key's first eight characters

@@ -55,17 +55,11 @@ answer 720 game1 | =Set up my identity | =Yes | =yes | =Accept | =Befriend | =@r
 tapt 10 =yes
 wait 15
 shot started
-tapt 10 =‹
-wait 4
-shot chesshome
-tapt 10 game1
-wait 6
+tapt 10 =Game1
+wait 8
 shot game1
-tap 597 1221
-wait 3
-shot picked
-tap 597 969
-wait 6
+e2e4
+wait 8
 shot moved
 wait 40
 shot answered

@@ -3,6 +3,8 @@
 
 python3 ui.py LOG LABEL     LABEL as a whole label, else as part of one; "=LABEL": only as a whole label
 python3 ui.py LOG --list    every label on the latest screen, one a line
+python3 ui.py LOG --e2e4    the centres of e2 and e4 on a chess board with white below, "X1 Y1 X2 Y2": the white
+                            pawns are the lowest row of eight like pieces, e2 its fifth, e4 two squares above it
 """
 import re
 import sys
@@ -26,6 +28,17 @@ def latest(path):
 def main():
     path, want = sys.argv[1], sys.argv[2]
     ns = latest(path)
+    if want == '--e2e4':
+        rows = {}
+        for label, x, y in ns:
+            if len(label) <= 2:
+                rows.setdefault((y, label), []).append(x)
+        pawns = [(y, sorted(xs)) for (y, label), xs in rows.items() if len(xs) == 8]
+        if pawns:
+            y, xs = max(pawns)
+            sq = (xs[-1] - xs[0]) / 7
+            print(xs[4], y, xs[4], round(y - 2 * sq))
+        return
     if want == '--list':
         for label, x, y in ns:
             print(x, y, label)
