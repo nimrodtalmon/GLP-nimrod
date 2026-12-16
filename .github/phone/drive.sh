@@ -39,6 +39,15 @@ while IFS= read -r -u 3 line; do
          done
          sed -n 4p bot.txt > botkey.txt; sed -n 7p bot.txt > botlink.txt
          echo "bot link now $(head -c 60 botlink.txt) ($(head -1 bot.txt))";;
+    freshbot) # until the bot's run has at least $3 minutes left (its page, line 10, says when it ends); at most 45 minutes
+         for i in $(seq 135); do
+           curl -s -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github.raw" "https://api.github.com/repos/nimrodtalmon/grassroots-bots/contents/bot.txt?ref=$2" > bot.txt
+           end=$(sed -n 10p bot.txt | tr -dc 0-9)
+           [ -n "$end" ] && [ $(( end - $(date +%s) )) -ge $(( $3 * 60 )) ] && break
+           [ $i = 1 ] && echo "the bot's run ends in $(( (${end:-0} - $(date +%s)) / 60 )) minutes: waiting for the next"
+           sleep 20
+         done
+         echo "bot run ends in $(( ($(sed -n 10p bot.txt | tr -dc 0-9) - $(date +%s)) / 60 )) minutes";;
     mykey) # the device's key, from its log, kept in mykey.txt and put on this repository's branch phone-key
          for i in $(seq 60); do cat flutter.log 2>/dev/null | grep -o '\[identity\] [0-9a-f]\{64\}' | tail -1 | sed 's/.* //' > mykey.txt; [ -s mykey.txt ] && break; sleep 2; done
          echo "my key $(cat mykey.txt)"

@@ -1,3 +1,4 @@
+freshbot cloud 30
 tap 540 1335
 wait 3
 tap 540 1428
