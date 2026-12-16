@@ -1,3 +1,35 @@
-shot start
-wait 20
-shot later
+tap 540 1335
+wait 3
+tap 540 1428
+wait 12
+key
+bot cloud
+tap 969 2250
+wait 3
+tap 933 1944
+wait 3
+paste botkey.txt
+wait 2
+tap 828 915
+wait 3
+shot accepted
+waitaccept
+bot cloud
+tap 321 2250
+wait 3
+tap 300 390
+wait 3
+tap 957 1347
+wait 2
+paste botlink.txt
+wait 2
+tap 828 915
+wait 30
+tap 105 2250
+wait 3
+shot home1
+wait 30
+shot home2
+tap 321 2250
+wait 3
+shot people

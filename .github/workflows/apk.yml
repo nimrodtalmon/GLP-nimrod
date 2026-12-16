@@ -16,7 +16,7 @@ on:
     branches: [apk-build]
 permissions:
   actions: read
-  contents: read
+  contents: write
 jobs:
   apk:
     if: ${{ github.event.inputs.run == '' || github.event.inputs.run == null }}
@@ -76,6 +76,8 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           STEPS_IN: ${{ github.event.inputs.steps }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
         with:
           api-level: 34
           target: google_apis
