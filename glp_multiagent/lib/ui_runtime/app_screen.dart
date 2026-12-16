@@ -104,7 +104,7 @@ class _AppScreenViewState extends State<AppScreenView> {
             behavior: HitTestBehavior.opaque,
             onTapUp: (d) => tap(d.localPosition),
             onVerticalDragUpdate: _most == 0 ? null : (d) => setState(() => _scroll = (_scroll - d.delta.dy.round()).clamp(0, _most)),
-            child: CustomPaint(painter: DisplayListPainter(ops, text, scroll: _scroll)),
+            child: CustomPaint(painter: DisplayListPainter(ops, text, scroll: _scroll, onTap: tap)),
           ),
         ),
         if (sc != null && inRegion.isNotEmpty)
