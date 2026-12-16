@@ -34,6 +34,14 @@ tapt 10 =Home
 shot home1
 answer 300 - | =Befriend | =Yes | =yes | =Accept | request
 shot home2
+tapt 10 =People
+wait 3
+tapt 10 @bot
+wait 4
+shot bot
+tapt 10 =Chess
+wait 15
+shot invited
 tapt 10 =Contracts
 wait 4
 shot contracts
