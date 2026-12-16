@@ -14,7 +14,7 @@ mkdir -p shots
 pkg=com.eshapiro.grassapp
 steps=${STEPS:-$(cat .github/phone/steps.txt)}
 n=0
-while IFS= read -r line; do
+while IFS= read -r -u 3 line; do
   [ -z "$line" ] && continue
   set -- $line
   echo "step: $line"
@@ -31,5 +31,5 @@ while IFS= read -r line; do
          echo "bot key $(cat botkey.txt)"; echo "bot link $(head -c 60 botlink.txt)";;
     *) echo "unknown step $1";;
   esac
-done <<< "$steps"
+done 3<<< "$steps"
 adb logcat -d | grep -i -E "flutter|glp|grassroots|FATAL|AndroidRuntime" | tail -400 > shots/log.txt || true
