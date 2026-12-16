@@ -391,6 +391,7 @@ class DescribedCore {
     // A speech act, as a program is, by what it says: its utterance's text (App's programs).
     final said = _said(t);
     if (said != null) return said;
+    if (isNetworkKey(displayText(t))) return shortKey(displayText(t));
     final x = displayText(t).replaceAll('_', ' ');
     return x.isEmpty ? x : x[0].toUpperCase() + x.substring(1);
   }

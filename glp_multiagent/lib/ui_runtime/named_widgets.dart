@@ -38,10 +38,22 @@ ValueKey<String> answerKey(int id, String c, List<int> at) =>
 ValueKey<String> sentenceKey(int id) => ValueKey('$id:sentence');
 
 /// A person shown by name: their key, its underscores as spaces and each word capitalised, `alice` as Alice and `acme_ltd` as Acme Ltd (GAI #5 Cowork, Code_inbox.md, 2026-10-19 21:09 UTC, item 1).
-String personName(GTerm p) => [
-      for (final w in displayText(p).split('_'))
-        if (w.isNotEmpty) '${w[0].toUpperCase()}${w.substring(1)}'
-    ].join(' ');
+/// A key of the network (64 hexadecimal digits), as a person with no name, is shown by its first eight digits, as the
+/// device's own screens show it.
+String personName(GTerm p) {
+  final k = displayText(p);
+  if (isNetworkKey(k)) return shortKey(k);
+  return [
+    for (final w in k.split('_'))
+      if (w.isNotEmpty) '${w[0].toUpperCase()}${w.substring(1)}'
+  ].join(' ');
+}
+
+/// Whether [k] is a key of the network: 64 hexadecimal digits.
+bool isNetworkKey(String k) => k.length == 64 && RegExp(r'^[0-9a-f]{64}$').hasMatch(k);
+
+/// A key as the device's screens show a person they have no name for: its first eight digits.
+String shortKey(String k) => '${k.substring(0, 8)}…';
 
 /// A coin issued by [u], `coin(u)`, by its issuer's name: "Alice-coin" (GC, programs/currencies/coins/GC.txt: "Alice-coin, a grassroots coin issued by Alice"), its hyphen the non-breaking hyphen, U+2011, so that a line is not broken inside it.
 String coinName(GTerm u) => '${personName(u)}\u2011coin';
