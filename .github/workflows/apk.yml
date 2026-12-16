@@ -6,13 +6,20 @@ name: Android APK
 on:
   workflow_dispatch:
     inputs:
+      run:
+        description: 'The id of an earlier run whose app to drive again, without building it; empty: build it'
+        default: ''
       steps:
         description: 'Steps for the emulator, separated by ";" (.github/phone/drive.sh); empty: .github/phone/steps.txt'
         default: ''
   push:
     branches: [apk-build]
+permissions:
+  actions: read
+  contents: read
 jobs:
   apk:
+    if: ${{ github.event.inputs.run == '' || github.event.inputs.run == null }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -49,6 +56,7 @@ jobs:
   # phone-shots.
   phone:
     needs: apk
+    if: ${{ always() && (needs.apk.result == 'success' || needs.apk.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -58,6 +66,8 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: grassroots-app-apk-x64
+          run-id: ${{ github.event.inputs.run || github.run_id }}
+          github-token: ${{ github.token }}
       - name: KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
