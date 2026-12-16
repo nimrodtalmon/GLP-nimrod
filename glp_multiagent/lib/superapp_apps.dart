@@ -18,7 +18,13 @@ import 'ui_runtime/described.dart';
 
 /// The mini-apps the app carries, by the name the person installs them under (home.vglp,
 /// install), and the name the person reads.
-const Map<String, String> carriedTitles = {'friendship': 'Friendship', 'groups': 'Groups', 'coins': 'Coins', 'chess': 'Chess'};
+const Map<String, String> carriedTitles = {
+  'friendship': 'Friendship',
+  'groups': 'Groups',
+  'coins': 'Coins',
+  'chess': 'Chess',
+  'tictactoe': 'Tic-Tac-Toe'
+};
 
 /// The mini-apps whose screens the app draws from a description, the UI structure and UI style compiled
 /// (programs/gce/ui/<Title>.ui.json; the UI layer), by the title the person reads: Chess, whose board its UI
