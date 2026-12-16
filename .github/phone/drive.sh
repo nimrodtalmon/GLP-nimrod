@@ -24,14 +24,15 @@ while IFS= read -r -u 3 line; do
     shot) adb exec-out screencap -p > "shots/$(printf %02d $n)-$2.png"
           python3 .github/phone/ui.py flutter.log --list > "shots/$(printf %02d $n)-$2.txt"
           n=$((n+1));;
-    tapt) # tapt SECS LABEL...: tap the node labelled LABEL (text or content-desc) once it is on the screen, at most SECS seconds
-         secs=$2; shift 2; label="$*"; at=
+    tapt) # tapt SECS LABEL...: tap what is labelled LABEL once it is on the screen, at most SECS seconds; @bot: the
+         # bot's key as the app shows it, its first eight characters
+         secs=$2; shift 2; label="$*"; label="${label//@bot/$(head -c 8 botkey.txt)}"; at=
          for i in $(seq $(( secs / 3 + 1 ))); do
            at=$(python3 .github/phone/ui.py flutter.log "$label"); [ -n "$at" ] && break; sleep 2
          done
          if [ -n "$at" ]; then adb shell input tap $at; echo "tapped “$label” at $at"; else echo "no “$label”"; fi;;
     yesuntil) # yesuntil SECS LABEL...: answer yes to each question, and set up the identity, until LABEL is on the screen
-         secs=$2; shift 2; label="$*"; end=$(( $(date +%s) + secs ))
+         secs=$2; shift 2; label="$*"; label="${label//@bot/$(head -c 8 botkey.txt)}"; end=$(( $(date +%s) + secs ))
          while [ $(date +%s) -lt $end ]; do
            [ -n "$(python3 .github/phone/ui.py flutter.log "$label")" ] && { echo "“$label” is there"; break; }
            at=

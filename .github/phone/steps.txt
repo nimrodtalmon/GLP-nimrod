@@ -73,6 +73,14 @@ shot chessopen2
 tap 540 493
 wait 12
 shot chessapp
+yesuntil 300 =Make friends
+shot identity
+tapt 10 =Make friends
+wait 4
+shot makefriends
+tapt 10 @bot
+wait 10
+shot friended
 yesuntil 480 game1
 shot started
 tapt 10 game1
