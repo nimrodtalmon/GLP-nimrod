@@ -15,6 +15,7 @@ pkg=com.eshapiro.grassapp
 steps=${STEPS:-$(cat .github/phone/steps.txt)}
 n=0
 stop=
+failed=
 while IFS= read -r -u 3 line; do
   [ -n "$stop" ] && break
   [ -z "$line" ] && continue
@@ -40,6 +41,11 @@ while IFS= read -r -u 3 line; do
          secs=$2; shift 2; label="$*"; at=
          for i in $(seq $(( secs / 3 + 1 ))); do at=$(python3 .github/phone/ui.py flutter.log "$label"); [ -n "$at" ] && break; sleep 3; done
          if [ -n "$at" ]; then echo "“$label” is there"; else echo "no “$label”: the bot was not reached"; touch shots/unreached; stop=1; fi;;
+    verdict) # verdict SECS LABEL...: the check passes where LABEL is on the screen within SECS seconds; the drive's exit
+         # code says so, and the run is red where it fails
+         secs=$2; shift 2; label="$*"; at=
+         for i in $(seq $(( secs / 3 + 1 ))); do at=$(python3 .github/phone/ui.py flutter.log "$label"); [ -n "$at" ] && break; sleep 3; done
+         if [ -n "$at" ]; then echo "CHECK PASSED: “$label”"; else echo "CHECK FAILED: no “$label”"; failed=1; fi;;
     answer) # answer SECS STOP | LABEL | LABEL ...: for SECS seconds, or until STOP is on the screen ("-": none), tap
          # whichever LABEL is on the screen, the first that is, every six seconds; @row: the bot as a row of a list of
          # persons labels it, its initial and its key's first eight characters
@@ -110,3 +116,4 @@ while IFS= read -r -u 3 line; do
   esac
 done 3<<< "$steps"
 { cat flutter.log; adb logcat -d | grep -i -E 'FATAL|AndroidRuntime'; } | grep -v 'Peer updated' | tail -600 > shots/log.txt || true
+[ -z "$failed" ]

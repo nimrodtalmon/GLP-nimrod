@@ -60,7 +60,5 @@ shot game1
 e2e4
 wait 8
 shot moved
-wait 40
+verdict 120 White to move · move 2
 shot answered
-wait 40
-shot answered2
