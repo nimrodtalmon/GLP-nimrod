@@ -36,3 +36,7 @@ shot home2
 tap 540 969
 wait 3
 shot waiting
+wait 20
+tap 105 2250
+wait 3
+shot home3

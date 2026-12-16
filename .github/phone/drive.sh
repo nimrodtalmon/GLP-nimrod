@@ -23,7 +23,9 @@ while IFS= read -r -u 3 line; do
     tap) adb shell input tap "$2" "$3";;
     swipe) adb shell input swipe "$2" "$3" "$4" "$5" 400;;
     text) shift; adb shell input text "$(echo "$*" | sed 's/ /%s/g')";;
-    paste) adb shell input text "$(head -1 "$2" | sed 's/ /%s/g; s/#/\\#/g; s/&/\\&/g')";;
+    paste) # typed in pieces of 30 characters: a long string typed at once loses characters
+         s=$(head -1 "$2"); while [ -n "$s" ]; do p=${s:0:30}; s=${s:30}
+           adb shell input text "$(echo "$p" | sed 's/ /%s/g; s/#/\\#/g; s/&/\\&/g')"; sleep 0.4; done;;
     key) adb shell input keyevent "KEYCODE_$2";;
     wait) sleep "$2";;
     bot) curl -s -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github.raw" "https://api.github.com/repos/nimrodtalmon/grassroots-bots/contents/bot.txt?ref=$2" > bot.txt
