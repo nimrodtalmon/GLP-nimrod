@@ -32,7 +32,7 @@ reach
 wait 10
 tapt 10 =Home
 shot home1
-answer 240 - | Waiting | =Befriend | =Yes | =yes | =Accept
+answer 300 - | =Befriend | =Yes | =yes | =Accept | request
 shot home2
 tapt 10 =Contracts
 wait 4
