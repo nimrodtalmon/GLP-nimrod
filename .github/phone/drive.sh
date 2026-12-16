@@ -36,7 +36,7 @@ while IFS= read -r -u 3 line; do
          while [ $(date +%s) -lt $end ]; do
            [ -n "$(python3 .github/phone/ui.py flutter.log "$label")" ] && { echo "“$label” is there"; break; }
            at=
-           for l in =yes =Yes "=Set up my identity"; do at=$(python3 .github/phone/ui.py flutter.log "$l"); [ -n "$at" ] && { echo "answered “$l”"; break; }; done
+           for l in =yes =Yes =Accept "=Set up my identity"; do at=$(python3 .github/phone/ui.py flutter.log "$l"); [ -n "$at" ] && { echo "answered “$l”"; break; }; done
            [ -n "$at" ] && adb shell input tap $at
            sleep 6
          done;;
