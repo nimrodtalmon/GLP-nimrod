@@ -68,3 +68,8 @@ wait 12
 shot chessopen
 wait 15
 shot chessopen2
+tap 540 493
+wait 12
+shot chessapp
+wait 15
+shot chessapp2
