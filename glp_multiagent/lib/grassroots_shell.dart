@@ -411,7 +411,7 @@ class _GrassrootsShellState extends State<GrassrootsShell> {
             onVerticalDragUpdate: _most == 0
                 ? null
                 : (d) => setState(() => _scroll = (_scroll - d.delta.dy.round()).clamp(0, _most)),
-            child: CustomPaint(painter: DisplayListPainter(ops, text, scroll: _scroll)),
+            child: CustomPaint(painter: DisplayListPainter(ops, text, scroll: _scroll, onTap: (at) => _tap(world, w, h, at))),
           ),
         ),
         for (final s in slots)

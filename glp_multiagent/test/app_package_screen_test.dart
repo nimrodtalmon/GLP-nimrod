@@ -268,7 +268,15 @@ void main() {
     await tapText(alice, 'People');
     say('PEOPLE');
     await shoot('people');
-    await pick(alice, 'Add someone by their code');
+    // Through the semantics tree, as a screen reader does: the package's painted screen labels what it draws and
+    // takes a tap on it.
+    final reader = tester.ensureSemantics();
+    final row = find.semantics.byLabel('Add someone by their code');
+    expect(row, findsOne);
+    tester.semantics.tap(row);
+    await tester.pumpAndSettle();
+    await settle();
+    reader.dispose();
     await shoot('code');
     await tester.enterText(find.byType(TextField), 'bob');
     await tester.pumpAndSettle();
