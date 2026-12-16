@@ -58,3 +58,8 @@ wait 3
 tap 300 390
 wait 3
 shot bot
+tap 360 702
+wait 12
+shot chess1
+wait 25
+shot chess2
