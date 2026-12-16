@@ -516,7 +516,7 @@
        "kind": "action",
        "schema": "befriend",
        "button": "Befriend",
-       "sentence": null,
+       "sentence": "Alice and Bob may jointly become friends",
        "then": null,
        "thenIt": null,
        "me": 1,
@@ -545,6 +545,27 @@
        "name": "Bob"
       }
      }
+    },
+    {
+     "kind": "action",
+     "schema": "befriend",
+     "button": "Befriend",
+     "sentence": "Alice and Bob may jointly become friends",
+     "then": null,
+     "thenIt": null,
+     "me": 1,
+     "arity": 2,
+     "places": {
+      "2": {
+       "from": "knows",
+       "name": "Bob"
+      }
+     },
+     "covers": true,
+     "where": null,
+     "label": null,
+     "under": null,
+     "important": false
     },
     {
      "kind": "action",
@@ -739,6 +760,27 @@
      "covers": true,
      "where": null,
      "label": "New game, I play black",
+     "under": null,
+     "important": false
+    },
+    {
+     "kind": "action",
+     "schema": "acquaint",
+     "button": "Acquaint",
+     "sentence": "Alice and Bob may jointly come to know each other",
+     "then": null,
+     "thenIt": null,
+     "me": 1,
+     "arity": 2,
+     "places": {
+      "2": {
+       "subject": null,
+       "name": "Bob"
+      }
+     },
+     "covers": false,
+     "where": "menu",
+     "label": "Add a contact (no friendship)",
      "under": null,
      "important": false
     },
