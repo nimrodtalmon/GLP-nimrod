@@ -87,5 +87,26 @@ shot beforemf
 tap 234 1444
 wait 4
 shot makefriends
+tap 540 2217
 wait 20
-shot mf2
+shot friended
+tap 189 576
+wait 10
+tap 189 576
+wait 10
+shot game1
+tap 189 576
+wait 10
+tap 189 576
+wait 10
+shot game3
+tap 189 576
+wait 10
+tap 189 576
+wait 10
+shot game5
+tap 189 576
+wait 10
+tap 189 576
+wait 10
+shot game7
