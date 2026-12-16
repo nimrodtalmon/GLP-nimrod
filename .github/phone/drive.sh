@@ -35,6 +35,11 @@ while IFS= read -r -u 3 line; do
          at=$(python3 .github/phone/ui.py flutter.log --e2e4)
          if [ -n "$at" ]; then set -- $at; adb shell input tap $1 $2; sleep 3; adb shell input tap $3 $4; echo "played e2-e4 at $at"
          else echo "no board"; fi;;
+    require) # require SECS LABEL...: LABEL on the screen within SECS seconds; otherwise the drive stops, marking
+         # shots/unreached, and the workflow tries again on a fresh machine
+         secs=$2; shift 2; label="$*"; at=
+         for i in $(seq $(( secs / 3 + 1 ))); do at=$(python3 .github/phone/ui.py flutter.log "$label"); [ -n "$at" ] && break; sleep 3; done
+         if [ -n "$at" ]; then echo "“$label” is there"; else echo "no “$label”: the bot was not reached"; touch shots/unreached; stop=1; fi;;
     answer) # answer SECS STOP | LABEL | LABEL ...: for SECS seconds, or until STOP is on the screen ("-": none), tap
          # whichever LABEL is on the screen, the first that is, every six seconds; @row: the bot as a row of a list of
          # persons labels it, its initial and its key's first eight characters

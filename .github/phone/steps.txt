@@ -45,6 +45,7 @@ shot invited
 tapt 10 =Contracts
 wait 4
 shot contracts
+require 20 =Chess
 tapt 10 =Chess
 wait 6
 shot chesscontract
