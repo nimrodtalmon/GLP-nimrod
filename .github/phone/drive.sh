@@ -21,7 +21,26 @@ while IFS= read -r -u 3 line; do
   set -- $line
   echo "step: $line"
   case "$1" in
-    shot) adb exec-out screencap -p > "shots/$(printf %02d $n)-$2.png"; n=$((n+1));;
+    shot) adb exec-out screencap -p > "shots/$(printf %02d $n)-$2.png"
+          adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 && adb pull /sdcard/ui.xml "shots/$(printf %02d $n)-$2.xml" > /dev/null 2>&1
+          n=$((n+1));;
+    tapt) # tapt SECS LABEL...: tap the node labelled LABEL (text or content-desc) once it is on the screen, at most SECS seconds
+         secs=$2; shift 2; label="$*"; at=
+         for i in $(seq $(( secs / 3 + 1 ))); do
+           adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb pull /sdcard/ui.xml ui.xml > /dev/null 2>&1
+           at=$(python3 .github/phone/ui.py ui.xml "$label"); [ -n "$at" ] && break; sleep 2
+         done
+         if [ -n "$at" ]; then adb shell input tap $at; echo "tapped “$label” at $at"; else echo "no “$label”"; fi;;
+    yesuntil) # yesuntil SECS LABEL...: answer yes to each question, and set up the identity, until LABEL is on the screen
+         secs=$2; shift 2; label="$*"; end=$(( $(date +%s) + secs ))
+         while [ $(date +%s) -lt $end ]; do
+           adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb pull /sdcard/ui.xml ui.xml > /dev/null 2>&1
+           [ -n "$(python3 .github/phone/ui.py ui.xml "$label")" ] && { echo "“$label” is there"; break; }
+           at=
+           for l in =yes =Yes "=Set up my identity"; do at=$(python3 .github/phone/ui.py ui.xml "$l"); [ -n "$at" ] && { echo "answered “$l”"; break; }; done
+           [ -n "$at" ] && adb shell input tap $at
+           sleep 5
+         done;;
     tap) adb shell input tap "$2" "$3";;
     swipe) adb shell input swipe "$2" "$3" "$4" "$5" 400;;
     text) shift; adb shell input text "$(echo "$*" | sed 's/ /%s/g')";;

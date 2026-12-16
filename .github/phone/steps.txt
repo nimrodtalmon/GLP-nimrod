@@ -73,33 +73,9 @@ shot chessopen2
 tap 540 493
 wait 12
 shot chessapp
-wait 15
-shot chessapp2
-tap 186 575
-wait 6
-shot knowyes
-tap 291 1131
-wait 20
-shot identity
-wait 40
-shot later
-tap 189 576
-wait 5
-shot beforemf
-tap 234 1444
-wait 4
-shot makefriends
-tap 540 2217
-wait 20
-shot friended
-wait 60
-shot asked
-tap 186 575
-wait 10
+yesuntil 480 game1
 shot started
-wait 20
-shot started2
-tap 540 560
+tapt 10 game1
 wait 6
 shot game1
 tap 597 1221
