@@ -18,7 +18,6 @@ tapt 10 =Send
 wait 3
 shot linksent
 reach
-key 111
 wait 5
 tapt 10 =Home
 wait 3
