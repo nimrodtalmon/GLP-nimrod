@@ -480,6 +480,9 @@ pub fn layout(world: &Value, sel: &str, settings: &str, w: i64, h: i64) -> Shell
         mark = Some((String::from(name), String::from(id), true));
         y = d.row(y + 8, Mark::Plus, "Give them a name", "Only you see it", 0, format!("pick:input:person:{}", id));
         y = d.section(y + 4, "Start something");
+        if order.is_empty() {
+            y = d.para(16, y + 8, w - 32, 15, pal().mute, "No apps yet. Install one from Home, where your friends offer theirs.") + 8;
+        }
         for &i in &order {
             let c = &contracts[i];
             y = d.row(y, Mark::Icon(s(&c["icon"]), s(&c["id"])), s(&c["name"]), &format!("Invite {}", name), 0,

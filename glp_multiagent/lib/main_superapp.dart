@@ -361,6 +361,7 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
             key: _key,
             linkHost: 'https://$invitationHost$invitationPath#',
             nameOf: st == null ? null : (k) => st.names[k] ?? (k.length > 12 ? '${k.substring(0, 8)}…' : k),
+            titleOf: (a) => carriedTitles[a] ?? a,
             packages: pkgs,
             catalog: [
               for (final c in _catalog)
