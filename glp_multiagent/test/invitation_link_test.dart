@@ -180,4 +180,20 @@ void main() {
         isTrue);
     expect(grants, ["input(1, [], open_link(abc))"]);
   });
+
+  // A real link, the studio bot's of 2026-12-17: the signer's key first in its bytes.
+  const botLink = '20f6fb4faf95cd08ca398c458684b3ef3791f83acf941f25d1d50507006ee8be784017b5badb7e7eee6e6ddac5af0672e5ed44fa5e2c35be0334decc7c62eadc97b7b39cd6c42e9bd309434e66fe0e7a5018058d166d34b198594737174f3c0fb3010303736967020105205cc894af54f7bf7aa4e2b7e816b34c6dfc4b0e8bc96dfce5d7c89f7d60660006030a696e7669746174696f6e0501034066366662346661663935636430386361333938633435383638346233656633373931663833616366393431663235643164353035303730303665653862653738010340626331386531663937343430653430613761393665616435313130666338653337656438343366306131386435323236376164383733613161383864626436650103133136322e33352e3132362e3132363a3935313601010ba29c82a201000001018b90d382a2010000';
+  test('Accept a device takes a link: the key that signed it, and the link to open', () {
+    expect(signerOfLink(botLink), botLink.substring(2, 66));
+    final byAddress = acceptWithLink('https://peoplesweb.org/i#$botLink');
+    expect(byAddress.key, botLink.substring(2, 66));
+    expect(byAddress.link, botLink);
+    final byText = acceptWithLink('  $botLink\n');
+    expect(byText.link, botLink);
+    // A key is a key: accepted as it is, nothing opened.
+    final key = acceptWithLink(botLink.substring(2, 66));
+    expect(key.key, botLink.substring(2, 66));
+    expect(key.link, isNull);
+    expect(signerOfLink('not a link'), isNull);
+  });
 }

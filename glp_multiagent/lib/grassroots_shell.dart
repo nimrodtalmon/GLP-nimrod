@@ -339,8 +339,9 @@ class GrassrootsShell extends StatefulWidget {
   /// Told the slots the person opens, by index: the host begins an activity she opens for the first time.
   final void Function(int index)? onOpen;
 
-  /// Told what the person's taps pick: a request for the super-app's program ([requestOfPick]).
-  final void Function(String pick)? onPick;
+  /// Told what the person's taps pick: a request for the super-app's program ([requestOfPick]).  It may name the page
+  /// to go to after it, as an app's page after inviting someone to it; null stays where she is.
+  final String? Function(String pick)? onPick;
 
   /// The UI style's lines, the package's settings.
   final String style;
@@ -378,7 +379,13 @@ class _GrassrootsShellState extends State<GrassrootsShell> {
           _scroll = 0;
         });
       case TapPick(:final value):
-        widget.onPick?.call(value);
+        final to = widget.onPick?.call(value);
+        if (to != null) {
+          setState(() {
+            _at = to;
+            _scroll = 0;
+          });
+        }
       case TapNothing() || TapSlot():
         break;
     }

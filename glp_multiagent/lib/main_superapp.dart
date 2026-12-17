@@ -384,7 +384,12 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
                 host: DescribedHost(exit: ShellBack.of(ctx), drawer: AppDrawer(standard, colourStyle(_settings?.colour ?? 'night'))),
                 where: [a.title]));
       },
-      onPick: (pick) => _pick(host, pick),
+      onPick: (pick) {
+        _pick(host, pick);
+        // Inviting someone to an app opens the app, where the invitation is answered and the game played.
+        final inv = RegExp(r'^invite:([^:]+):').firstMatch(pick);
+        return inv == null ? null : 'activities/act:${inv[1]}';
+      },
       onOpen: (i) {
         final as = apps();
         if (i < as.length && as[i].screen.bridge.constructs.isEmpty && _begun.add(as[i].name)) {
@@ -455,6 +460,19 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
         final got = typed?.map((g) => g.trim()).toList();
         if (got == null || got.any((g) => g.isEmpty)) return;
         final req = rest.substring(0, j);
+        // Accept a device, given its key or its link: a link is accepted by the key that signed it and opened.
+        if (req == 'vouch') {
+          final a = acceptWithLink(got[0]);
+          if (a.link != null) {
+            if (!requestOf(host.ui, GStruct('vouch', [GAtom(a.key)]))) return _tell('The app is not ready yet. Try again in a moment.');
+            if (st != null && !st.vouched.contains(a.key)) {
+              st.vouched.add(a.key);
+              st.save();
+            }
+            requestOf(host.ui, GStruct('open_link', [GString(a.link!)]));
+            return _tell('Accepted ${a.key.substring(0, 8)}… and opening its link.');
+          }
+        }
         if (req == 'open_link') {
           // The link as sent, an address or the signed term's text: taken apart as an address where it is one.
           final uri = Uri.tryParse(got[0]);

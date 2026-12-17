@@ -289,15 +289,6 @@
      "kind": "questions"
     },
     {
-     "kind": "show",
-     "of": "me",
-     "pos": null,
-     "preds": [
-      "identity",
-      "person"
-     ]
-    },
-    {
      "kind": "list",
      "title": "Games",
      "items": {
@@ -397,7 +388,7 @@
      ],
      "then": null,
      "thenIt": null,
-     "important": true,
+     "important": false,
      "where": "primary",
      "under": null,
      "places": {
