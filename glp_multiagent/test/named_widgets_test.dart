@@ -464,6 +464,15 @@ void main() {
     expect(personName(const GAtom('acme')), 'Acme');
   });
 
+  test('a key of the network by the name the person gave it on this device, else by its first eight digits', () {
+    final k = 'cc7a9626${'0' * 56}';
+    expect(personName(GAtom(k)), 'cc7a9626…');
+    deviceNames = (x) => x == k ? 'Chess bot' : null;
+    addTearDown(() => deviceNames = null);
+    expect(personName(GAtom(k)), 'Chess bot');
+    expect(personName(GAtom('ab${'0' * 62}')), 'ab000000…');
+  });
+
   testWidgets(
       'CSSN\'s acts on a platform compiled with no pragmas, whatever the view: '
       'the sentence built from the class, Yes and No, granting what the '

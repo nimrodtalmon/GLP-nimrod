@@ -396,7 +396,7 @@ class DescribedCore {
     // A speech act, as a program is, by what it says: its utterance's text (App's programs).
     final said = _said(t);
     if (said != null) return said;
-    if (isNetworkKey(displayText(t))) return shortKey(displayText(t));
+    if (isNetworkKey(displayText(t))) return keyName(displayText(t));
     final x = displayText(t).replaceAll('_', ' ');
     return x.isEmpty ? x : x[0].toUpperCase() + x.substring(1);
   }
@@ -1389,7 +1389,7 @@ class _DescribedScreenState extends State<DescribedScreen> {
     text = text.replaceAllMapped(RegExp(r'[0-9a-fA-F]{64}'), (m) {
       final k = GAtom(m[0]!.toLowerCase());
       if (c0.same(k, s.me)) return 'you';
-      return '${m[0]!.substring(0, 6)}…';
+      return keyName(m[0]!.toLowerCase());
     });
     if (text.isNotEmpty) text = text[0].toUpperCase() + text.substring(1);
     final n = (text: text, bad: bad);
