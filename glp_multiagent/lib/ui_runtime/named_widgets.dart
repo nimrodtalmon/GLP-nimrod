@@ -332,6 +332,10 @@ typedef ApprovalParts = ({
   String? question,
   List<({String label, Key key, VoidCallback go})> answers,
   String answered,
+
+  /// What the question is about, as the platform writes it: hello(Asker, Act) or attempt(Asker, _, _, Act, _) (or
+  /// another form), read by a host that answers for the person by her routing rule (described.dart).
+  GTerm about,
 });
 
 ApprovalParts? approvalParts(OpenConstruct construct, GTerm dflt, GTerm view,
@@ -359,6 +363,7 @@ ApprovalParts? approvalParts(OpenConstruct construct, GTerm dflt, GTerm view,
         ? const <({String label, Key key, VoidCallback go})>[]
         : [for (final (c, label) in buttons) (label: label, key: answerKey(construct.id, c, pAt), go: () => grant(p, GAtom(c)))],
     answered: [for (final (c, label) in buttons) if (c == answer) label, displayText(args[1])].first,
+    about: args[0],
   );
 }
 
@@ -452,6 +457,7 @@ ApprovalParts _approvalWordedParts(OpenConstruct construct, GTerm dflt, List<GTe
               (label: shows, key: answerKey(construct.id, displayText(c), pAt), go: () => grant(p, c))
           ],
     answered: [for (final (shows, c) in buttons) if (formatTerm(c) == answer) shows, displayText(args[2])].first,
+    about: args[0],
   );
 }
 

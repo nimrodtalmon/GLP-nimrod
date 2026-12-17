@@ -323,7 +323,12 @@ class DescribedHost {
   /// (app_screen.dart); the screens are drawn here otherwise, and where the package cannot draw one.
   final AppDrawer? drawer;
 
-  const DescribedHost({this.start, this.exit, this.share, this.waiting, this.programs = const [], this.focus, this.lookOf, this.drawer});
+  /// The person's friends at her device's home, by key: those a routing rule for a joint act takes it with
+  /// (_applyJointRules); the app's own view names a person only once she is heard from.
+  final List<String> Function()? friends;
+
+  const DescribedHost(
+      {this.start, this.exit, this.share, this.waiting, this.programs = const [], this.focus, this.lookOf, this.drawer, this.friends});
 }
 
 /// The key of a control of a described screen.
@@ -1158,7 +1163,96 @@ class _DescribedScreenState extends State<DescribedScreen> {
       _byRule.add(schema);
       setState(() => _propose(r, comp.label));
     }
+    _applyJointRules();
   }
+
+  /// The way of the start screen to an act taken jointly with another person (Make friends, the chain to Befriend):
+  /// its steps, of which [schema] is the last.  Null where there is none.
+  UiComponent? _wayTo(String schema) {
+    for (final comp in widget.ui.screens[widget.ui.start]?.components ?? const <UiComponent>[]) {
+      if (comp.kind == 'chain' && comp.steps.isNotEmpty && comp.steps.last.schema == schema) return comp;
+    }
+    return null;
+  }
+
+  /// The way whose last act adds facts of the predicate [pred] (Make friends, whose Befriend adds friend).
+  UiComponent? _wayAdding(String pred) {
+    for (final comp in widget.ui.screens[widget.ui.start]?.components ?? const <UiComponent>[]) {
+      if (comp.kind == 'chain' && comp.steps.isNotEmpty && (widget.ui.effects[comp.steps.last.schema]?.adds ?? const []).contains(pred)) {
+        return comp;
+      }
+    }
+    return null;
+  }
+
+  /// The routing rules for acts she takes jointly (GUI paper, Section 2: "She may do the same for an act she takes
+  /// jointly with another person, such as becoming friends: in each app she opens, the script takes it, or the
+  /// first step of the way to it, with each person she took it with in her app's home, and answers yes to their
+  /// questions there about it or a step on its way").  Where she said Yes to "Do “Make friends” for you in each app
+  /// you open?", the screen takes, for each person the app knows from her home ([SocialState.known]), the first step
+  /// of the way she has not yet taken with them, once; and answers yes to each question of such a person about a
+  /// step of the way.
+  void _applyJointRules() {
+    final c = c0;
+    // Nothing joint before the acts of herself that every other act needs (her identity) are done: a yes before
+    // them would be refused.
+    for (final comp in widget.ui.screens[widget.ui.start]?.components ?? const <UiComponent>[]) {
+      if (comp.kind != 'action' || !c.neededByAll(comp.schema)) continue;
+      final act = c.act(comp);
+      if (act != null && c.ways(comp, act, null).isNotEmpty) return;
+    }
+    for (final MapEntry(key: schema, value: yes) in _rules.value.entries) {
+      final way = _wayTo(schema);
+      if (!yes || way == null) continue;
+      final steps = way.steps, schemas = {for (final st in steps) st.schema};
+      final home = <String, GTerm>{
+        for (final k in widget.host?.friends?.call() ?? const <String>[]) k: GAtom(k),
+      };
+      bool known(GTerm p) => !c.same(p, s.me) && (home.containsKey(displayText(p)) || s.known.any((k) => c.same(k, p)));
+      // Her own steps: for each friend from home, the first step of the way not yet taken with them.
+      for (final p in home.values) {
+        if (c.same(p, s.me) || _byRule.contains('$schema|${c.key(p)}')) continue;
+        final adds = widget.ui.effects[schema]?.adds ?? const <String>[];
+        if (s.atoms.any((a) => adds.contains(c.pred(a)) && c.args(a).any((x) => c.same(x, p)))) continue;
+        if (_asked.isNotEmpty) break;
+        for (var k = 0; k < steps.length; k++) {
+          final step = steps[k], act = c.act(step);
+          if (act == null) continue;
+          // The step with the friend at the way's person's place (the place it fills FROM a list); allowed where the
+          // person's state allows it (ActInfo.lacks), the friend's facts being hers to check.
+          final at = [for (final e in way.places.entries) if (e.value.from != null) e.key];
+          if (at.length != 1) continue;
+          final w = <int, GTerm>{at.single: p};
+          if (c.fieldsOf(act, w).isNotEmpty || !ActInfo(act).lacks(s.atoms, {...w, act.proposer: s.me})) continue;
+          final r = c.request(act, w);
+          if (r == null) continue;
+          _byRule.add('$schema|${c.key(p)}');
+          setState(() => _propose(r, step.label, rest: steps.sublist(k + 1), named: _named(step, w), ruleLabel: way.label));
+          break;
+        }
+      }
+      // Their questions about a step of the way, from a person she knows from home: yes.
+      for (final q in widget.asked) {
+        if (q == null || q.answers.isEmpty) continue;
+        final (f, xs) = ctorArgs(q.about);
+        final (asker, act) = switch ((f, xs.length)) {
+          ('hello', 2) => (xs[0], xs[1]),
+          ('attempt', 5) => (xs[0], xs[3]),
+          _ => (null, null),
+        };
+        if (asker == null || act == null || !known(asker) || !schemas.contains(c.pred(act))) continue;
+        if (!_answeredByRule.add(c.key(q.about))) continue;
+        final yesAnswer = q.answers.firstWhere((a) => ['yes', 'accept'].contains(a.label.toLowerCase()), orElse: () => q.answers.first);
+        yesAnswer.go();
+      }
+    }
+  }
+
+  /// The questions a routing rule answered, by what they are about: each once.
+  final Set<String> _answeredByRule = {};
+
+  /// The facts she held when the screen opened ([_observe], the joint rule offered for a fact taken here).
+  final Set<String> _heldAtStart = {};
 
   /// The lists the UI style tells of, on the screens about the person herself.
   Iterable<UiComponent> get _toldLists => [
@@ -1175,6 +1269,8 @@ class _DescribedScreenState extends State<DescribedScreen> {
       _focused();
       _applyRules();
     });
+    // A rule she answers Yes to applies at once.
+    _rules.addListener(_rulesChanged);
     // What is there when the screens open is not news.
     for (final (a, _) in c0.lines(_threadPreds, null)) {
       _seen.add(formatTerm(a));
@@ -1182,6 +1278,7 @@ class _DescribedScreenState extends State<DescribedScreen> {
     for (final n in s.notices) {
       _toldRefusals.add('${formatTerm(n.part)}|${formatTerm(n.by)}');
     }
+    _heldAtStart.addAll([for (final a in s.atoms) formatTerm(a)]);
     for (final l in _toldLists) {
       _known[l.j['title'] as String] = {for (final x in c0.items(l, null)) formatTerm(x)};
     }
@@ -1226,8 +1323,11 @@ class _DescribedScreenState extends State<DescribedScreen> {
     }
   }
 
+  void _rulesChanged() => WidgetsBinding.instance.addPostFrameCallback((_) => _applyRules());
+
   @override
   void dispose() {
+    _rules.removeListener(_rulesChanged);
     widget.host?.focus?.removeListener(_focused);
     for (final c in _fields.values) {
       c.dispose();
@@ -1274,6 +1374,19 @@ class _DescribedScreenState extends State<DescribedScreen> {
       _note(n.sentence(s.me), bad: true);
     }
     final now = {for (final a in s.atoms) c.key(a)};
+    // The joint routing rule, offered once the first time she holds the act of a start-screen way (a friendship),
+    // whether she asked for it or said yes to it: she took it herself either way.
+    if (_rule == null) {
+      for (final a in s.atoms) {
+        if (_heldAtStart.contains(c.key(a))) continue;
+        final way = _wayAdding(c.pred(a));
+        if (way == null) continue;
+        final schema = way.steps.last.schema;
+        if (_rules.value.containsKey(schema) || _byRule.any((k) => k.startsWith('$schema|'))) continue;
+        _rule = (schema: schema, label: way.label);
+        break;
+      }
+    }
     var own = false;
     for (final q in [..._asked]) {
       if (s.pending.any((p) => c.namesRequest(p, q.req))) {
@@ -1328,6 +1441,7 @@ class _DescribedScreenState extends State<DescribedScreen> {
         !_byRule.contains(schema) && c.neededByAll(schema)) {
       _rule = (schema: schema, label: q.ruleLabel);
     }
+
     // The next step is asked after this frame: asking writes to the agent, which draws again.
     if (q.rest.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
