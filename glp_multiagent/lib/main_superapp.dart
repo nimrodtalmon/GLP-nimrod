@@ -55,6 +55,7 @@ import 'superapp_host.dart';
 import 'ui_runtime/agent_surface.dart';
 import 'ui_runtime/app_screen.dart';
 import 'ui_runtime/described.dart';
+import 'ui_runtime/named_widgets.dart' show deviceNames;
 import 'ui_runtime/look.dart';
 import 'ui_runtime/term.dart';
 import 'ui_runtime/plain_look.dart';
@@ -229,6 +230,8 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
         _storeDir = glp.storeDir;
         _settings = ShellSettings(File('${(await getApplicationSupportDirectory()).path}/shell.json'));
         _standard = _pictures?.of(_settings!.layout) ?? _pictures?.of('standard-ui');
+        // The names she gave the persons she knows, shown in every app's screens.
+        deviceNames = (k) => _settings?.names[k];
         if (_settings!.linked.isNotEmpty) {
           _watchJoining();
         }
@@ -484,6 +487,11 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
               st.vouched.add(a.key);
               st.save();
             }
+            // Named first, so that what she is told of it says its name.
+            if (st != null) {
+              final t = await _ask('Name it', st.names[a.key] ?? '', hint: 'Chess bot');
+              if (t != null && t.isNotEmpty) st.names[a.key] = t;
+            }
             requestOf(host.ui, GStruct('open_link', [GString(a.link!)]));
             // Accepted by its link, to be her friend: Home shows where it stands until it is, and its questions on
             // the way are answered by this choice of hers.
@@ -491,11 +499,8 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
               st.linked[a.key] = DateTime.now().millisecondsSinceEpoch;
               st.links[a.key] = a.link!;
               st.save();
-              if (mounted) setState(() {});
-              final t = await _ask('Name it', st.names[a.key] ?? '', hint: 'Chess bot');
-              if (t != null && t.isNotEmpty) st.names[a.key] = t;
-              st.save();
               _watchJoining();
+              if (mounted) setState(() {});
             }
             return;
           }
