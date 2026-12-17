@@ -33,7 +33,7 @@ shot bot
 tapt 10 =Chess
 wait 15
 shot chessapp
-require 20 =Make friends
+require 20 =Set up my identity
 answer 900 Game | =Set up my identity | =Yes | =yes | =Accept | =Befriend | =@row | Scrim | =@bot… | =Make friends | =‹
 shot started
 tapt 10 Game
