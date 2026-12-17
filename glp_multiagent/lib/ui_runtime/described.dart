@@ -1134,6 +1134,31 @@ class _DescribedScreenState extends State<DescribedScreen> {
   late final ValueNotifier<Map<String, bool>> _rules = widget.rules ?? ValueNotifier(<String, bool>{});
   ({String schema, String label})? _rule;
 
+  /// The acts a routing rule took for the person on this screen: each once, whatever came of it.
+  final Set<String> _byRule = {};
+
+  /// The routing rules applied: each act of one place, herself, that every other act needs (as Establish), offered
+  /// on the start screen with nothing to choose or fill, is taken for the person as the app opens, unless she said No
+  /// to it ([DescribedScreen.rules]); she is told so, as of any act of hers.
+  void _applyRules() {
+    if (!mounted || widget.ask == null) return;
+    final c = c0;
+    for (final comp in widget.ui.screens[widget.ui.start]?.components ?? const <UiComponent>[]) {
+      if (comp.kind != 'action') continue;
+      final schema = comp.schema;
+      if (_rules.value[schema] == false || _byRule.contains(schema) || !c.neededByAll(schema)) continue;
+      if (_asked.any((q) => c.pred(q.req) == schema)) continue;
+      final act = c.act(comp);
+      if (act == null) continue;
+      final ways = c.ways(comp, act, null);
+      if (ways.length != 1 || c.fieldsOf(act, ways.first).isNotEmpty) continue;
+      final r = c.request(act, ways.first);
+      if (r == null || c.args(r).length != 1) continue;
+      _byRule.add(schema);
+      setState(() => _propose(r, comp.label));
+    }
+  }
+
   /// The lists the UI style tells of, on the screens about the person herself.
   Iterable<UiComponent> get _toldLists => [
         for (final sc in [widget.ui.start, ...widget.ui.landmarks])
@@ -1145,7 +1170,10 @@ class _DescribedScreenState extends State<DescribedScreen> {
   void initState() {
     super.initState();
     widget.host?.focus?.addListener(_focused);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _focused());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _focused();
+      _applyRules();
+    });
     // What is there when the screens open is not news.
     for (final (a, _) in c0.lines(_threadPreds, null)) {
       _seen.add(formatTerm(a));
@@ -1191,7 +1219,10 @@ class _DescribedScreenState extends State<DescribedScreen> {
     }
     // A program asked for before its item was there opens once it is.
     if (widget.host?.focus?.value != null) WidgetsBinding.instance.addPostFrameCallback((_) => _focused());
-    if (!identical(old.state, widget.state)) _observe();
+    if (!identical(old.state, widget.state)) {
+      _observe();
+      WidgetsBinding.instance.addPostFrameCallback((_) => _applyRules());
+    }
   }
 
   @override
@@ -1293,7 +1324,7 @@ class _DescribedScreenState extends State<DescribedScreen> {
     // place, herself, that every other act needs.
     final c = c0, schema = c.pred(q.req);
     if (q.rest.isEmpty && q.onStart && c.args(q.req).length == 1 && !_rules.value.containsKey(schema) && _rule == null &&
-        c.neededByAll(schema)) {
+        !_byRule.contains(schema) && c.neededByAll(schema)) {
       _rule = (schema: schema, label: q.ruleLabel);
     }
     // The next step is asked after this frame: asking writes to the agent, which draws again.

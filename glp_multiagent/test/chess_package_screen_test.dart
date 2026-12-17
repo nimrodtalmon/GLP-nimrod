@@ -208,8 +208,11 @@ void main() {
 
     expect(model(alice).value['title'], 'Chess');
     expect(model(alice).value['back'], isNotNull, reason: 'the start screen goes back to the device');
-    await pick(alice, 'Set up my identity');
-    await pick(bob, 'Set up my identity');
+    // Each one's identity is set up as the app opens: an act of herself alone that every other act needs, taken for
+    // her by the routing rule (described.dart, _applyRules), unless she turned it off.
+    await settle();
+    expect(alice.atoms, contains('identity'));
+    expect(bob.atoms, contains('identity'));
     await pick(alice, 'Add a contact (no friendship)');
     await tester.enterText(find.byKey(describedKey('field:2')), 'bob');
     await tester.pumpAndSettle();
