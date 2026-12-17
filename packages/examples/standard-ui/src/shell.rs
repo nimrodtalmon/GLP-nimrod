@@ -567,7 +567,7 @@ pub fn layout(world: &Value, sel: &str, settings: &str, w: i64, h: i64) -> Shell
             y = d.row(y, Mark::Person(s(&v["name"]), s(&v["id"])), s(&v["name"]), "Accepted without proof", 0, String::new());
         }
         let top = y;
-        y = d.row(y, Mark::Plus, "Accept a device", "A bot: paste its link", 0, String::from("pick:ask:vouch:Its link or key/k"));
+        y = d.row(y, Mark::Plus, "Accept a device", "A bot: paste its link to befriend it", 0, String::from("pick:ask:vouch:Its link or key/k"));
         d.action(top, "Accept", String::from("pick:ask:vouch:Key/k"), false);
         y += 8;
         let pk = world["packages"].as_array().map(|a| a.len()).unwrap_or(0) as i64;
@@ -669,7 +669,7 @@ pub fn layout(world: &Value, sel: &str, settings: &str, w: i64, h: i64) -> Shell
         y = d.row(y, Mark::Plus, "Get to know someone", "By their key, no friendship", 0, String::from("pick:ask:acquaint:Key/k"));
         d.action(top, "Ask", String::from("pick:ask:acquaint:Key/k"), false);
         let top = y;
-        y = d.row(y, Mark::Plus, "Accept a device", "A bot: paste its link", 0, String::from("pick:ask:vouch:Its link or key/k"));
+        y = d.row(y, Mark::Plus, "Accept a device", "A bot: paste its link to befriend it", 0, String::from("pick:ask:vouch:Its link or key/k"));
         d.action(top, "Accept", String::from("pick:ask:vouch:Key/k"), false);
         let notes = world["home"]["notes"].as_array().cloned().unwrap_or_default();
         if !notes.is_empty() {
@@ -764,7 +764,9 @@ fn finish(mut d: Draw, all: &[String], tab: &str, foot: i64, w: i64, waiting_all
 /// befriend, each with Befriend: drawn where she is, on Home and on Add someone, so that she answers where she sees
 /// it.  The y after them.
 fn asking(d: &mut Draw, mut y: i64, w: i64, hm: &Value) -> i64 {
-    let asks = hm["asks"].as_array().cloned().unwrap_or_default();
+    // A device she accepted by its link asks nothing of her: her choice answered it (the joining rows, below).
+    let joined: Vec<String> = hm["joining"].as_array().map(|v| v.iter().map(|p| s(&p["id"]).to_string()).collect()).unwrap_or_default();
+    let asks: Vec<Value> = hm["asks"].as_array().cloned().unwrap_or_default().into_iter().filter(|a| !joined.contains(&s(&a["who"]).to_string())).collect();
     if !asks.is_empty() {
         y = d.section(y + 4, "Asking you");
         for a in &asks {
@@ -792,8 +794,24 @@ fn asking(d: &mut Draw, mut y: i64, w: i64, hm: &Value) -> i64 {
             let _ = top;
         }
     }
-    // The persons she knows and may befriend: met nearby, or come to know by a link or a key.
-    let nearby = hm["nearby"].as_array().cloned().unwrap_or_default();
+    // The devices she accepted by their link, until each is her friend: where each stands, and Try again where
+    // it could not be reached.
+    let joining = hm["joining"].as_array().cloned().unwrap_or_default();
+    if !joining.is_empty() {
+        y = d.section(y + 8, "Getting connected");
+        for p in &joining {
+            let top = y;
+            let id = s(&p["id"]);
+            y = d.row(y, Mark::Person(s(&p["name"]), id), s(&p["name"]), s(&p["line"]), 0, String::new());
+            if s(&p["state"]) == "unreachable" {
+                d.action(top, "Try again", format!("pick:retry:{}", id), true);
+            }
+        }
+    }
+    // The persons she knows and may befriend: met nearby, or come to know by a link or a key; the devices she
+    // accepted by their link are befriended by that choice, and shown above.
+    let linked: Vec<String> = joining.iter().map(|p| s(&p["id"]).to_string()).collect();
+    let nearby: Vec<Value> = hm["nearby"].as_array().cloned().unwrap_or_default().into_iter().filter(|p| !linked.contains(&s(&p["id"]).to_string())).collect();
     if !nearby.is_empty() {
         y = d.section(y + 8, "Ready to befriend");
         for p in &nearby {
