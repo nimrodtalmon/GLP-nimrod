@@ -14,6 +14,11 @@ mkdir -p shots
 pkg=com.eshapiro.grassapp
 steps=${STEPS:-$(cat .github/phone/steps.txt)}
 n=0
+# A screenshot and the screen's labels, numbered in order.
+snap() { local f="shots/$(printf %02d $n)-$1"; adb exec-out screencap -p > "$f.png"; python3 .github/phone/ui.py flutter.log --list > "$f.txt"; n=$((n+1)); }
+# In QA mode ("qa" step) every tap is followed by a snap, named by what was tapped.
+qa=
+qasnap() { [ -n "$qa" ] && { sleep 4; snap "after-$(echo "$1" | tr -c 'A-Za-z0-9' '_' | cut -c1-30)"; }; return 0; }
 stop=
 failed=
 while IFS= read -r -u 3 line; do
@@ -22,16 +27,15 @@ while IFS= read -r -u 3 line; do
   set -- $line
   echo "step: $line"
   case "$1" in
-    shot) adb exec-out screencap -p > "shots/$(printf %02d $n)-$2.png"
-          python3 .github/phone/ui.py flutter.log --list > "shots/$(printf %02d $n)-$2.txt"
-          n=$((n+1));;
+    shot) snap "$2";;
+    qa) qa=1; echo "QA mode: a shot after every tap";;
     tapt) # tapt SECS LABEL...: tap what is labelled LABEL once it is on the screen, at most SECS seconds; @bot: the
          # bot's key as the app shows it, its first eight characters
          secs=$2; shift 2; label="$*"; label="${label//@bot/$(head -c 8 botkey.txt)}"; at=
          for i in $(seq $(( secs / 3 + 1 ))); do
            at=$(python3 .github/phone/ui.py flutter.log "$label"); [ -n "$at" ] && break; sleep 2
          done
-         if [ -n "$at" ]; then adb shell input tap $at; echo "tapped “$label” at $at"; else echo "no “$label”"; fi;;
+         if [ -n "$at" ]; then adb shell input tap $at; echo "tapped “$label” at $at"; qasnap "$label"; else echo "no “$label”"; fi;;
     e2e4) # the move e2-e4 on the board on the screen, found by its pieces (ui.py --e2e4)
          at=$(python3 .github/phone/ui.py flutter.log --e2e4)
          if [ -n "$at" ]; then set -- $at; adb shell input tap $1 $2; sleep 3; adb shell input tap $3 $4; echo "played e2-e4 at $at"
@@ -56,7 +60,7 @@ while IFS= read -r -u 3 line; do
            for l in "${parts[@]:1}"; do
              l=$(echo "$l" | xargs); k=$(head -c 8 botkey.txt); l="${l//@row/$(echo ${k:0:1} | tr a-z A-Z) ${k}…}"; l="${l//@bot/$k}"
              at=$(python3 .github/phone/ui.py flutter.log "$l")
-             [ -n "$at" ] && { adb shell input tap $at; echo "tapped “$l”"; break; }
+             [ -n "$at" ] && { adb shell input tap $at; echo "tapped “$l”"; qasnap "$l"; break; }
            done
            sleep 6
          done;;
