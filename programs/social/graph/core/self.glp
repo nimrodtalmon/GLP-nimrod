@@ -367,6 +367,7 @@ NoticeContent ::= befriend(Key)
                 ; unfriended(Constant)
                 ; received(Key, Constant)
                 ; invited(Key, Constant)
+                ; offered(Key, Constant)
                 ; not_a_friend(Key)
                 ; nearby(List(Key)).
 Output ::= Notice.
@@ -403,6 +404,10 @@ notice(msg(A, P, unfriended(C)), msg(A?, P?, unfriended(C?)), msg(A?, P?, unfrie
 notice(msg(A, P, received(K, C)), msg(A?, P?, received(K?, C?)), msg(A?, P?, received(K?, C?))) :-
     ground(A?), ground(P?), ground(K?), ground(C?) | true.
 notice(msg(A, P, invited(K, C)), msg(A?, P?, invited(K?, C?)), msg(A?, P?, invited(K?, C?))) :-
+    ground(A?), ground(P?), ground(K?), ground(C?) | true.
+%% A program a friend offered: the friend and its name shown; the message,
+%% whole, keeps its module and warranty for home's card.
+notice(msg(A, P, offered(K, C, M, W)), msg(A?, P?, offered(K?, C?)), msg(A?, P?, offered(K?, C?, M?, W?))) :-
     ground(A?), ground(P?), ground(K?), ground(C?) | true.
 notice(msg(A, P, not_a_friend(K)), msg(A?, P?, not_a_friend(K?)), msg(A?, P?, not_a_friend(K?))) :-
     ground(A?), ground(P?), ground(K?) | true.

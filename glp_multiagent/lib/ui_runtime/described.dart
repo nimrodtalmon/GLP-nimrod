@@ -323,7 +323,12 @@ class DescribedHost {
   /// (app_screen.dart); the screens are drawn here otherwise, and where the package cannot draw one.
   final AppDrawer? drawer;
 
-  const DescribedHost({this.start, this.exit, this.share, this.waiting, this.programs = const [], this.focus, this.lookOf, this.drawer});
+  /// The person's friends at her device's home, by key: those a routing rule for a joint act takes it with
+  /// (_applyJointRules); the app's own view names a person only once she is heard from.
+  final List<String> Function()? friends;
+
+  const DescribedHost(
+      {this.start, this.exit, this.share, this.waiting, this.programs = const [], this.focus, this.lookOf, this.drawer, this.friends});
 }
 
 /// The key of a control of a described screen.
@@ -391,6 +396,7 @@ class DescribedCore {
     // A speech act, as a program is, by what it says: its utterance's text (App's programs).
     final said = _said(t);
     if (said != null) return said;
+    if (isNetworkKey(displayText(t))) return keyName(displayText(t));
     final x = displayText(t).replaceAll('_', ' ');
     return x.isEmpty ? x : x[0].toUpperCase() + x.substring(1);
   }
@@ -1133,6 +1139,156 @@ class _DescribedScreenState extends State<DescribedScreen> {
   late final ValueNotifier<Map<String, bool>> _rules = widget.rules ?? ValueNotifier(<String, bool>{});
   ({String schema, String label})? _rule;
 
+  /// The acts a routing rule took for the person on this screen: each once, whatever came of it.
+  final Set<String> _byRule = {};
+
+  /// The routing rules offered together as the app first opens ([_offerWelcome]): her identity, and the friendship
+  /// with her home friends, where she answered neither yet.  Null where none is offered.
+  List<({String schema, String label})>? _welcome;
+  bool _welcomeOffered = false;
+
+  /// The routing rules offered as an app opens, before she has taken anything in it (GUI paper, Section 2): the acts
+  /// of herself that every other act needs (Establish), with nothing to choose or fill, not yet taken; and, where
+  /// her home has friends, the ways on the start screen to an act taken jointly with a person picked from a list
+  /// (Make friends) whose facts another act requires.  Each only where she has not answered its rule yet; and none
+  /// where her own act is taken already.
+  void _offerWelcome() {
+    if (!mounted || widget.ask == null || widget.rules == null || _welcomeOffered) return;
+    _welcomeOffered = true;
+    final c = c0, starts = widget.ui.screens[widget.ui.start]?.components ?? const <UiComponent>[];
+    final out = <({String schema, String label})>[];
+    for (final comp in starts) {
+      if (comp.kind != 'action' || !c.neededByAll(comp.schema) || _rules.value.containsKey(comp.schema)) continue;
+      final act = c.act(comp);
+      if (act == null) continue;
+      final ways = c.ways(comp, act, null);
+      if (ways.length == 1 && c.fieldsOf(act, ways.first).isEmpty) out.add((schema: comp.schema, label: comp.label));
+    }
+    if (out.isEmpty) return;
+    if (widget.host?.friends?.call().isNotEmpty ?? false) {
+      for (final comp in starts) {
+        if (comp.kind != 'chain' || comp.steps.isEmpty || comp.j['places'] == null || !comp.places.values.any((p) => p.from != null)) continue;
+        final schema = comp.steps.last.schema, adds = widget.ui.effects[schema]?.adds ?? const <String>[];
+        if (adds.isEmpty || _rules.value.containsKey(schema)) continue;
+        final needed = c.declared.any((a) => a.schema != schema && a.pre.any((p) => p.kind == 'req' && adds.contains(p.pred)));
+        if (needed) out.add((schema: schema, label: comp.label));
+      }
+    }
+    setState(() => _welcome = out);
+  }
+
+  /// The routing rules applied: each act of one place, herself, that every other act needs (as Establish), offered
+  /// on the start screen with nothing to choose or fill, is taken for the person as the app opens where she said Yes
+  /// to "Do … for you in each app you open?" ([DescribedScreen.rules]); she is told so, as of any act of hers.  The
+  /// app takes no act for her that she did not choose so.
+  void _applyRules() {
+    if (!mounted || widget.ask == null) return;
+    final c = c0;
+    for (final comp in widget.ui.screens[widget.ui.start]?.components ?? const <UiComponent>[]) {
+      if (comp.kind != 'action') continue;
+      final schema = comp.schema;
+      if (_rules.value[schema] != true || _byRule.contains(schema) || !c.neededByAll(schema)) continue;
+      if (_asked.any((q) => c.pred(q.req) == schema)) continue;
+      final act = c.act(comp);
+      if (act == null) continue;
+      final ways = c.ways(comp, act, null);
+      if (ways.length != 1 || c.fieldsOf(act, ways.first).isNotEmpty) continue;
+      final r = c.request(act, ways.first);
+      if (r == null || c.args(r).length != 1) continue;
+      _byRule.add(schema);
+      setState(() => _propose(r, comp.label));
+    }
+    _applyJointRules();
+  }
+
+  /// The way of the start screen to an act taken jointly with another person (Make friends, the chain to Befriend):
+  /// its steps, of which [schema] is the last.  Null where there is none.
+  UiComponent? _wayTo(String schema) {
+    for (final comp in widget.ui.screens[widget.ui.start]?.components ?? const <UiComponent>[]) {
+      if (comp.kind == 'chain' && comp.steps.isNotEmpty && comp.steps.last.schema == schema) return comp;
+    }
+    return null;
+  }
+
+  /// The way whose last act adds facts of the predicate [pred] (Make friends, whose Befriend adds friend).
+  UiComponent? _wayAdding(String pred) {
+    for (final comp in widget.ui.screens[widget.ui.start]?.components ?? const <UiComponent>[]) {
+      if (comp.kind == 'chain' && comp.steps.isNotEmpty && (widget.ui.effects[comp.steps.last.schema]?.adds ?? const []).contains(pred)) {
+        return comp;
+      }
+    }
+    return null;
+  }
+
+  /// The routing rules for acts she takes jointly (GUI paper, Section 2: "She may do the same for an act she takes
+  /// jointly with another person, such as becoming friends: in each app she opens, the script takes it, or the
+  /// first step of the way to it, with each person she took it with in her app's home, and answers yes to their
+  /// questions there about it or a step on its way").  Where she said Yes to "Do “Make friends” for you in each app
+  /// you open?", the screen takes, for each person the app knows from her home ([SocialState.known]), the first step
+  /// of the way she has not yet taken with them, once; and answers yes to each question of such a person about a
+  /// step of the way.
+  void _applyJointRules() {
+    final c = c0;
+    // Nothing joint before the acts of herself that every other act needs (her identity) are done: a yes before
+    // them would be refused.
+    for (final comp in widget.ui.screens[widget.ui.start]?.components ?? const <UiComponent>[]) {
+      if (comp.kind != 'action' || !c.neededByAll(comp.schema)) continue;
+      final act = c.act(comp);
+      if (act != null && c.ways(comp, act, null).isNotEmpty) return;
+    }
+    for (final MapEntry(key: schema, value: yes) in _rules.value.entries) {
+      final way = _wayTo(schema);
+      if (!yes || way == null) continue;
+      final steps = way.steps, schemas = {for (final st in steps) st.schema};
+      final home = <String, GTerm>{
+        for (final k in widget.host?.friends?.call() ?? const <String>[]) k: GAtom(k),
+      };
+      bool known(GTerm p) => !c.same(p, s.me) && (home.containsKey(displayText(p)) || s.known.any((k) => c.same(k, p)));
+      // Her own steps: for each friend from home, the first step of the way not yet taken with them.
+      for (final p in home.values) {
+        if (c.same(p, s.me) || _byRule.contains('$schema|${c.key(p)}')) continue;
+        final adds = widget.ui.effects[schema]?.adds ?? const <String>[];
+        if (s.atoms.any((a) => adds.contains(c.pred(a)) && c.args(a).any((x) => c.same(x, p)))) continue;
+        if (_asked.isNotEmpty) break;
+        for (var k = 0; k < steps.length; k++) {
+          final step = steps[k], act = c.act(step);
+          if (act == null) continue;
+          // The step with the friend at the way's person's place (the place it fills FROM a list); allowed where the
+          // person's state allows it (ActInfo.lacks), the friend's facts being hers to check.
+          final at = [for (final e in way.places.entries) if (e.value.from != null) e.key];
+          if (at.length != 1) continue;
+          final w = <int, GTerm>{at.single: p};
+          if (c.fieldsOf(act, w).isNotEmpty || !ActInfo(act).lacks(s.atoms, {...w, act.proposer: s.me})) continue;
+          final r = c.request(act, w);
+          if (r == null) continue;
+          _byRule.add('$schema|${c.key(p)}');
+          setState(() => _propose(r, step.label, rest: steps.sublist(k + 1), named: _named(step, w), ruleLabel: way.label));
+          break;
+        }
+      }
+      // Their questions about a step of the way, from a person she knows from home: yes.
+      for (final q in widget.asked) {
+        if (q == null || q.answers.isEmpty) continue;
+        final (f, xs) = ctorArgs(q.about);
+        final (asker, act) = switch ((f, xs.length)) {
+          ('hello', 2) => (xs[0], xs[1]),
+          ('attempt', 5) => (xs[0], xs[3]),
+          _ => (null, null),
+        };
+        if (asker == null || act == null || !known(asker) || !schemas.contains(c.pred(act))) continue;
+        if (!_answeredByRule.add(c.key(q.about))) continue;
+        final yesAnswer = q.answers.firstWhere((a) => ['yes', 'accept'].contains(a.label.toLowerCase()), orElse: () => q.answers.first);
+        yesAnswer.go();
+      }
+    }
+  }
+
+  /// The questions a routing rule answered, by what they are about: each once.
+  final Set<String> _answeredByRule = {};
+
+  /// The facts she held when the screen opened ([_observe], the joint rule offered for a fact taken here).
+  final Set<String> _heldAtStart = {};
+
   /// The lists the UI style tells of, on the screens about the person herself.
   Iterable<UiComponent> get _toldLists => [
         for (final sc in [widget.ui.start, ...widget.ui.landmarks])
@@ -1144,7 +1300,13 @@ class _DescribedScreenState extends State<DescribedScreen> {
   void initState() {
     super.initState();
     widget.host?.focus?.addListener(_focused);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _focused());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _focused();
+      _offerWelcome();
+      _applyRules();
+    });
+    // A rule she answers Yes to applies at once.
+    _rules.addListener(_rulesChanged);
     // What is there when the screens open is not news.
     for (final (a, _) in c0.lines(_threadPreds, null)) {
       _seen.add(formatTerm(a));
@@ -1152,6 +1314,7 @@ class _DescribedScreenState extends State<DescribedScreen> {
     for (final n in s.notices) {
       _toldRefusals.add('${formatTerm(n.part)}|${formatTerm(n.by)}');
     }
+    _heldAtStart.addAll([for (final a in s.atoms) formatTerm(a)]);
     for (final l in _toldLists) {
       _known[l.j['title'] as String] = {for (final x in c0.items(l, null)) formatTerm(x)};
     }
@@ -1190,11 +1353,17 @@ class _DescribedScreenState extends State<DescribedScreen> {
     }
     // A program asked for before its item was there opens once it is.
     if (widget.host?.focus?.value != null) WidgetsBinding.instance.addPostFrameCallback((_) => _focused());
-    if (!identical(old.state, widget.state)) _observe();
+    if (!identical(old.state, widget.state)) {
+      _observe();
+      WidgetsBinding.instance.addPostFrameCallback((_) => _applyRules());
+    }
   }
+
+  void _rulesChanged() => WidgetsBinding.instance.addPostFrameCallback((_) => _applyRules());
 
   @override
   void dispose() {
+    _rules.removeListener(_rulesChanged);
     widget.host?.focus?.removeListener(_focused);
     for (final c in _fields.values) {
       c.dispose();
@@ -1220,7 +1389,7 @@ class _DescribedScreenState extends State<DescribedScreen> {
     text = text.replaceAllMapped(RegExp(r'[0-9a-fA-F]{64}'), (m) {
       final k = GAtom(m[0]!.toLowerCase());
       if (c0.same(k, s.me)) return 'you';
-      return '${m[0]!.substring(0, 6)}…';
+      return keyName(m[0]!.toLowerCase());
     });
     if (text.isNotEmpty) text = text[0].toUpperCase() + text.substring(1);
     final n = (text: text, bad: bad);
@@ -1241,6 +1410,19 @@ class _DescribedScreenState extends State<DescribedScreen> {
       _note(n.sentence(s.me), bad: true);
     }
     final now = {for (final a in s.atoms) c.key(a)};
+    // The joint routing rule, offered once the first time she holds the act of a start-screen way (a friendship),
+    // whether she asked for it or said yes to it: she took it herself either way.
+    if (_rule == null) {
+      for (final a in s.atoms) {
+        if (_heldAtStart.contains(c.key(a))) continue;
+        final way = _wayAdding(c.pred(a));
+        if (way == null) continue;
+        final schema = way.steps.last.schema;
+        if (_rules.value.containsKey(schema) || _byRule.any((k) => k.startsWith('$schema|'))) continue;
+        _rule = (schema: schema, label: way.label);
+        break;
+      }
+    }
     var own = false;
     for (final q in [..._asked]) {
       if (s.pending.any((p) => c.namesRequest(p, q.req))) {
@@ -1288,13 +1470,16 @@ class _DescribedScreenState extends State<DescribedScreen> {
   /// is taken to the screen its action names.
   void _done(_Asked q) {
     if (!q.quiet) _note('${q.label}: done');
+    // What she took herself is not offered any more as she opened the app; its rule is asked as below.
+    if (_welcome?.any((r) => r.schema == c0.pred(q.req)) ?? false) _welcome = null;
     // The routing rule, offered once, after the last step of what she asked, on the start screen: an act of one
     // place, herself, that every other act needs.
     final c = c0, schema = c.pred(q.req);
     if (q.rest.isEmpty && q.onStart && c.args(q.req).length == 1 && !_rules.value.containsKey(schema) && _rule == null &&
-        c.neededByAll(schema)) {
+        !_byRule.contains(schema) && c.neededByAll(schema)) {
       _rule = (schema: schema, label: q.ruleLabel);
     }
+
     // The next step is asked after this frame: asking writes to the agent, which draws again.
     if (q.rest.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1609,7 +1794,10 @@ class _DescribedScreenState extends State<DescribedScreen> {
             if (lk?['as'] == 'picked' && lk?['from'] == nm && lk?['on'] == by) {
               final (act, ways) = o;
               picked = (w) {
-                final r = c.request(act, {...ways.first, pe.key: GString(w)});
+                // The value as the type the UI package picks: a number where it picks an Integer (tictactoe-board's
+                // cell), text otherwise (chess-board's move).
+                final n = program.package.manifest.picks == 'Integer' ? int.tryParse(w) : null;
+                final r = c.request(act, {...ways.first, pe.key: n != null ? GInt(n) : GString(w)});
                 if (r == null) return setState(() => _note('${comp.label}: not allowed now', bad: true));
                 setState(() => _propose(r, comp.label, then: comp.then, thenIt: comp.thenIt, rest: rest, subject: subject, quiet: true));
               };
@@ -2047,20 +2235,27 @@ class _DescribedScreenState extends State<DescribedScreen> {
         }
       }
     }
-    // The routing rule, asked once, on the start screen.
-    final rule = _rule;
-    if (rule != null && name == ui.start && subject == null) {
+    // The routing rules offered as the app opens, all at once; or the routing rule, asked once; on the start screen.
+    final welcome = _welcome;
+    final rules = welcome != null && welcome.isNotEmpty ? welcome : [if (_rule != null) _rule!];
+    if (rules.isNotEmpty && name == ui.start && subject == null) {
+      final labels = [for (final r in rules) '“${r.label}”'];
+      final question = welcome != null && welcome.isNotEmpty
+          ? 'Do ${labels.length == 1 ? labels.single : '${labels.sublist(0, labels.length - 1).join(', ')} and ${labels.last}'} for you, here and in each app you open?'
+          : 'Do ${labels.single} for you in each app you open?';
+      final no = welcome != null && welcome.isNotEmpty ? 'I will do it myself' : 'No';
       void answer(bool yes) => setState(() {
-            _rules.value = {..._rules.value, rule.schema: yes};
+            _rules.value = {..._rules.value, for (final r in rules) r.schema: yes};
             _rule = null;
+            _welcome = null;
           });
       m?.blocks.insert(0, {
         't': 'ask',
-        'text': 'Do “${rule.label}” for you in each app you open?',
+        'text': question,
         'lines': const <String>[],
         'answers': [
           {'label': 'Yes', 'does': m.pick(() => answer(true))},
-          {'label': 'No', 'does': m.pick(() => answer(false))},
+          {'label': no, 'does': m.pick(() => answer(false))},
         ],
         'answered': '',
       });
@@ -2072,12 +2267,11 @@ class _DescribedScreenState extends State<DescribedScreen> {
             padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
             decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.grey.shade300)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Do “${rule.label}” for you in each app you open?'),
+              Text(question),
               const SizedBox(height: 8),
-              Row(children: [
+              Wrap(spacing: 8, children: [
                 FilledButton(key: describedKey('rule:yes'), onPressed: () => answer(true), child: const Text('Yes')),
-                const SizedBox(width: 8),
-                TextButton(key: describedKey('rule:no'), onPressed: () => answer(false), child: const Text('No')),
+                TextButton(key: describedKey('rule:no'), onPressed: () => answer(false), child: Text(no)),
               ]),
             ]),
           ));

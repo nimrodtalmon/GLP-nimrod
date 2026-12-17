@@ -38,10 +38,33 @@ ValueKey<String> answerKey(int id, String c, List<int> at) =>
 ValueKey<String> sentenceKey(int id) => ValueKey('$id:sentence');
 
 /// A person shown by name: their key, its underscores as spaces and each word capitalised, `alice` as Alice and `acme_ltd` as Acme Ltd (GAI #5 Cowork, Code_inbox.md, 2026-10-19 21:09 UTC, item 1).
-String personName(GTerm p) => [
-      for (final w in displayText(p).split('_'))
-        if (w.isNotEmpty) '${w[0].toUpperCase()}${w.substring(1)}'
-    ].join(' ');
+/// A key of the network (64 hexadecimal digits), as a person with no name, is shown by its first eight digits, as the
+/// device's own screens show it.
+String personName(GTerm p) {
+  final k = displayText(p);
+  if (isNetworkKey(k)) return keyName(k);
+  return [
+    for (final w in k.split('_'))
+      if (w.isNotEmpty) '${w[0].toUpperCase()}${w.substring(1)}'
+  ].join(' ');
+}
+
+/// Whether [k] is a key of the network: 64 hexadecimal digits.
+bool isNetworkKey(String k) => k.length == 64 && RegExp(r'^[0-9a-f]{64}$').hasMatch(k);
+
+/// A key as the device's screens show a person they have no name for: its first eight digits.
+String shortKey(String k) => '${k.substring(0, 8)}…';
+
+/// The names the person gave on this device to the persons she knows, by key: kept by the device, not the agent
+/// (the shell's settings), and shown in every app's screens in place of the key.  Null where the device gives none.
+String? Function(String key)? deviceNames;
+
+/// A key of the network as the screens show it: the name the person gave it on this device, else its first eight
+/// digits.
+String keyName(String k) {
+  final n = deviceNames?.call(k);
+  return n == null || n.isEmpty ? shortKey(k) : n;
+}
 
 /// A coin issued by [u], `coin(u)`, by its issuer's name: "Alice-coin" (GC, programs/currencies/coins/GC.txt: "Alice-coin, a grassroots coin issued by Alice"), its hyphen the non-breaking hyphen, U+2011, so that a line is not broken inside it.
 String coinName(GTerm u) => '${personName(u)}\u2011coin';
@@ -320,6 +343,10 @@ typedef ApprovalParts = ({
   String? question,
   List<({String label, Key key, VoidCallback go})> answers,
   String answered,
+
+  /// What the question is about, as the platform writes it: hello(Asker, Act) or attempt(Asker, _, _, Act, _) (or
+  /// another form), read by a host that answers for the person by her routing rule (described.dart).
+  GTerm about,
 });
 
 ApprovalParts? approvalParts(OpenConstruct construct, GTerm dflt, GTerm view,
@@ -347,6 +374,7 @@ ApprovalParts? approvalParts(OpenConstruct construct, GTerm dflt, GTerm view,
         ? const <({String label, Key key, VoidCallback go})>[]
         : [for (final (c, label) in buttons) (label: label, key: answerKey(construct.id, c, pAt), go: () => grant(p, GAtom(c)))],
     answered: [for (final (c, label) in buttons) if (c == answer) label, displayText(args[1])].first,
+    about: args[0],
   );
 }
 
@@ -440,6 +468,7 @@ ApprovalParts _approvalWordedParts(OpenConstruct construct, GTerm dflt, List<GTe
               (label: shows, key: answerKey(construct.id, displayText(c), pAt), go: () => grant(p, c))
           ],
     answered: [for (final (shows, c) in buttons) if (formatTerm(c) == answer) shows, displayText(args[2])].first,
+    about: args[0],
   );
 }
 

@@ -324,6 +324,41 @@ void main() {
     expect(alice.errors, isEmpty);
   }, timeout: const Timeout(Duration(minutes: 3)));
 
+  test('a device accepted by its link (main_superapp.dart, Accept a device): Home shows it reaching, then '
+      'unreachable after a while with no word from it, then making friends once it is met; Befriend on it and its '
+      'friend request are answered by her choice; once friends it is no longer shown', () async {
+    final carol = phones[2];
+    String name(String k) => k == bob.key ? 'Bot' : 'Carol';
+    final now = DateTime.now();
+    // Not heard from: reaching, and unreachable once the wait is over.
+    final stranger = 'ab' * 32;
+    expect(joiningOf(carol.ui, {stranger: now.millisecondsSinceEpoch}, name, now).single['state'], 'reaching');
+    expect(
+        joiningOf(carol.ui, {stranger: now.subtract(reachWithin).millisecondsSinceEpoch}, name, now).single['state'],
+        'unreachable');
+    // Carol and bob met nearby, not friends yet: bob, accepted by carol by his link, is on his way to be her friend.
+    final linked = {bob.key: now.millisecondsSinceEpoch};
+    final j = joiningOf(carol.ui, linked, name, now).single;
+    expect(j['id'], bob.key);
+    expect(j['state'], 'befriending');
+    final mine = answeredByLink(carol.ui, {bob.key});
+    expect(mine, [(carol.nearbyCard(bob.key)!.id, 'befriend')]);
+    for (final (id, a) in mine) {
+      expect(answerOf(carol.ui, id, a), isTrue);
+    }
+    // Bob, who accepted carol by her link as well, says yes by that choice.
+    await bob.until(() => bob.card() != null);
+    final his = answeredByLink(bob.ui, {carol.key});
+    expect(his, contains((bob.card()!.id, 'yes')));
+    for (final (id, a) in his) {
+      expect(answerOf(bob.ui, id, a), isTrue);
+    }
+    await carol.until(() => carol.notices().contains('connected(${bob.key})'));
+    expect(joiningOf(carol.ui, linked, name, DateTime.now()), isEmpty);
+    expect(carol.errors, isEmpty);
+    expect(bob.errors, isEmpty);
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
   test('alice closes the place (GPE:1): the trust of both underlays is '
       'declared closed again', () async {
     alice.request(const GAtom('close_place'));

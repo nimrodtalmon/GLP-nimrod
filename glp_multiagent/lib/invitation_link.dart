@@ -33,7 +33,10 @@
 /// its form `form(open_link, [field('Link', text)])`).
 library;
 
+import 'dart:typed_data';
+
 import 'package:flutter/widgets.dart';
+import 'package:glp_runtime/wire/codec.dart' show WireReader;
 
 import 'ui_runtime/bridge.dart';
 import 'ui_runtime/term.dart';
@@ -218,4 +221,32 @@ class InvitationLinks with WidgetsBindingObserver {
     handOver(routeInformation.uri);
     return Future.value(true);
   }
+}
+
+/// The key that signed the link [link], as the runtime's reader of signed terms takes it ('_signature'/2,
+/// glp_runtime body_kernels.dart): the signer's key, a byte string, first in the signed term's bytes; lower-case hex.
+/// Null where [link] is not hex or carries no 32-byte key first.  Read only to name the device the person accepts
+/// with the link ([acceptWithLink]); opening the link verifies its signature as before.
+String? signerOfLink(String link) {
+  final t = link.trim();
+  if (t.length < 66 || t.length.isOdd || !RegExp(r'^[0-9a-fA-F]+$').hasMatch(t)) return null;
+  try {
+    final bytes = Uint8List.fromList([for (var i = 0; i < t.length; i += 2) int.parse(t.substring(i, i + 2), radix: 16)]);
+    final r = WireReader(bytes);
+    final n = r.clen();
+    if (n != 32 || r.offset + n > bytes.length) return null;
+    return [for (final b in bytes.sublist(r.offset, r.offset + n)) b.toRadixString(16).padLeft(2, '0')].join();
+  } on Exception {
+    return null;
+  }
+}
+
+/// What Accept a device does with what the person pasted: a key is accepted; a link (its address or its text) is
+/// accepted by the key that signed it and opened, the two steps of meeting a device without proof in one.  The
+/// key to accept, and the link to open where it was a link.
+({String key, String? link}) acceptWithLink(String pasted) {
+  final uri = Uri.tryParse(pasted.trim());
+  final link = (uri == null ? null : invitationLinkText(uri)) ?? pasted.trim();
+  final signer = signerOfLink(link);
+  return signer == null ? (key: pasted.trim(), link: null) : (key: signer, link: link);
 }

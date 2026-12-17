@@ -79,6 +79,10 @@ UserContent ::= connect(Key)
               ; invite(Constant, Key)
               ; accept_invite(Constant, Key)
               ; decline_invite(Constant, Key)
+              %% offer: GPD:3, Offer, the person offers a friend a mini-app
+              %% installed here, forwarding its program, its module and its
+              %% developer's warranty, over the friend channel.
+              ; offer(Constant, Key)
               ; attestation(Constant, String?)
               %% trust: the person trusts a compiler's key (Section 6.4); the
               %% bundled compiler's, trusted by installing the super-app.
@@ -127,6 +131,11 @@ AgentContent ::= befriend(Key, PendingValue)
                %% the name given, which waits for the person's consent
                %% (core/agent.glp, offer_consent/10; home's card).
                ; invited(Key, Constant)
+               %% GPD:3 at the friend offered: a program a friend forwarded,
+               %% under the name it has at the friend, its module and its
+               %% developer's warranty, which the person may install (GPD:4;
+               %% home's card).
+               ; offered(Key, Constant, Content, String)
                %% A message the person addressed to someone who is not their
                %% friend is not sent, and the agent tells the person so
                %% (Section 5.1).
@@ -233,6 +242,14 @@ FriendContent ::= text(Constant)
                 ; invite(String, String, RootChannel(Opaque))
                 ; join(String, ProgramVersion, Constant, String)
                 ; decline(String)
+                %% GPD:3, Offer: a program forwarded to a friend, under the
+                %% name it has at the sender, its module and its developer's
+                %% warranty.
+                ; program_offer(Constant, Content, String)
+                %% Packages:2, Offer package: a package a program offered
+                %% pins, by its pin name@hash and its bytes as base64 text,
+                %% forwarded before the program.
+                ; package_offer(String, String)
                 ; root(String, ProgramVersion, Constant, String).
 
 %% A program's version and the earliest version of itself it is compatible
@@ -288,6 +305,9 @@ AnchorFriend ::= none ; found(Key).
 %% given before the offer, with the name the mini-app is installed under; and
 %% an end kept for a conversation until its handshake, with that name.
 AppLookup ::= found(Module) ; missing.
+%% A program installed here as it is offered on (GPD:3): its module and its
+%% developer's warranty.
+Holding   ::= holding(Module, String) ; not_held.
 Verdict   ::= ok(Module) ; refused.
 Joined    ::= ok(ProgramVersion, Constant) ; refused.
 Offer     ::= none ; offer(RootChannel(Opaque)).
@@ -334,7 +354,11 @@ Pending      ::= invited(Constant, Key, String, RootChannel(Opaque))
                %% agent: its anchor is only ever compared with an agent at hand.
                ; intro_ok(Key)
                ; intro_via(Key, Key)
-               ; held(GlobalName, Constant).
+               ; held(GlobalName, Constant)
+               %% A package a friend offered (Packages:2), from whom, its pin
+               %% and its text, held until the person trusts the friend as a
+               %% developer (Packages:3).
+               ; package(Key, String, String).
 PendingInv   ::= [] ; [Pending | PendingInv].
 Trust ::= trust(Stream(String), List(Key)).
 Host ::= host(AppList, Kin, PendingInv, Trust).

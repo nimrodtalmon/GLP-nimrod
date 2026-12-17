@@ -119,6 +119,7 @@ void registerStandardBodyKernels(BodyKernelRegistry registry) {
   registry.register('_term_to_string', 2, termToStringKernel);
   registry.register('_hash', 2, hashKernel);
   installPackageCaller(registry, null);
+  installPackageCarrier(registry);
   registry.register('_string_to_term', 2, stringToTermKernel);
 
   // Time operations
@@ -2424,3 +2425,65 @@ String formatTerm(Term term,
   return show(term);
 }
 
+
+
+// ============================================================================
+// PACKAGES FRIEND TO FRIEND — '_package_pins'/2, '_package_text'/2,
+// '_package_take'/3 (GPM, the tech report "GLP Package Manager"; the
+// contract Packages, programs/gce/packages): the packages a program pins,
+// read from its code, carried as text to the friend it is offered to, and
+// installed there.  A proposal beside '_package_call'/4.
+// ============================================================================
+
+/// The device's store of packages as programs carry them: [textOf] gives a
+/// package's bytes as base64 text, by its pin `name@hash`, or the empty
+/// string where the store has none; [take] installs a package from such
+/// text and answers `ok`, `present`, or why it refused it.
+abstract class PackageCarrier {
+  String textOf(String pin);
+  String take(String pin, String text);
+}
+
+/// The carrier of this isolate, set where its package store is connected.
+PackageCarrier? processPackageCarrier;
+
+final RegExp _pinPattern = RegExp(r'[a-z0-9][a-z0-9-]*@[0-9a-f]{64}');
+
+/// The pins `name@hash` named in [bytes], each once, sorted.
+List<String> pinsInBytes(List<int> bytes) {
+  final text = latin1.decode(bytes, allowInvalid: true);
+  return {for (final m in _pinPattern.allMatches(text)) m.group(0)!}.toList()..sort();
+}
+
+void installPackageCarrier(BodyKernelRegistry registry) {
+  registry.register('_package_pins', 2, (rt, args) {
+    const name = "'_package_pins'/2";
+    if (args.length != 2) return kernelAbort('[ABORT] $name: expected 2 arguments, got ${args.length}');
+    final module = _deref(rt, args[0]);
+    if (module is! ModuleTerm) return kernelAbort('[ABORT] $name: first argument is not a module value');
+    final artefact = module.artefact;
+    if (artefact is! Artefact) return kernelAbort('[ABORT] $name: module carries no artefact');
+    final pins = pinsInBytes(artefact.bodyBytes());
+    return bindResult(rt, args[1], _dartListToGlpList(pins), kernel: name);
+  });
+  registry.register('_package_text', 2, (rt, args) {
+    const name = "'_package_text'/2";
+    if (args.length != 2) return kernelAbort('[ABORT] $name: expected 2 arguments, got ${args.length}');
+    final pin = _deref(rt, args[0]);
+    if (pin is! ConstTerm || pin.value is! String) return kernelAbort('[ABORT] $name: the pin is a string');
+    final text = processPackageCarrier?.textOf(pin.value as String) ?? '';
+    return bindResult(rt, args[1], text, kernel: name);
+  });
+  registry.register('_package_take', 3, (rt, args) {
+    const name = "'_package_take'/3";
+    if (args.length != 3) return kernelAbort('[ABORT] $name: expected 3 arguments, got ${args.length}');
+    final pin = _deref(rt, args[0]);
+    final text = _deref(rt, args[1]);
+    if (pin is! ConstTerm || pin.value is! String || text is! ConstTerm || text.value is! String) {
+      return kernelAbort('[ABORT] $name: the pin and the text are strings');
+    }
+    final c = processPackageCarrier;
+    final verdict = c == null ? 'no package store' : c.take(pin.value as String, text.value as String);
+    return bindResult(rt, args[2], verdict, kernel: name);
+  });
+}

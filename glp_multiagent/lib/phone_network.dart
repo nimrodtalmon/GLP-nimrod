@@ -81,6 +81,9 @@ class PhoneNetwork {
       List<Middleware<AppState>> middleware = const []}) async {
     final sodium = await SodiumSumoInit.init();
     final identity = await _identity(persona);
+    // The device's key in its log, as Settings shows it: a test on an emulator, which has no attestation, gives it
+    // to the persons who are to accept it.
+    print('[identity] ${identity.publicKey.map((b) => b.toRadixString(16).padLeft(2, "0")).join()}');
     final attestation = RunningAppAttestation(NativePlatformAttestation(
         verifier: const AttestationVerifier(allowAppAttestDevelopment: true)));
     final layer = GrassrootsNetwork(

@@ -4,6 +4,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:glp_packages/glp_packages.dart';
 
 Color _color(String hex) => Color(0xFF000000 | int.parse(hex.substring(1), radix: 16));
@@ -16,7 +17,12 @@ class DisplayListPainter extends CustomPainter {
 
   /// The offset of the region that scrolls, where there is one ([ScrollOp]).
   final int scroll;
-  DisplayListPainter(this.ops, this.textStyle, {this.scroll = 0});
+
+  /// A tap at a place of the canvas, where the canvas takes taps: each text and button drawn is then a node of the
+  /// semantics tree, labelled by its words and tapped at its centre, so that a screen reader reads the screen and
+  /// acts on it, as a finger does.
+  final void Function(Offset at)? onTap;
+  DisplayListPainter(this.ops, this.textStyle, {this.scroll = 0, this.onTap});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -64,4 +70,44 @@ class DisplayListPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(DisplayListPainter old) => old.ops != ops || old.scroll != scroll;
+
+  @override
+  SemanticsBuilderCallback get semanticsBuilder => (size) {
+        final nodes = <CustomPainterSemantics>[];
+        var dy = 0.0;
+        Rect? window;
+        void add(String label, Rect rect, {bool button = false}) {
+          final r = rect.shift(Offset(0, dy));
+          if (label.trim().isEmpty || (window != null && !window.overlaps(r))) return;
+          final at = r.center;
+          nodes.add(CustomPainterSemantics(
+            key: ValueKey('${nodes.length}:$label'),
+            rect: window == null ? r : r.intersect(window),
+            properties: SemanticsProperties(
+                label: label, textDirection: TextDirection.ltr, button: button, onTap: onTap == null ? null : () => onTap!(at)),
+          ));
+        }
+
+        for (final o in ops) {
+          switch (o) {
+            case ScrollOp(:final x, :final y, :final w, :final h, :final from):
+              window = Rect.fromLTWH(x.toDouble(), y.toDouble(), w.toDouble(), h.toDouble());
+              dy = (y - from - scroll.clamp(0, o.most)).toDouble();
+            case EndOp():
+              window = null;
+              dy = 0;
+            case TextOp(:final x, :final y, :final size, :final text, :final left):
+              final w = text.length * size * 0.55, h = size.toDouble() * 1.2;
+              add(text, Rect.fromLTWH(left ? x.toDouble() : x - w / 2, y - h / 2, w, h));
+            case ButtonOp(:final x, :final y, :final w, :final h, :final label):
+              add(label, Rect.fromLTWH(x.toDouble(), y.toDouble(), w.toDouble(), h.toDouble()), button: true);
+            default:
+              break;
+          }
+        }
+        return nodes;
+      };
+
+  @override
+  bool shouldRebuildSemantics(DisplayListPainter oldDelegate) => shouldRepaint(oldDelegate);
 }
