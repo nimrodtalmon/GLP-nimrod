@@ -78,7 +78,16 @@ class _Person {
 }
 
 void main() {
-  testWidgets('Routing rules: an app opened after Yes to both rules sets up the identity and makes friends with no tap', (tester) async {
+  testWidgets('Routing rules: an app opened after Yes to both rules sets up the identity and makes friends with no tap',
+      (tester) => _play(tester, {'establish': true, 'befriend': true}));
+  testWidgets('Routing rules offered as the app first opens: one question for both, Yes, and nothing more to tap',
+      (tester) => _play(tester, {}));
+}
+
+/// Alice and Bob open Tic-Tac-Toe with the routing rules [start]; where they answered none yet, each is asked both at
+/// once and says Yes.
+Future<void> _play(WidgetTester tester, Map<String, bool> start) async {
+  {
     final programs = programsDir();
     if (_shot != null) await _loadFonts();
     final all = GlobalKey();
@@ -162,7 +171,7 @@ void main() {
                 // Each said Yes before, in another app, to "Do “Set up my identity” for you in each app you open?"
                 // and to "Do “Make friends” for you in each app you open?": her routing rules, which the super-app
                 // keeps and gives every app.
-                rules: ValueNotifier({'establish': true, 'befriend': true}),
+                rules: ValueNotifier({...start}),
                 child: RepaintBoundary(
                   key: p.shot,
                   child: SizedBox.fromSize(size: _phone, child: AgentSurface(agentId: p.name, runtime: p.ui, muteNotices: true)),
@@ -179,6 +188,16 @@ void main() {
     AppScreenModel model(_Person p) => tester.widget<AppScreenView>(on(p, find.byType(AppScreenView))).model;
     expect(model(alice).value['title'], 'Tic-Tac-Toe');
     expect(model(alice).value['back'], isNotNull, reason: 'the start screen goes back to the device');
+    if (start.isEmpty) {
+      for (final p in persons) {
+        final m = model(p);
+        final ask = [...m.blocks].firstWhere((b) => b['t'] == 'ask', orElse: () => const {});
+        expect(ask['text'], 'Do “Set up my identity” and “Make friends” for you, here and in each app you open?');
+        final yes = (ask['answers'] as List).firstWhere((a) => (a as Map)['label'] == 'Yes') as Map;
+        m.does[yes['does']]!();
+        await tester.pumpAndSettle();
+      }
+    }
     await settle();
     for (var k = 0; k < 20 && !(alice.atoms.contains('friend(bob)') && bob.atoms.contains('friend(alice)')); k++) {
       await settle();
@@ -187,5 +206,5 @@ void main() {
     expect(bob.atoms, containsAll(['identity', 'friend(alice)']));
     expect(alice.approvals, isEmpty, reason: 'every question on the way answered by her rule');
     expect(bob.approvals, isEmpty);
-  });
+  }
 }

@@ -1142,6 +1142,41 @@ class _DescribedScreenState extends State<DescribedScreen> {
   /// The acts a routing rule took for the person on this screen: each once, whatever came of it.
   final Set<String> _byRule = {};
 
+  /// The routing rules offered together as the app first opens ([_offerWelcome]): her identity, and the friendship
+  /// with her home friends, where she answered neither yet.  Null where none is offered.
+  List<({String schema, String label})>? _welcome;
+  bool _welcomeOffered = false;
+
+  /// The routing rules offered as an app opens, before she has taken anything in it (GUI paper, Section 2): the acts
+  /// of herself that every other act needs (Establish), with nothing to choose or fill, not yet taken; and, where
+  /// her home has friends, the ways on the start screen to an act taken jointly with a person picked from a list
+  /// (Make friends) whose facts another act requires.  Each only where she has not answered its rule yet; and none
+  /// where her own act is taken already.
+  void _offerWelcome() {
+    if (!mounted || widget.ask == null || widget.rules == null || _welcomeOffered) return;
+    _welcomeOffered = true;
+    final c = c0, starts = widget.ui.screens[widget.ui.start]?.components ?? const <UiComponent>[];
+    final out = <({String schema, String label})>[];
+    for (final comp in starts) {
+      if (comp.kind != 'action' || !c.neededByAll(comp.schema) || _rules.value.containsKey(comp.schema)) continue;
+      final act = c.act(comp);
+      if (act == null) continue;
+      final ways = c.ways(comp, act, null);
+      if (ways.length == 1 && c.fieldsOf(act, ways.first).isEmpty) out.add((schema: comp.schema, label: comp.label));
+    }
+    if (out.isEmpty) return;
+    if (widget.host?.friends?.call().isNotEmpty ?? false) {
+      for (final comp in starts) {
+        if (comp.kind != 'chain' || comp.steps.isEmpty || comp.j['places'] == null || !comp.places.values.any((p) => p.from != null)) continue;
+        final schema = comp.steps.last.schema, adds = widget.ui.effects[schema]?.adds ?? const <String>[];
+        if (adds.isEmpty || _rules.value.containsKey(schema)) continue;
+        final needed = c.declared.any((a) => a.schema != schema && a.pre.any((p) => p.kind == 'req' && adds.contains(p.pred)));
+        if (needed) out.add((schema: schema, label: comp.label));
+      }
+    }
+    setState(() => _welcome = out);
+  }
+
   /// The routing rules applied: each act of one place, herself, that every other act needs (as Establish), offered
   /// on the start screen with nothing to choose or fill, is taken for the person as the app opens where she said Yes
   /// to "Do … for you in each app you open?" ([DescribedScreen.rules]); she is told so, as of any act of hers.  The
@@ -1267,6 +1302,7 @@ class _DescribedScreenState extends State<DescribedScreen> {
     widget.host?.focus?.addListener(_focused);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _focused();
+      _offerWelcome();
       _applyRules();
     });
     // A rule she answers Yes to applies at once.
@@ -1434,6 +1470,8 @@ class _DescribedScreenState extends State<DescribedScreen> {
   /// is taken to the screen its action names.
   void _done(_Asked q) {
     if (!q.quiet) _note('${q.label}: done');
+    // What she took herself is not offered any more as she opened the app; its rule is asked as below.
+    if (_welcome?.any((r) => r.schema == c0.pred(q.req)) ?? false) _welcome = null;
     // The routing rule, offered once, after the last step of what she asked, on the start screen: an act of one
     // place, herself, that every other act needs.
     final c = c0, schema = c.pred(q.req);
@@ -2197,20 +2235,27 @@ class _DescribedScreenState extends State<DescribedScreen> {
         }
       }
     }
-    // The routing rule, asked once, on the start screen.
-    final rule = _rule;
-    if (rule != null && name == ui.start && subject == null) {
+    // The routing rules offered as the app opens, all at once; or the routing rule, asked once; on the start screen.
+    final welcome = _welcome;
+    final rules = welcome != null && welcome.isNotEmpty ? welcome : [if (_rule != null) _rule!];
+    if (rules.isNotEmpty && name == ui.start && subject == null) {
+      final labels = [for (final r in rules) '“${r.label}”'];
+      final question = welcome != null && welcome.isNotEmpty
+          ? 'Do ${labels.length == 1 ? labels.single : '${labels.sublist(0, labels.length - 1).join(', ')} and ${labels.last}'} for you, here and in each app you open?'
+          : 'Do ${labels.single} for you in each app you open?';
+      final no = welcome != null && welcome.isNotEmpty ? 'I will do it myself' : 'No';
       void answer(bool yes) => setState(() {
-            _rules.value = {..._rules.value, rule.schema: yes};
+            _rules.value = {..._rules.value, for (final r in rules) r.schema: yes};
             _rule = null;
+            _welcome = null;
           });
       m?.blocks.insert(0, {
         't': 'ask',
-        'text': 'Do “${rule.label}” for you in each app you open?',
+        'text': question,
         'lines': const <String>[],
         'answers': [
           {'label': 'Yes', 'does': m.pick(() => answer(true))},
-          {'label': 'No', 'does': m.pick(() => answer(false))},
+          {'label': no, 'does': m.pick(() => answer(false))},
         ],
         'answered': '',
       });
@@ -2222,12 +2267,11 @@ class _DescribedScreenState extends State<DescribedScreen> {
             padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
             decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.grey.shade300)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Do “${rule.label}” for you in each app you open?'),
+              Text(question),
               const SizedBox(height: 8),
-              Row(children: [
+              Wrap(spacing: 8, children: [
                 FilledButton(key: describedKey('rule:yes'), onPressed: () => answer(true), child: const Text('Yes')),
-                const SizedBox(width: 8),
-                TextButton(key: describedKey('rule:no'), onPressed: () => answer(false), child: const Text('No')),
+                TextButton(key: describedKey('rule:no'), onPressed: () => answer(false), child: Text(no)),
               ]),
             ]),
           ));
