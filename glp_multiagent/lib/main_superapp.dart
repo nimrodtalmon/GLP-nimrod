@@ -382,7 +382,8 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
             builder: (ctx) => describedScreen(
                 _described[a.title], _pictures, AgentSurface(agentId: host.agentId, runtime: a.screen),
                 host: DescribedHost(exit: ShellBack.of(ctx), drawer: AppDrawer(standard, colourStyle(_settings?.colour ?? 'night'))),
-                where: [a.title]));
+                where: [a.title],
+                rules: _settings?.rules));
       },
       onPick: (pick) {
         _pick(host, pick);

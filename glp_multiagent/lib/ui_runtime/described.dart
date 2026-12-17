@@ -1138,15 +1138,16 @@ class _DescribedScreenState extends State<DescribedScreen> {
   final Set<String> _byRule = {};
 
   /// The routing rules applied: each act of one place, herself, that every other act needs (as Establish), offered
-  /// on the start screen with nothing to choose or fill, is taken for the person as the app opens, unless she said No
-  /// to it ([DescribedScreen.rules]); she is told so, as of any act of hers.
+  /// on the start screen with nothing to choose or fill, is taken for the person as the app opens where she said Yes
+  /// to "Do … for you in each app you open?" ([DescribedScreen.rules]); she is told so, as of any act of hers.  The
+  /// app takes no act for her that she did not choose so.
   void _applyRules() {
     if (!mounted || widget.ask == null) return;
     final c = c0;
     for (final comp in widget.ui.screens[widget.ui.start]?.components ?? const <UiComponent>[]) {
       if (comp.kind != 'action') continue;
       final schema = comp.schema;
-      if (_rules.value[schema] == false || _byRule.contains(schema) || !c.neededByAll(schema)) continue;
+      if (_rules.value[schema] != true || _byRule.contains(schema) || !c.neededByAll(schema)) continue;
       if (_asked.any((q) => c.pred(q.req) == schema)) continue;
       final act = c.act(comp);
       if (act == null) continue;

@@ -162,6 +162,9 @@ void main() {
                 pictures: pictures,
                 host: DescribedHost(exit: () {}, drawer: AppDrawer(standard, style)),
                 where: const ['Tic-Tac-Toe'],
+                // Each said Yes before, in another app, to "Do “Set up my identity” for you in each app you open?":
+                // her routing rule, which the super-app keeps and gives every app.
+                rules: ValueNotifier({'establish': true}),
                 child: RepaintBoundary(
                   key: p.shot,
                   child: SizedBox.fromSize(size: _phone, child: AgentSurface(agentId: p.name, runtime: p.ui, muteNotices: true)),
@@ -209,8 +212,8 @@ void main() {
 
     expect(model(alice).value['title'], 'Tic-Tac-Toe');
     expect(model(alice).value['back'], isNotNull, reason: 'the start screen goes back to the device');
-    // Each one's identity is set up as the app opens: an act of herself alone that every other act needs, taken for
-    // her by the routing rule (described.dart, _applyRules), unless she turned it off.
+    // Each one's identity is set up as the app opens, by her routing rule (described.dart, _applyRules): the act of
+    // herself alone that every other act needs, which she chose to have done for her in each app.
     await settle();
     expect(alice.atoms, contains('identity'));
     expect(bob.atoms, contains('identity'));
