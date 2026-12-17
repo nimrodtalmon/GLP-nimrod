@@ -313,6 +313,8 @@ void main() {
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
 
+    // As the app opens, the routing rule is offered at once, her home having no friends: her identity alone.
+    expect(t.texts(alice), contains('Do “Set up my identity” for you, here and in each app you open?'));
     // The first step, from the hint; then the routing rule is asked once, Establish being what every other act needs.
     await t.tap(alice, t.on(alice, find.byKey(describedKey('act:establish'))));
     expect(alice.atoms, contains('identity'));

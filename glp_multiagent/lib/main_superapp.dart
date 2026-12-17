@@ -32,6 +32,7 @@
 /// `main_superapp_ui.dart`.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -185,6 +186,7 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
 
   @override
   void dispose() {
+    _joining?.cancel();
     _background?.dispose();
     _host?.dispose();
     _net?.dispose();
@@ -227,6 +229,9 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
         _storeDir = glp.storeDir;
         _settings = ShellSettings(File('${(await getApplicationSupportDirectory()).path}/shell.json'));
         _standard = _pictures?.of(_settings!.layout) ?? _pictures?.of('standard-ui');
+        if (_settings!.linked.isNotEmpty) {
+          _watchJoining();
+        }
         _looks = Looks.readSync(glp.rootSelfGlp);
         final about = File('${File(glp.rootSelfGlp).parent.path}/gce/ui/about.txt');
         if (about.existsSync()) _about = about.readAsLinesSync();
@@ -282,6 +287,7 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
         // on the screen (invitation_link.dart).
         widget.links?.deliver(host.ui.bridge);
         _tellNotices(host);
+        _answerByLink(host);
         if (mounted) setState(() {});
         _screenChanged();
       };
@@ -369,7 +375,11 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
             layouts: themes,
             layout: st?.layout ?? 'standard-ui',
             colour: st?.colour ?? 'night',
-            vouched: st?.vouched ?? const []);
+            vouched: st?.vouched ?? const [],
+            joining: st == null
+                ? const []
+                : joiningOf(host.ui, st.linked, (k) => st.names[k] ?? (k.length > 12 ? '${k.substring(0, 8)}…' : k),
+                    DateTime.now()));
       },
       style: colourStyle(_settings?.colour ?? 'night'),
       slot: (i) {
@@ -474,7 +484,19 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
               st.save();
             }
             requestOf(host.ui, GStruct('open_link', [GString(a.link!)]));
-            return _tell('Accepted ${a.key.substring(0, 8)}… and opening its link.');
+            // Accepted by its link, to be her friend: Home shows where it stands until it is, and its questions on
+            // the way are answered by this choice of hers.
+            if (st != null) {
+              st.linked[a.key] = DateTime.now().millisecondsSinceEpoch;
+              st.links[a.key] = a.link!;
+              st.save();
+              if (mounted) setState(() {});
+              final t = await _ask('Name it', st.names[a.key] ?? '', hint: 'Chess bot');
+              if (t != null && t.isNotEmpty) st.names[a.key] = t;
+              st.save();
+              _watchJoining();
+            }
+            return;
           }
         }
         if (req == 'open_link') {
@@ -502,6 +524,14 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
               'Accepted ${got[0].length > 12 ? '${got[0].substring(0, 8)}…' : got[0]}. You can now meet it, by its link.');
         } else {
           _tell('Sent.');
+        }
+      case 'retry':
+        // Try again to reach a device she accepted by its link: its link opened again, and the wait begun again.
+        final link = st?.links[rest];
+        if (st != null && link != null && requestOf(host.ui, GStruct('open_link', [GString(link)]))) {
+          st.linked[rest] = DateTime.now().millisecondsSinceEpoch;
+          st.save();
+          _watchJoining();
         }
       case 'layout':
         if (st != null && _pictures?.of(rest) != null) {
@@ -563,6 +593,34 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
     }
   }
 
+  /// Her friend request from a device she accepted by its link, and Befriend on it nearby: answered by that choice.
+  final Set<String> _answered = {};
+  void _answerByLink(SuperAppHost host) {
+    final st = _settings;
+    if (st == null || st.linked.isEmpty) return;
+    for (final (id, a) in answeredByLink(host.ui, st.linked.keys.toSet())) {
+      if (_answered.add('$id $a')) answerOf(host.ui, id, a);
+    }
+    // A device become her friend is no longer waited for.
+    final friends = connectedOf(host.ui).toSet();
+    if (st.linked.keys.any(friends.contains)) {
+      st.linked.removeWhere((k, _) => friends.contains(k));
+      st.save();
+    }
+  }
+
+  /// Home redrawn while a device she accepted by its link is waited for, so that she sees when it cannot be reached.
+  Timer? _joining;
+  void _watchJoining() {
+    _joining ??= Timer.periodic(const Duration(seconds: 5), (t) {
+      if (_settings?.linked.isEmpty ?? true) {
+        t.cancel();
+        _joining = null;
+      }
+      if (mounted) setState(() {});
+    });
+  }
+
   /// The fields [labels] the person types, or null where she cancels.
   Future<List<String>?> _askAll(List<String> labels) {
     final cs = [for (final _ in labels) TextEditingController()];
@@ -583,13 +641,17 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
   }
 
   /// A name the person types, or null where she cancels.
-  Future<String?> _ask(String title, String now) {
+  Future<String?> _ask(String title, String now, {String? hint}) {
     final c = TextEditingController(text: now);
     return showDialog<String>(
         context: context,
         builder: (ctx) => AlertDialog(
               title: Text(title),
-              content: TextField(controller: c, autofocus: true, textCapitalization: TextCapitalization.words),
+              content: TextField(
+                  controller: c,
+                  autofocus: true,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: InputDecoration(hintText: hint)),
               actions: [
                 TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
                 TextButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('Save')),

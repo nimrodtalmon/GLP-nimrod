@@ -170,7 +170,7 @@ String? noticeText(String f, List<GTerm> xs, String Function(GTerm key) name) =>
       ('rejected', _) => 'A request of yours was refused.',
       ('not_a_friend', 1) => '${name(xs.single)} is not your friend, so nothing was sent.',
       ('unfriended', 1) => '${name(xs.single)} ended the friendship.',
-      ('known', 1) => 'You and ${name(xs.single)} now know each other. Befriend them in Add someone.',
+      ('known', 1) => 'You and ${name(xs.single)} now know each other.',
       ('connected', 1) => 'You and ${name(xs.single)} are friends now.',
       _ => null,
     };
@@ -217,6 +217,11 @@ class ShellSettings {
   final Map<String, String> names = {};
   final List<String> vouched = [];
 
+  /// The devices she accepted by their link, to befriend them: when she accepted each (milliseconds since 1970),
+  /// and the link, opened again when she asks to try again.
+  final Map<String, int> linked = {};
+  final Map<String, String> links = {};
+
   /// Her routing rules, by the act's schema: Yes or No, as she answered once; kept here and given every app.
   final ValueNotifier<Map<String, bool>> rules = ValueNotifier(<String, bool>{});
   ShellSettings(this.file) {
@@ -236,6 +241,8 @@ class ShellSettings {
       colour = j['colour'] as String? ?? colour;
       names.addAll((j['names'] as Map<String, dynamic>? ?? const {}).cast<String, String>());
       vouched.addAll((j['vouched'] as List<dynamic>? ?? const []).cast<String>());
+      linked.addAll((j['linked'] as Map<String, dynamic>? ?? const {}).cast<String, int>());
+      links.addAll((j['links'] as Map<String, dynamic>? ?? const {}).cast<String, String>());
       rules.value = (j['rules'] as Map<String, dynamic>? ?? const {}).cast<String, bool>();
     } catch (_) {}
     rules.addListener(save);
@@ -243,7 +250,7 @@ class ShellSettings {
   void save() {
     try {
       file.parent.createSync(recursive: true);
-      file.writeAsStringSync(jsonEncode({'me': me, 'layout': layout, 'colour': colour, 'names': names, 'vouched': vouched, 'rules': rules.value}));
+      file.writeAsStringSync(jsonEncode({'me': me, 'layout': layout, 'colour': colour, 'names': names, 'vouched': vouched, 'linked': linked, 'links': links, 'rules': rules.value}));
     } catch (_) {}
   }
 }
@@ -274,6 +281,58 @@ class ShellSettings {
   return (pkgs, themes);
 }
 
+/// How long the app waits to hear from a device she accepted by its link before it tells her that it cannot be
+/// reached from her network.
+const Duration reachWithin = Duration(seconds: 40);
+
+/// The devices she accepted by their link and is not yet friends with, each with where it stands, for Home: not
+/// heard from yet (`reaching`), not heard from within [reachWithin] (`unreachable`, which she may try again), or
+/// heard from, the friendship on its way (`befriending`): it told her it knows her, asks her, or is nearby.
+List<Map<String, Object>> joiningOf(UiRuntime home, Map<String, int> linked, String Function(String key) name, DateTime now) {
+  final friends = connectedOf(home).toSet();
+  final heard = <String>{};
+  final v = home.bridge.construct(0)?.view;
+  if (v is GList) {
+    for (final m in v.items) {
+      final args = ctorArgs(m).$2;
+      if (args.length < 3) continue;
+      final (f, xs) = ctorArgs(args[2]);
+      if ((f == 'known' || f == 'acquaint' || f == 'befriend') && xs.length == 1) heard.add(displayText(xs.single));
+    }
+  }
+  for (final c in home.bridge.constructs) {
+    if (c.id == 0 || questionIn(c.view) == null) continue;
+    final (f, xs) = ctorArgs(c.view);
+    if ((f == 'from' || f == 'nearby') && xs.isNotEmpty) heard.add(displayText(xs[0]));
+  }
+  return [
+    for (final MapEntry(:key, :value) in linked.entries)
+      if (!friends.contains(key))
+        if (heard.contains(key))
+          {'id': key, 'name': name(key), 'state': 'befriending', 'line': 'Found it. Making friends…'}
+        else if (now.difference(DateTime.fromMillisecondsSinceEpoch(value)) < reachWithin)
+          {'id': key, 'name': name(key), 'state': 'reaching', 'line': 'Reaching it…'}
+        else
+          {
+            'id': key,
+            'name': name(key),
+            'state': 'unreachable',
+            'line': "Can't reach it from this network. Try mobile data, then Try again."
+          }
+  ];
+}
+
+/// The questions on Home that the person answered already by accepting a device by its link: its friend request
+/// and Befriend on it nearby, each the construct and her answer.
+List<(int, String)> answeredByLink(UiRuntime home, Set<String> linked) => [
+      for (final c in home.bridge.constructs)
+        if (c.id != 0 && questionIn(c.view) != null)
+          if (ctorArgs(c.view) case ('from', [final k, ...]) when linked.contains(displayText(k)))
+            (c.id, 'yes')
+          else if (ctorArgs(c.view) case ('nearby', [final k, ...]) when linked.contains(displayText(k)))
+            (c.id, 'befriend')
+    ];
+
 /// The person's world, the value the standard UI package draws the shell from.
 String shellWorld(String me, UiRuntime home, List<ShellApp> apps,
     {String Function(String key)? nameOf,
@@ -284,6 +343,7 @@ String shellWorld(String me, UiRuntime home, List<ShellApp> apps,
     String layout = '',
     String colour = 'light',
     List<String> vouched = const [],
+    List<Map<String, Object>> joining = const [],
     List<Map<String, Object>> packages = const [],
     List<Map<String, Object>> catalog = const []}) {
   String name(String k) => nameOf?.call(k) ?? (k.length > 12 ? '${k.substring(0, 8)}…' : k);
@@ -320,7 +380,7 @@ String shellWorld(String me, UiRuntime home, List<ShellApp> apps,
           },
         }
     ],
-    'home': {...asked, 'waiting': (asked['asks'] as List).length + (asked['nearby'] as List).length},
+    'home': {...asked, 'joining': joining, 'waiting': (asked['asks'] as List).length + (asked['nearby'] as List).length},
     if (about.isNotEmpty) 'about': about,
   });
 }
