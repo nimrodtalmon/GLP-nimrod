@@ -185,10 +185,9 @@ void main() {
           matching: find.byWidgetPredicate((w) => w is ElevatedButton && w.child is Text && (w.child! as Text).data == 'yes'))));
     }
 
-    // Each one's identity is set up as the screens open, by the routing rule (described.dart, _applyRules): an act
-    // of herself alone that every other act needs.
-    await tester.pumpAndSettle();
-    await settle();
+    // Each establishes an identity, from the start screen.
+    await tap(alice, on(alice, find.byKey(describedKey('act:establish'))));
+    await tap(bob, on(bob, find.byKey(describedKey('act:establish'))));
     expect(alice.atoms, containsAll(['identity', 'person']));
     expect(on(alice, find.byKey(describedKey('act:establish'))), findsNothing);
     await snap('established');

@@ -207,7 +207,8 @@ String colourStyle(String c) =>
 /// What the person set on this phone alone, which no one else sees and the agent does not read: the name she
 /// sees for herself, the names she gave the persons she knows, the layout (a UI package that draws the app's
 /// screens), the colours (a line of the UI style), and the devices she accepted without proof, as she asked
-/// (the agent keeps the acceptance itself).  Kept in a file of the app's own directory.
+/// (the agent keeps the acceptance itself), and her routing rules, her answers to "Do … for you in each app you
+/// open?" (described.dart, DescribedScreen.rules).  Kept in a file of the app's own directory.
 class ShellSettings {
   final File file;
   String me = 'Me';
@@ -215,6 +216,9 @@ class ShellSettings {
   String colour = 'night';
   final Map<String, String> names = {};
   final List<String> vouched = [];
+
+  /// Her routing rules, by the act's schema: Yes or No, as she answered once; kept here and given every app.
+  final ValueNotifier<Map<String, bool>> rules = ValueNotifier(<String, bool>{});
   ShellSettings(this.file) {
     try {
       final j = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
@@ -232,12 +236,14 @@ class ShellSettings {
       colour = j['colour'] as String? ?? colour;
       names.addAll((j['names'] as Map<String, dynamic>? ?? const {}).cast<String, String>());
       vouched.addAll((j['vouched'] as List<dynamic>? ?? const []).cast<String>());
+      rules.value = (j['rules'] as Map<String, dynamic>? ?? const {}).cast<String, bool>();
     } catch (_) {}
+    rules.addListener(save);
   }
   void save() {
     try {
       file.parent.createSync(recursive: true);
-      file.writeAsStringSync(jsonEncode({'me': me, 'layout': layout, 'colour': colour, 'names': names, 'vouched': vouched}));
+      file.writeAsStringSync(jsonEncode({'me': me, 'layout': layout, 'colour': colour, 'names': names, 'vouched': vouched, 'rules': rules.value}));
     } catch (_) {}
   }
 }

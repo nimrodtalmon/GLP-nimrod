@@ -42,9 +42,10 @@ Map<String, UiDescription> describedApps(String rootSelfGlp) {
 }
 
 /// A mini-app's [surface] drawn from its description [ui], with the device's UI packages, where it has one.
+/// [rules], the person's routing rules where the host keeps them, are given every app alike.
 Widget describedScreen(UiDescription? ui, Pictures? pictures, Widget surface,
-        {DescribedHost? host, List<String> where = const []}) =>
-    ui == null ? surface : DescribedUi(ui: ui, pictures: pictures, host: host, where: where, child: surface);
+        {DescribedHost? host, List<String> where = const [], ValueNotifier<Map<String, bool>>? rules}) =>
+    ui == null ? surface : DescribedUi(ui: ui, pictures: pictures, host: host, where: where, rules: rules, child: surface);
 
 /// How a mini-app's screen is drawn: its surface, which a host may wrap, as with a description of
 /// its screens; by default the surface as it is.
