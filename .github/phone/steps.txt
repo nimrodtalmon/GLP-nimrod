@@ -25,6 +25,8 @@ reach
 tapt 10 =Home
 wait 2
 shot home1
+answer 60 - | =Yes
+shot home2
 tapt 10 =People
 require 240 =Chess bot
 shot people
