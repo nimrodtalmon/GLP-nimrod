@@ -381,7 +381,10 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
         return Builder(
             builder: (ctx) => describedScreen(
                 _described[a.title], _pictures, AgentSurface(agentId: host.agentId, runtime: a.screen),
-                host: DescribedHost(exit: ShellBack.of(ctx), drawer: AppDrawer(standard, colourStyle(_settings?.colour ?? 'night'))),
+                host: DescribedHost(
+                    exit: ShellBack.of(ctx),
+                    drawer: AppDrawer(standard, colourStyle(_settings?.colour ?? 'night')),
+                    friends: () => connectedOf(host.ui)),
                 where: [a.title],
                 rules: _settings?.rules));
       },
