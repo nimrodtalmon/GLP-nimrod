@@ -170,7 +170,7 @@ String? noticeText(String f, List<GTerm> xs, String Function(GTerm key) name) =>
       ('rejected', _) => 'A request of yours was refused.',
       ('not_a_friend', 1) => '${name(xs.single)} is not your friend, so nothing was sent.',
       ('unfriended', 1) => '${name(xs.single)} ended the friendship.',
-      ('known', 1) => 'You and ${name(xs.single)} now know each other. Befriend them in Add someone.',
+      ('known', 1) => 'You and ${name(xs.single)} now know each other. Befriend them on Home.',
       ('connected', 1) => 'You and ${name(xs.single)} are friends now.',
       _ => null,
     };
