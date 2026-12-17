@@ -5,34 +5,23 @@ tap 540 1428
 wait 12
 mykey
 bot cloud
-tap 969 2250
-wait 3
-tap 933 1944
-wait 3
-paste botkey.txt
-wait 2
-tap 828 915
-wait 3
-shot accepted
 waitaccept
 newbot cloud
-tap 321 2250
-wait 3
-tap 300 390
-wait 3
-tap 957 1347
+tapt 10 =Settings
 wait 2
+tapt 10 =Accept a device
+wait 3
 paste botlink.txt
 wait 2
 shot linktyped
-tap 828 915
+tapt 10 =Send
 wait 3
 shot linksent
 reach
 wait 10
 tapt 10 =Home
 shot home1
-answer 300 - | =Befriend | =Yes | =yes | =Accept | request
+answer 240 - | =Befriend | =Yes | =yes | =Accept
 shot home2
 tapt 10 =People
 wait 3
@@ -41,18 +30,9 @@ wait 4
 shot bot
 tapt 10 =Chess
 wait 15
-shot invited
-tapt 10 =Contracts
-wait 4
-shot contracts
-require 20 =Chess
-tapt 10 =Chess
-wait 6
-shot chesscontract
-tapt 10 =Chess
-wait 12
 shot chessapp
-answer 900 Game | =Set up my identity | =Yes | =yes | =Accept | =Befriend | =@row | Scrim | =@bot… | =Make friends | =‹
+require 20 =Make friends
+answer 900 Game | =Yes | =yes | =Accept | =Befriend | =@row | Scrim | =@bot… | =Make friends | =‹
 shot started
 tapt 10 Game
 wait 8
