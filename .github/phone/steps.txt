@@ -16,25 +16,27 @@ wait 2
 shot linktyped
 tapt 10 =Send
 wait 3
-shot linksent
+text Chess bot
+wait 1
+shot naming
+tapt 10 =Save
+wait 2
 reach
-wait 5
 tapt 10 =Home
-wait 3
-tapt 10 =Home
+wait 2
 shot home1
-answer 240 - | =Befriend | =Yes | =yes
-shot home2
 tapt 10 =People
-wait 3
-tapt 10 @bot
+require 240 =Chess bot
+shot people
+tapt 10 =Chess bot
 wait 4
 shot bot
 tapt 10 =Chess
 wait 15
 shot chessapp
-require 20 =Set up my identity
-answer 900 Game | =Set up my identity | =Yes | =yes | =Accept | =Befriend | =@row | Scrim | =@bot… | =Make friends | =‹
+require 30 =Yes
+shot welcome
+answer 900 Game | =Yes | =yes | =Accept
 shot started
 tapt 10 Game
 wait 8
