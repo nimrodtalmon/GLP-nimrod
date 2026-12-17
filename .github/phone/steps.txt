@@ -18,10 +18,13 @@ tapt 10 =Send
 wait 3
 shot linksent
 reach
-wait 10
+key 111
+wait 5
+tapt 10 =Home
+wait 3
 tapt 10 =Home
 shot home1
-answer 240 - | =Befriend | =Yes | =yes | =Accept
+answer 240 - | =Befriend | =Yes | =yes
 shot home2
 tapt 10 =People
 wait 3
