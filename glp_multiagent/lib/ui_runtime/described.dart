@@ -1175,6 +1175,16 @@ class _DescribedScreenState extends State<DescribedScreen> {
     return null;
   }
 
+  /// The way whose last act adds facts of the predicate [pred] (Make friends, whose Befriend adds friend).
+  UiComponent? _wayAdding(String pred) {
+    for (final comp in widget.ui.screens[widget.ui.start]?.components ?? const <UiComponent>[]) {
+      if (comp.kind == 'chain' && comp.steps.isNotEmpty && (widget.ui.effects[comp.steps.last.schema]?.adds ?? const []).contains(pred)) {
+        return comp;
+      }
+    }
+    return null;
+  }
+
   /// The routing rules for acts she takes jointly (GUI paper, Section 2: "She may do the same for an act she takes
   /// jointly with another person, such as becoming friends: in each app she opens, the script takes it, or the
   /// first step of the way to it, with each person she took it with in her app's home, and answers yes to their
@@ -1202,7 +1212,8 @@ class _DescribedScreenState extends State<DescribedScreen> {
       // Her own steps: for each friend from home, the first step of the way not yet taken with them.
       for (final p in home.values) {
         if (c.same(p, s.me) || _byRule.contains('$schema|${c.key(p)}')) continue;
-        if (s.atoms.any((a) => c.pred(a) == schema && c.args(a).any((x) => c.same(x, p)))) continue;
+        final adds = widget.ui.effects[schema]?.adds ?? const <String>[];
+        if (s.atoms.any((a) => adds.contains(c.pred(a)) && c.args(a).any((x) => c.same(x, p)))) continue;
         if (_asked.isNotEmpty) break;
         for (var k = 0; k < steps.length; k++) {
           final step = steps[k], act = c.act(step);
@@ -1240,6 +1251,9 @@ class _DescribedScreenState extends State<DescribedScreen> {
   /// The questions a routing rule answered, by what they are about: each once.
   final Set<String> _answeredByRule = {};
 
+  /// The facts she held when the screen opened ([_observe], the joint rule offered for a fact taken here).
+  final Set<String> _heldAtStart = {};
+
   /// The lists the UI style tells of, on the screens about the person herself.
   Iterable<UiComponent> get _toldLists => [
         for (final sc in [widget.ui.start, ...widget.ui.landmarks])
@@ -1264,6 +1278,7 @@ class _DescribedScreenState extends State<DescribedScreen> {
     for (final n in s.notices) {
       _toldRefusals.add('${formatTerm(n.part)}|${formatTerm(n.by)}');
     }
+    _heldAtStart.addAll([for (final a in s.atoms) formatTerm(a)]);
     for (final l in _toldLists) {
       _known[l.j['title'] as String] = {for (final x in c0.items(l, null)) formatTerm(x)};
     }
@@ -1359,6 +1374,19 @@ class _DescribedScreenState extends State<DescribedScreen> {
       _note(n.sentence(s.me), bad: true);
     }
     final now = {for (final a in s.atoms) c.key(a)};
+    // The joint routing rule, offered once the first time she holds the act of a start-screen way (a friendship),
+    // whether she asked for it or said yes to it: she took it herself either way.
+    if (_rule == null) {
+      for (final a in s.atoms) {
+        if (_heldAtStart.contains(c.key(a))) continue;
+        final way = _wayAdding(c.pred(a));
+        if (way == null) continue;
+        final schema = way.steps.last.schema;
+        if (_rules.value.containsKey(schema) || _byRule.any((k) => k.startsWith('$schema|'))) continue;
+        _rule = (schema: schema, label: way.label);
+        break;
+      }
+    }
     var own = false;
     for (final q in [..._asked]) {
       if (s.pending.any((p) => c.namesRequest(p, q.req))) {
@@ -1413,12 +1441,7 @@ class _DescribedScreenState extends State<DescribedScreen> {
         !_byRule.contains(schema) && c.neededByAll(schema)) {
       _rule = (schema: schema, label: q.ruleLabel);
     }
-    // And the joint one: after she takes herself the last act of the start screen's way to it (Make friends), once.
-    final way = _wayTo(schema);
-    if (q.rest.isEmpty && way != null && !_rules.value.containsKey(schema) && _rule == null &&
-        !_byRule.any((k) => k.startsWith('$schema|'))) {
-      _rule = (schema: schema, label: way.label);
-    }
+
     // The next step is asked after this frame: asking writes to the agent, which draws again.
     if (q.rest.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {

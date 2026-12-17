@@ -212,6 +212,7 @@ void main() {
     await pick(bob, 'Set up my identity');
     // Asked once, after she took it: whether to have it done for her in each app she opens (her routing rule).
     expect(model(alice).json(), contains('for you in each app you open?'));
+    await pick(alice, 'Yes');
     await pick(alice, 'Add a contact (no friendship)');
     await tester.enterText(find.byKey(describedKey('field:2')), 'bob');
     await tester.pumpAndSettle();
@@ -226,6 +227,16 @@ void main() {
     await pick(alice, 'Befriend');
     await yes(bob);
     expect(alice.atoms, contains('friend(bob)'));
+    // The first friendship in the app, and her identity rule answered: asked once whether to have Make friends done
+    // for her in each app she opens (the joint routing rule); and Bob, who said yes to it, is asked too.
+    final m = model(alice);
+    m.does[m.value['back'] as String]!();
+    await tester.pumpAndSettle();
+    await settle();
+    expect(model(alice).json(), contains('Do “Make friends” for you in each app you open?'));
+    expect(model(bob).json(), contains('for you in each app you open?'));
+    await pick(alice, 'No');
+    await pick(alice, 'Bob');
     await pick(alice, 'New game');
     if (_shot != null) {
       final b = whole.currentContext!.findRenderObject()! as RenderRepaintBoundary;
