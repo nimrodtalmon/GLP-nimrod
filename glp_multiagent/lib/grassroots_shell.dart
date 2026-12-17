@@ -96,7 +96,8 @@ bool answerOf(UiRuntime home, int id, String value) {
 /// the approvals, each with its words and its answers; `nearby`, the persons nearby whom she may befriend;
 /// `introduce`, the two friends she may introduce; and `link`, the last invitation link made, as an address
 /// (GNA, Section 6).
-Map<String, Object> homeAsks(UiRuntime home, String Function(String key) name, {String? linkHost}) {
+Map<String, Object> homeAsks(UiRuntime home, String Function(String key) name,
+    {String? linkHost, String Function(String app)? title}) {
   String key(GTerm t) => displayText(t);
   final asks = <Map<String, Object>>[], nearby = <Map<String, Object>>[], introduce = <Map<String, Object>>[];
   for (final c in home.bridge.constructs) {
@@ -105,6 +106,11 @@ Map<String, Object> homeAsks(UiRuntime home, String Function(String key) name, {
     if (f == 'from' && xs.isNotEmpty) {
       final k = key(xs[0]);
       asks.add({'cid': '${c.id}', 'who': k, 'name': name(k), 'text': '${name(k)} wants to be your friend.', 'answers': ['yes', 'no']});
+    } else if (f == 'approval' && xs.length >= 2 && ctorArgs(xs[0]).$1 == 'offered' && ctorArgs(xs[0]).$2.length == 2) {
+      // A friend's offer of an app (GPD:3), in a few plain words: who gives what, and whom she trusts by taking it.
+      final (_, ys) = ctorArgs(xs[0]);
+      final k = key(ys[0]), t = title?.call(displayText(ys[1])) ?? displayText(ys[1]);
+      asks.add({'cid': '${c.id}', 'who': k, 'name': name(k), 'text': '${name(k)} gives you $t. Install it? You trust them as its maker.', 'answers': ['yes', 'no']});
     } else if (f == 'approval' && xs.length >= 2 && xs[1] is GList) {
       var who = '';
       final words = StringBuffer();
@@ -336,6 +342,7 @@ List<(int, String)> answeredByLink(UiRuntime home, Set<String> linked) => [
 /// The person's world, the value the standard UI package draws the shell from.
 String shellWorld(String me, UiRuntime home, List<ShellApp> apps,
     {String Function(String key)? nameOf,
+    String Function(String app)? titleOf,
     List<String> about = const [],
     String key = '',
     String? linkHost,
@@ -347,7 +354,7 @@ String shellWorld(String me, UiRuntime home, List<ShellApp> apps,
     List<Map<String, Object>> packages = const [],
     List<Map<String, Object>> catalog = const []}) {
   String name(String k) => nameOf?.call(k) ?? (k.length > 12 ? '${k.substring(0, 8)}…' : k);
-  final asked = homeAsks(home, name, linkHost: linkHost);
+  final asked = homeAsks(home, name, linkHost: linkHost, title: (a) => [for (final x in apps) if (x.name == a) x.title].firstOrNull ?? titleOf?.call(a) ?? a);
   return jsonEncode({
     'key': key,
     'layouts': layouts,
