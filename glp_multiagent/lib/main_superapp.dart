@@ -743,7 +743,10 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
     final (theme, back) = _colours;
     return Theme(
       data: theme,
-      child: SaveOnBack(
+      // The platform's clock and signs at the top, light on a dark colour and dark on a light one.
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: theme.brightness == Brightness.dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+        child: SaveOnBack(
         save: host?.save,
         child: Scaffold(
         backgroundColor: back,
@@ -770,6 +773,7 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
                   ],
                 ),
         ),
+      ),
       ),
       ),
     );

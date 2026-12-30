@@ -73,4 +73,4 @@ Three things that bite:
 
 ## Sending changes
 
-Work on a branch off `grassroots-app`, and open a pull request to `grassroots-app` on this fork. A fault or a fix in `networking/`, or in anything else Udi's repository has, goes to `EShapiro2/GLP` as `CONTRIBUTING.md` says, and comes here with the next merge of its `main`.
+Work on a branch off `grassroots-app`, of this fork or of your own, and open a pull request to `grassroots-app` here. A fault or a fix in `networking/`, or in anything else Udi's repository has, goes to `EShapiro2/GLP` as `CONTRIBUTING.md` says, and comes here with the next merge of its `main`.
