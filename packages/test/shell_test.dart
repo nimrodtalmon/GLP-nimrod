@@ -14,8 +14,8 @@ final world = jsonEncode({
   'kind': 'shell',
   'me': 'Alice',
   'people': [
-    {'id': 'bob', 'name': 'Bob', 'waiting': 0},
-    {'id': 'dana', 'name': 'Dana', 'waiting': 0},
+    {'id': 'bob', 'name': 'Bob', 'waiting': 0, 'line': 'Connected · Bluetooth', 'on': true},
+    {'id': 'dana', 'name': 'Dana', 'waiting': 0, 'line': 'Not connected now', 'on': false},
   ],
   'contracts': [
     {'id': 'groups', 'name': 'Groups', 'icon': '💬', 'waiting': 0, 'line': ''},
@@ -54,6 +54,15 @@ final world = jsonEncode({
     {'name': 'chess', 'title': 'Chess', 'line': 'Play chess with a friend', 'icon': '♟', 'installed': true},
     {'name': 'coins', 'title': 'Coins', 'line': 'Your own coins', 'icon': '🪙', 'installed': false},
   ],
+  'net': {
+    'line': 'Bluetooth, Internet',
+    'place': 'closed',
+    'ways': [
+      {'title': 'Bluetooth', 'icon': 'ᛒ', 'line': 'On', 'on': true},
+      {'title': 'Local network', 'icon': '≋', 'line': 'Not on a local network', 'on': false},
+      {'title': 'Internet', 'icon': '◎', 'line': 'On; the meeting server answers', 'on': true},
+    ],
+  },
   'about': ['About this app', 'This is a test build.', 'What is grassroots here', 'Your phone runs your own agent.'],
 });
 
@@ -149,7 +158,14 @@ void main() {
       }
     }
     expect(picks, containsAll(['pick:answer:7:yes', 'pick:answer:7:no', 'pick:answer:9:befriend', 'pick:request:open_place',
-        'pick:request:close_place', 'pick:request:invite_link', 'pick:ask:open_link:Link']));
+        'pick:request:invite_link', 'pick:ask:open_link:Link']));
+    // Her place is one row: open it where it is closed, close it where it is open.
+    expect(picks, isNot(contains('pick:request:close_place')));
+    expect(t, contains('Your place is closed'));
+    final open = jsonDecode(world) as Map<String, dynamic>;
+    (open['net'] as Map<String, dynamic>)['place'] = 'open';
+    expect([for (final o in ui.draw(jsonEncode(open), 'home/add', w, h)) if (o is TextOp) o.text],
+        containsAll(['Your place is open', 'Close']));
     expect(ui.draw(world, 'home/add/more', w, h).whereType<SlotOp>(), isEmpty, reason: 'no form of the program drawn raw');
   });
 
@@ -217,6 +233,19 @@ void main() {
     final r = g.tap(world, '', w, h, 16 + 1 * ((w - 32) ~/ 4) + 20, 64 + 12 + 40 + 56 + 36 + 20);
     expect(r is TapSelect && r.selection == 'home/act:chess', isTrue);
     File('build/grid-home.svg').writeAsStringSync(toSvg(g.draw(world, '', w, h), w, h));
+  });
+
+  test('how each friend is reached: on People, on their page, and all of it on Connections, with a report to copy', () {
+    expect(texts('people'), containsAll(['Connected · Bluetooth', 'Not connected now']));
+    expect(texts('people/person:bob'), contains('Connected · Bluetooth'));
+    expect(texts('settings'), containsAll(['Connections', 'Bluetooth, Internet']));
+    expect(texts('settings/connections'), containsAll(['Bluetooth', 'Local network', 'Not on a local network', 'Internet',
+        'PEOPLE', 'Bob', 'Connected · Bluetooth', 'Dana', 'Copy a report']));
+    final picks = <String>{};
+    for (var y = 64; y < h - 64; y += 8) {
+      picks.add(tap('settings/connections', 350, y));
+    }
+    expect(picks, contains('pick:net-report'));
   });
 
   test('packages: each with its version, what it is, its hash', () {

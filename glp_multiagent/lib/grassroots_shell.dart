@@ -14,6 +14,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:glp_packages/glp_packages.dart';
 
+import 'connections.dart';
 import 'save_on_back.dart' show BackSteps;
 import 'ui_runtime/bridge.dart' show questionAt;
 import 'ui_runtime/display_list.dart';
@@ -356,7 +357,8 @@ String shellWorld(String me, UiRuntime home, List<ShellApp> apps,
     List<String> vouched = const [],
     List<Map<String, Object>> joining = const [],
     List<Map<String, Object>> packages = const [],
-    List<Map<String, Object>> catalog = const []}) {
+    List<Map<String, Object>> catalog = const [],
+    Connections? net}) {
   String name(String k) => nameOf?.call(k) ?? (k.length > 12 ? '${k.substring(0, 8)}…' : k);
   final asked = homeAsks(home, name, linkHost: linkHost, title: (a) => [for (final x in apps) if (x.name == a) x.title].firstOrNull ?? titleOf?.call(a) ?? a);
   return jsonEncode({
@@ -375,8 +377,23 @@ String shellWorld(String me, UiRuntime home, List<ShellApp> apps,
     'kind': 'shell',
     'me': me,
     'people': [
-      for (final k in connectedOf(home)) {'id': k, 'name': name(k), 'waiting': 0}
+      for (final k in connectedOf(home))
+        {
+          'id': k,
+          'name': name(k),
+          'waiting': 0,
+          if (net != null) ...{'line': net.lineOf(k), 'on': net.pathsTo(k).isNotEmpty},
+        }
     ],
+    if (net != null)
+      'net': {
+        'line': [for (final w in net.ways) if (w.on) w.title].join(', '),
+        'place': net.placeOpen ? 'open' : 'closed',
+        'ways': [
+          for (final w in net.ways)
+            {'title': w.title, 'icon': switch (w.title) { 'Bluetooth' => 'ᛒ', 'Internet' => '◎', _ => '≋' }, 'line': w.line, 'on': w.on}
+        ],
+      },
     'contracts': [
       for (final a in apps)
         {
@@ -502,7 +519,9 @@ class _GrassrootsShellState extends State<GrassrootsShell> {
       List<DrawOp> ops;
       try {
         ops = widget.standard.draw(world, _at, w, h, style: widget.style);
-      } on Exception {
+      } on Exception catch (e) {
+        // A screen the package cannot draw is blank: said in the log, for whoever looks.
+        debugPrint('[ui] not drawn: $e');
         ops = const [];
       }
       _most = scrollOf(ops)?.most ?? 0;

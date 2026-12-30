@@ -70,7 +70,9 @@ class _AppScreenViewState extends State<AppScreenView> {
       List<DrawOp> ops;
       try {
         ops = widget.drawer.ui.draw(value, '', w, h, style: widget.drawer.style);
-      } on Exception {
+      } on Exception catch (e) {
+        // A screen the package cannot draw is blank: said in the log, for whoever looks.
+        debugPrint('[ui] not drawn: $e');
         ops = const [];
       }
       final sc = scrollOf(ops);

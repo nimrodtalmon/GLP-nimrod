@@ -12,8 +12,8 @@ final world = jsonEncode({
   'kind': 'shell',
   'me': 'Alice',
   'people': [
-    {'id': 'bob', 'name': 'Bob', 'waiting': 0},
-    {'id': 'dana', 'name': 'Dana', 'waiting': 0},
+    {'id': 'bob', 'name': 'Bob', 'waiting': 0, 'line': 'Connected · Bluetooth', 'on': true},
+    {'id': 'dana', 'name': 'Dana', 'waiting': 0, 'line': 'Not connected now', 'on': false},
   ],
   'contracts': [
     {'id': 'groups', 'name': 'Groups', 'icon': '💬', 'waiting': 0, 'line': ''},
@@ -52,6 +52,15 @@ final world = jsonEncode({
     {'name': 'chess', 'title': 'Chess', 'line': 'Play chess with a friend', 'icon': '♟', 'installed': true},
     {'name': 'coins', 'title': 'Coins', 'line': 'Your own coins', 'icon': '🪙', 'installed': false},
   ],
+  'net': {
+    'line': 'Bluetooth, Internet',
+    'place': 'closed',
+    'ways': [
+      {'title': 'Bluetooth', 'icon': 'ᛒ', 'line': 'On', 'on': true},
+      {'title': 'Local network', 'icon': '≋', 'line': 'Not on a local network', 'on': false},
+      {'title': 'Internet', 'icon': '◎', 'line': 'On; the meeting server answers', 'on': true},
+    ],
+  },
   'about': ['About this app', 'This is a test build.', 'What is grassroots here', 'Your phone runs your own agent.'],
 });
 
@@ -60,7 +69,7 @@ void main() {
     Directory('build/gallery').createSync(recursive: true);
     const w = 390, h = 800;
     const pages = ['', 'home/add', 'home/add/more', 'people', 'people/person:bob', 'contracts', 'contracts/contract:chess',
-      'contracts/store', 'activities', 'activities/act:chess', 'settings', 'settings/packages'];
+      'contracts/store', 'activities', 'activities/act:chess', 'settings', 'settings/packages', 'settings/connections'];
     for (final layout in ['standard-ui', 'grid-ui']) {
       final ui = UiHost(examplePackage(layout));
       for (final (c, style) in [('night', 'COLOR IS NIGHT.'), ('rose', 'COLOR IS ROSE.')]) {

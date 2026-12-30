@@ -35,6 +35,7 @@ import 'dart:io';
 
 import 'app_cards.dart';
 import 'app_identity.dart' show installedApp;
+import 'connections.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:glp_runtime/multiagent/agent_state_store.dart';
@@ -42,6 +43,7 @@ import 'package:glp_runtime/wire/artefact.dart' show Artefact;
 import 'package:path_provider/path_provider.dart';
 
 import 'debuglog/app_reporting.dart';
+import 'debuglog/device.dart' show buildCommit;
 import 'glp_sources.dart';
 import 'grassroots_shell.dart';
 import 'invitation_link.dart';
@@ -187,6 +189,8 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
   @override
   void dispose() {
     _joining?.cancel();
+    _layerChanges?.cancel();
+    _redraw?.cancel();
     _background?.dispose();
     _host?.dispose();
     _net?.dispose();
@@ -252,6 +256,7 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
           askNewIdentity: _askNewIdentity,
           middleware: debugLogOn && reporter != null ? [layerActions(reporter)] : const []);
       _net = net;
+      _watchLayer(net);
       _key = net.key.hex;
       if (debugLogOn) reporter?.setPhone(net.key.hex);
       // The agent's local state is kept across the termination of the app by
@@ -393,7 +398,8 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
             joining: st == null
                 ? const []
                 : joiningOf(host.ui, st.linked, (k) => st.names[k] ?? (k.length > 12 ? '${k.substring(0, 8)}…' : k),
-                    DateTime.now()));
+                    DateTime.now()),
+            net: _connections(host));
       },
       style: colourStyle(_settings?.colour ?? 'night'),
       slot: (i) {
@@ -428,6 +434,30 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
     );
   }
 
+  /// What the networking layer has now (connections.dart).
+  Connections? _connections(SuperAppHost host) {
+    final net = _net;
+    return net == null
+        ? null
+        : Connections(net.layer.store.state, servers: {for (final s in host.services) s.key});
+  }
+
+  /// The screen drawn again when what it says of the layer changes, looked at no more than once a second: the
+  /// layer's state changes at every packet.
+  StreamSubscription<Object?>? _layerChanges;
+  Timer? _redraw;
+  String _drawnOfLayer = '';
+  void _watchLayer(PhoneNetwork net) {
+    _layerChanges = net.layer.store.onChange.listen((_) {
+      _redraw ??= Timer(const Duration(seconds: 1), () {
+        _redraw = null;
+        final host = _host;
+        final now = host == null ? '' : _connections(host)?.said(connectedOf(host.ui)) ?? '';
+        if (mounted && now != _drawnOfLayer) setState(() => _drawnOfLayer = now);
+      });
+    });
+  }
+
   /// A pick of the standard UI package: a request or an answer to the super-app's program, or the host's own
   /// (grassroots_shell.dart; the package's picks, packages/examples/standard-ui/src/shell.rs).
   Future<void> _pick(SuperAppHost host, String pick) async {
@@ -447,6 +477,16 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
       case 'copy':
         await Clipboard.setData(ClipboardData(text: rest));
         _tell('Copied.');
+      case 'net-report':
+        final c = _connections(host);
+        if (c == null) return;
+        await Clipboard.setData(ClipboardData(
+            text: c.report(
+                build: await buildCommit(),
+                key: _key,
+                names: {for (final k in {...connectedOf(host.ui), ...?st?.linked.keys}) k: st?.names[k] ?? 'person'},
+                now: DateTime.now())));
+        _tell('Copied. Paste it where you tell what went wrong.');
       case 'paste-link':
         final t = (await Clipboard.getData(Clipboard.kTextPlain))?.text?.trim() ?? '';
         final uri = Uri.tryParse(t);
@@ -643,7 +683,7 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
     final cs = [for (final _ in labels) TextEditingController()];
     return showDialog<List<String>>(
         context: context,
-        builder: (ctx) => AlertDialog(
+        builder: (ctx) => Theme(data: _colours.$1, child: AlertDialog(
               content: Column(mainAxisSize: MainAxisSize.min, children: [
                 for (var k = 0; k < labels.length; k++)
                   TextField(controller: cs[k], autofocus: k == 0, decoration: InputDecoration(labelText: labels[k])),
@@ -654,7 +694,7 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
                     onPressed: () => Navigator.pop(ctx, [for (final c in cs) c.text.trim()]),
                     child: const Text('Send')),
               ],
-            ));
+            )));
   }
 
   /// A name the person types, or null where she cancels.
@@ -662,7 +702,7 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
     final c = TextEditingController(text: now);
     return showDialog<String>(
         context: context,
-        builder: (ctx) => AlertDialog(
+        builder: (ctx) => Theme(data: _colours.$1, child: AlertDialog(
               title: Text(title),
               content: TextField(
                   controller: c,
@@ -673,7 +713,7 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
                 TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
                 TextButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('Save')),
               ],
-            ));
+            )));
   }
 
   /// The person's answer where the app refuses the saved identity
@@ -681,25 +721,26 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
   Future<bool> _askNewIdentity() async =>
       mounted && await askNewIdentity(context);
 
+  /// The colours the person chose, for what Flutter draws around the UI package's screens: the mini-apps' screens in
+  /// their slots, the dialogs and the messages; and what is behind them.
+  (ThemeData, Color) get _colours {
+    final (seed, back, dark) = switch (_settings?.colour ?? 'night') {
+      'paper' => (const Color(0xFFB5542D), const Color(0xFFF4EFE6), false),
+      'rose' => (const Color(0xFFC81E1E), const Color(0xFFFDE8E8), false),
+      'light' => (const Color(0xFF0F8A4A), const Color(0xFFEEF0F3), false),
+      _ => (const Color(0xFF3DDC84), const Color(0xFF0F1115), true),
+    };
+    final scheme = ColorScheme.fromSeed(seedColor: seed, brightness: dark ? Brightness.dark : Brightness.light);
+    return (ThemeData(useMaterial3: true, colorScheme: scheme), back);
+  }
+
   @override
   Widget build(BuildContext context) {
     final host = _host;
     // The person sees what the program draws (GSA paper, Appendix "The
     // Operating System", "The person"); the app shows its own line only
     // while the agent is not running, or where the layer or the agent fails.
-    final colour = _settings?.colour ?? 'night';
-    final (seed, back, dark) = switch (colour) {
-      'night' => (const Color(0xFF3DDC84), const Color(0xFF0F1115), true),
-      'paper' => (const Color(0xFFB5542D), const Color(0xFFF4EFE6), false),
-      'rose' => (const Color(0xFFC81E1E), const Color(0xFFFDE8E8), false),
-      'light' => (const Color(0xFF0F8A4A), const Color(0xFFEEF0F3), false),
-      _ => (const Color(0xFF3DDC84), const Color(0xFF0F1115), true),
-    };
-    // The colours the person chose, for what Flutter draws around the UI package's screens: the mini-apps'
-    // screens in their slots, the dialogs and the messages.
-    final theme = ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(seedColor: seed, brightness: dark ? Brightness.dark : Brightness.light));
+    final (theme, back) = _colours;
     return Theme(
       data: theme,
       child: SaveOnBack(

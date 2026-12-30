@@ -12,7 +12,9 @@
 //!    "home": {"waiting"},
 //!    "about": [lines],   the About page's lines, its first line its title
 //!    "key": "<hex>", "themes": [{"name", "title"}], "theme": "<name>",
-//!    "packages": [{"name", "version", "kind", "what", "hash", "size"}]}
+//!    "packages": [{"name", "version", "kind", "what", "hash", "size"}],
+//!    "net": {"line", "place": "open" | "closed", "ways": [{"title", "icon", "line", "on"}]}}, what the networking
+//!        layer has now; and of each person how they are reached now, "line", and whether they are, "on"
 //! and in "home", what the super-app's program asks of the person:
 //!    "asks": [{"cid", "who", "name", "text", "answers"}], "nearby": [{"cid", "id", "name"}],
 //!    "introduce": [{"cid", "a", "name", "text"}], "link".
@@ -29,7 +31,7 @@
 //! host asks the super-app's program to send; `answer:<construct>:<value>`,
 //! the person's answer to one of the program's questions; `request:<act>`, a
 //! request to it; `copy:<text>`, `input:me`,
-//! `input:person:<key>` and `theme:<package>`, the host's own.
+//! `input:person:<key>`, `net-report` and `theme:<package>`, the host's own.
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
@@ -458,7 +460,12 @@ pub fn layout(world: &Value, sel: &str, settings: &str, w: i64, h: i64) -> Shell
         ps.sort_by_key(|p| if n(&p["waiting"]) > 0 { 0 } else { 1 });
         for p in ps {
             let name = s(&p["name"]);
-            y = d.row(y, Mark::Person(name, s(&p["id"])), name, "", n(&p["waiting"]), go(&format!("person:{}", s(&p["id"]))));
+            y = d.row(y, Mark::Person(name, s(&p["id"])), name, s(&p["line"]), n(&p["waiting"]), go(&format!("person:{}", s(&p["id"]))));
+            if p["on"].as_bool().unwrap_or(false) {
+                // Reached now: a dot on the picture.
+                d.circle(56, y - ROW / 2 + 16, 7, pal().surf);
+                d.circle(56, y - ROW / 2 + 16, 5, pal().acc);
+            }
         }
         d.row(y, Mark::Plus, "Add someone", "By a link, or nearby", home_waiting, go("add"));
     } else if page == "contracts" || page == "activities" {
@@ -477,6 +484,7 @@ pub fn layout(world: &Value, sel: &str, settings: &str, w: i64, h: i64) -> Shell
         let p = people.iter().find(|p| s(&p["id"]) == id);
         let name = p.map(|p| s(&p["name"])).unwrap_or(id);
         title = String::from(name);
+        subtitle = String::from(p.map(|p| s(&p["line"])).unwrap_or(""));
         mark = Some((String::from(name), String::from(id), true));
         y = d.row(y + 8, Mark::Plus, "Give them a name", "Only you see it", 0, format!("pick:input:person:{}", id));
         y = d.section(y + 4, "Start something");
@@ -573,8 +581,34 @@ pub fn layout(world: &Value, sel: &str, settings: &str, w: i64, h: i64) -> Shell
         y = d.row(y, Mark::Plus, "Accept a device", "A bot: paste its link to befriend it", 0, String::from("pick:ask:vouch:Its link or key/k"));
         d.action(top, "Accept", String::from("pick:ask:vouch:Key/k"), false);
         y += 8;
+        if !world["net"].is_null() {
+            y = d.row(y, Mark::Icon("⇄", "net"), "Connections", s(&world["net"]["line"]), 0, go("connections"));
+        }
         let pk = world["packages"].as_array().map(|a| a.len()).unwrap_or(0) as i64;
         y = d.row(y, Mark::Plus, "Packages on this phone", &plural(pk, "package", "packages"), 0, go("packages"));
+        let _ = y;
+    } else if page == "connections" {
+        // The ways this phone has to reach others, and how each person is reached now (the host reads the layer).
+        title = String::from("Connections");
+        y = d.section(y + 4, "This phone");
+        for v in world["net"]["ways"].as_array().cloned().unwrap_or_default() {
+            let top = y;
+            y = d.row(y, Mark::Icon(s(&v["icon"]), s(&v["title"])), s(&v["title"]), s(&v["line"]), 0, String::new());
+            dot(&mut d, top, v["on"].as_bool().unwrap_or(false));
+        }
+        y = d.section(y + 8, "People");
+        if people.is_empty() {
+            y = d.para(16, y + 8, w - 32, 13, pal().mute, "No friends yet.") + 4;
+        }
+        for p in &people {
+            let top = y;
+            y = d.row(y, Mark::Person(s(&p["name"]), s(&p["id"])), s(&p["name"]), s(&p["line"]), 0, String::new());
+            dot(&mut d, top, p["on"].as_bool().unwrap_or(false));
+        }
+        y = d.section(y + 8, "Something does not work?");
+        let top = y;
+        y = d.row(y, Mark::Plus, "Copy a report", "All of this as text, to send", 0, String::from("pick:net-report"));
+        d.action(top, "Copy", String::from("pick:net-report"), true);
         let _ = y;
     } else if page == "packages" {
         title = String::from("Packages");
@@ -594,11 +628,14 @@ pub fn layout(world: &Value, sel: &str, settings: &str, w: i64, h: i64) -> Shell
         y = asking(&mut d, y, w, hm);
         y = d.section(y + 8, "Nearby");
         let top = y;
-        y = d.row(y, Mark::Plus, "Open your place", "People near you can find you", 0, String::from("pick:request:open_place"));
-        d.action(top, "Open", String::from("pick:request:open_place"), true);
-        let top = y;
-        y = d.row(y, Mark::Plus, "Close your place", "No one can find you nearby", 0, String::from("pick:request:close_place"));
-        d.action(top, "Close", String::from("pick:request:close_place"), false);
+        // Her place, one row: open or closed, as the host reads it off the layer, and the other to choose.
+        if world["net"]["place"].as_str() == Some("open") {
+            y = d.row(y, Mark::Icon("⌂", "net"), "Your place is open", "People near you can find you", 0, String::from("pick:request:close_place"));
+            d.action(top, "Close", String::from("pick:request:close_place"), false);
+        } else {
+            y = d.row(y, Mark::Icon("⌂", "net"), "Your place is closed", "Open it to be found by people near you", 0, String::from("pick:request:open_place"));
+            d.action(top, "Open", String::from("pick:request:open_place"), true);
+        }
         if hm["nearby"].as_array().map_or(true, |v| v.is_empty()) {
             y = d.para(16, y + 18, w - 32, 13, pal().mute, "When you and someone near you both open your place, you meet, and can become friends.") + 4;
         }
@@ -736,6 +773,12 @@ pub fn layout(world: &Value, sel: &str, settings: &str, w: i64, h: i64) -> Shell
         d.line(0, HEAD, w, HEAD);
     }
     finish(d, &all_tabs(&kept), tab, foot, w, waiting_all)
+}
+
+/// Whether what the row at [y] tells of works, at its right end.
+fn dot(d: &mut Draw, y: i64, on: bool) {
+    let (x, c) = (d.w - 28, if on { pal().acc } else { pal().line });
+    d.circle(x, y + ROW / 2, 6, c);
 }
 
 fn all_tabs(kept: &[String]) -> Vec<String> {

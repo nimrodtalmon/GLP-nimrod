@@ -7,8 +7,7 @@
 #   paste FILE         the first line of FILE typed (a key, a link)
 #   key CODE           a key event (BACK, ENTER, ...)
 #   wait SECONDS
-#   bot PAGE           fetches the bot's page, the branch PAGE of this repository (ci-bot; .github/phone/bot.sh), into
-#                      bot.txt: line 4 its key, line 7 its link
+#   bot                asks the bot on this machine (.github/phone/bot.sh) for its key, botkey.txt, and its link, botlink.txt
 # Each step is echoed; the app's log lines (flutter) go to shots/log.txt.
 set -u
 mkdir -p shots
@@ -41,11 +40,10 @@ while IFS= read -r -u 3 line; do
          at=$(python3 .github/phone/ui.py flutter.log --e2e4)
          if [ -n "$at" ]; then set -- $at; adb shell input tap $1 $2; sleep 3; adb shell input tap $3 $4; echo "played e2-e4 at $at"
          else echo "no board"; fi;;
-    require) # require SECS LABEL...: LABEL on the screen within SECS seconds; otherwise the drive stops, marking
-         # shots/unreached, and the workflow tries again on a fresh machine
+    require) # require SECS LABEL...: LABEL on the screen within SECS seconds; otherwise the check fails and the drive stops
          secs=$2; shift 2; label="$*"; at=
          for i in $(seq $(( secs / 3 + 1 ))); do at=$(python3 .github/phone/ui.py flutter.log "$label"); [ -n "$at" ] && break; sleep 3; done
-         if [ -n "$at" ]; then echo "“$label” is there"; else echo "no “$label”: the bot was not reached"; touch shots/unreached; stop=1; fi;;
+         if [ -n "$at" ]; then echo "“$label” is there"; else echo "CHECK FAILED: no “$label”"; snap "missing"; failed=1; stop=1; fi;;
     verdict) # verdict SECS LABEL...: the check passes where LABEL is on the screen within SECS seconds; the drive's exit
          # code says so, and the run is red where it fails
          secs=$2; shift 2; label="$*"; at=
@@ -82,41 +80,13 @@ while IFS= read -r -u 3 line; do
            adb shell input text "$(echo "$p" | sed 's/ /%s/g; s/#/\\#/g; s/&/\\&/g')"; sleep 0.4; done;;
     key) adb shell input keyevent "KEYCODE_$2";;
     wait) sleep "$2";;
-    bot) curl -s -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github.raw" "https://api.github.com/repos/${REPO}/contents/bot.txt?ref=$2" > bot.txt
-         sed -n 4p bot.txt > botkey.txt; sed -n 7p bot.txt > botlink.txt
+    bot) curl -s http://127.0.0.1:6001/status.json > bot.json
+         jq -r .key bot.json > botkey.txt; jq -r .link bot.json > botlink.txt
          echo "bot key $(cat botkey.txt)"; echo "bot link $(head -c 60 botlink.txt)";;
-    newbot) # until the bot's page shows a link other than the one fetched last (at most four minutes)
-         old=$(cat botlink.txt 2>/dev/null)
-         for i in $(seq 48); do
-           curl -s -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github.raw" "https://api.github.com/repos/${REPO}/contents/bot.txt?ref=$2" > bot.txt
-           [ -n "$(sed -n 7p bot.txt)" ] && [ "$(sed -n 7p bot.txt)" != "$old" ] && break; sleep 5
-         done
-         sed -n 4p bot.txt > botkey.txt; sed -n 7p bot.txt > botlink.txt
-         echo "bot link now $(head -c 60 botlink.txt) ($(head -1 bot.txt))";;
-    freshbot) # until the bot's run has at least $3 minutes left (its page, line 10, says when it ends); at most 45 minutes
-         for i in $(seq 135); do
-           curl -s -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github.raw" "https://api.github.com/repos/${REPO}/contents/bot.txt?ref=$2" > bot.txt
-           end=$(sed -n 10p bot.txt | tr -dc 0-9)
-           [ -n "$end" ] && [ $(( end - $(date +%s) )) -ge $(( $3 * 60 )) ] && break
-           [ $i = 1 ] && echo "the bot's run ends in $(( (${end:-0} - $(date +%s)) / 60 )) minutes: waiting for the next"
-           sleep 20
-         done
-         echo "bot run ends in $(( ($(sed -n 10p bot.txt | tr -dc 0-9) - $(date +%s)) / 60 )) minutes";;
-    reach) # until the device has the bot as a UDP peer (four minutes); otherwise the drive stops, marking shots/unreached,
-         # and the workflow tries again on a fresh machine: from some emulators the bot is never answered
-         k=$(head -c 16 botkey.txt)
-         for i in $(seq 48); do grep -q "UDP peer connected: wan/$k" flutter.log && break; sleep 5; done
-         if grep -q "UDP peer connected: wan/$k" flutter.log; then echo "the bot reached"; else echo "the bot not reached"; touch shots/unreached; stop=1; fi;;
-    mykey) # the device's key, from its log, kept in mykey.txt and put on this repository's branch ci-phone
-         for i in $(seq 60); do cat flutter.log 2>/dev/null | grep -o '\[identity\] [0-9a-f]\{64\}' | tail -1 | sed 's/.* //' > mykey.txt; [ -s mykey.txt ] && break; sleep 2; done
-         echo "my key $(cat mykey.txt)"
-         d=$(mktemp -d); cp mykey.txt $d/key.txt
-         (cd $d && git init -q -b ci-phone && git add key.txt && git -c user.name=phone -c user.email=phone@users.noreply.github.com commit -qm "The emulator's key" && git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" ci-phone);;
-    waitaccept) # until the bot's page says it accepts the device's key (at most ten minutes)
-         for i in $(seq 120); do
-           [ -s mykey.txt ] && curl -s -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github.raw" "https://api.github.com/repos/${REPO}/contents/bot.txt?ref=$2" | sed -n 12p | grep -q "$(cat mykey.txt)" && { echo accepted; break; }
-           sleep 5
-         done;;
+    accept) # the bot accepts the device's key, taken from the device's log: an emulator has no attestation
+         for i in $(seq 60); do grep -o '\[identity\] [0-9a-f]\{64\}' flutter.log 2>/dev/null | tail -1 | sed 's/.* //' > mykey.txt; [ -s mykey.txt ] && break; sleep 2; done
+         echo "my key $(cat mykey.txt)"; cp mykey.txt /tmp/gbot/accept.txt
+         for i in $(seq 30); do grep -q "BOT accepts $(cat mykey.txt)" /tmp/gbot.log && { echo accepted; break; }; sleep 2; done;;
     *) echo "unknown step $1";;
   esac
 done 3<<< "$steps"

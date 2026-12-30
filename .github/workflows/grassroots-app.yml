@@ -3,11 +3,10 @@
 #
 #   tests    the app's tests, the networking layer's, and a person and the bot over the layer on one machine
 #   apk      the app for a phone (artifact grassroots-app-apk) and for the emulator
-#   bot      the Grassroots Bot (nimrodtalmon/grassroots-bots) on this commit, on a machine of its own while phone runs
-#   phone    the app on an Android emulator (phone.yml), by the steps of .github/phone/steps.txt: it meets the bot
-#            over the Internet by its link, befriends it, takes Chess from it and plays; each step's screenshot is in
-#            the artifact phone-shots.  From some machines the bot is never answered (their NATs): phone-again is a
-#            second try, on another
+#   phone    the app on an Android emulator, by the steps of .github/phone/steps.txt: over the Internet underlay it
+#            meets the Grassroots Bot (nimrodtalmon/grassroots-bots) by its link, through a rendezvous server, both of
+#            this commit and on the same machine (.github/phone/bot.sh); befriends it, takes Chess from it and plays;
+#            each step's screenshot is in the artifact phone-shots
 #   release  where all passed, the APK as the fork's release app-test, whose address stays
 name: Grassroots App
 on:
@@ -41,7 +40,7 @@ jobs:
         with: { repository: nimrodtalmon/grassroots-bots, path: bots }
       - uses: subosito/flutter-action@v2
         with: { flutter-version: '${{ env.FLUTTER }}', channel: stable, cache: true }
-      - run: sudo apt-get update -qq && sudo apt-get install -y libsodium23 && sudo mkdir -p /private/tmp && sudo chmod 777 /private/tmp
+      - run: sudo apt-get update -qq && sudo apt-get install -y libsodium-dev && sudo mkdir -p /private/tmp && sudo chmod 777 /private/tmp
       - name: The networking layer, core
         if: always()
         working-directory: networking/core
@@ -89,58 +88,72 @@ jobs:
           path: glp_multiagent/build/app/outputs/flutter-apk/app-release.apk
       - name: The APK for the emulator
         working-directory: glp_multiagent
-        run: flutter build apk --release --target-platform android-x64 --dart-define=SEMANTICS=true && cp build/app/outputs/flutter-apk/app-release.apk ../app-x64.apk
+        run: |
+          # The check's own rendezvous server in place of the project's (.github/phone/services.json), in the bundle alone.
+          cp ../.github/phone/services.json ../programs/social/graph/core/services.json && bash tool/sync_glp_assets.sh
+          flutter build apk --release --target-platform android-x64 --dart-define=SEMANTICS=true && cp build/app/outputs/flutter-apk/app-release.apk ../app-x64.apk
       - uses: actions/upload-artifact@v4
         with:
           name: grassroots-app-apk-x64
           path: app-x64.apk
-  # The bot on a machine of its own, its page (key and link) on the branch ci-bot while it runs.
-  bot:
-    needs: apk
-    if: ${{ always() && (needs.apk.result == 'success' || needs.apk.result == 'skipped') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 80
-    steps:
-      - uses: actions/checkout@v4
-        with: { path: glp }
-      - uses: actions/checkout@v4
-        with: { repository: nimrodtalmon/grassroots-bots, path: bots }
-      - run: cp -r bots/overlay/. glp/
-      - uses: subosito/flutter-action@v2
-        with: { flutter-version: '${{ env.FLUTTER }}', channel: stable, cache: true }
-      - run: sudo apt-get update -qq && sudo apt-get install -y libsodium23 jq
-      - name: The apps, compiled for the bot
-        working-directory: glp/glp_runtime
-        run: |
-          dart pub get >/dev/null
-          for p in chess/chess tictactoe/tictactoe; do printf ':artefact ../programs/gce/%s ../programs/social/graph/core\n:quit\n' "$p" | bin/glpc | grep Wrote; done
-      - name: The bot, until the phone is done
-        working-directory: glp/servers/gbot
-        env: { GH_TOKEN: '${{ github.token }}' }
-        run: bash ../../.github/phone/bot.sh
-      - name: What the bot did
-        if: always()
-        run: grep -v -E 'Peer updated|Retransmit|settled|CERTIFICATE' /tmp/gbot.log | cut -c1-260 | tail -300 || true
   phone:
     needs: apk
     if: ${{ always() && (needs.apk.result == 'success' || needs.apk.result == 'skipped') }}
-    uses: ./.github/workflows/phone.yml
-    with:
-      run: ${{ github.event.inputs.run || github.run_id }}
-      steps: ${{ github.event.inputs.steps || '' }}
-      shots: phone-shots
-  phone-again:
-    needs: phone
-    if: ${{ always() && needs.phone.outputs.reached == 'false' }}
-    uses: ./.github/workflows/phone.yml
-    with:
-      run: ${{ github.event.inputs.run || github.run_id }}
-      steps: ${{ github.event.inputs.steps || '' }}
-      shots: phone-again-shots
-      last: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { repository: nimrodtalmon/grassroots-bots, path: bots }
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '${{ env.FLUTTER }}', channel: stable, cache: true }
+      - uses: actions/download-artifact@v4
+        with:
+          name: grassroots-app-apk-x64
+          run-id: ${{ github.event.inputs.run || github.run_id }}
+          github-token: ${{ github.token }}
+      - name: The rendezvous server and the bot
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y libsodium23 jq
+          mkdir /tmp/w && cp -r glp_runtime glp_multiagent packages networking programs servers /tmp/w && cp -r bots/overlay/. /tmp/w/
+          cd /tmp/w/glp_runtime && dart pub get >/dev/null
+          for p in chess/chess tictactoe/tictactoe; do printf ':artefact ../programs/gce/%s ../programs/social/graph/core\n:quit\n' $p | bin/glpc | grep Wrote; done
+          bash "$GITHUB_WORKSPACE/.github/phone/bot.sh" /tmp/w
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: The emulator, the app and the steps
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          STEPS_IN: ${{ github.event.inputs.steps }}
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            adb shell settings put global hide_error_dialogs 1 || true
+            adb install -r app-x64.apk
+            adb logcat -c; (adb logcat -s flutter > flutter.log &)
+            adb shell monkey -p com.eshapiro.grassapp -c android.intent.category.LAUNCHER 1
+            sleep 25
+            if [ -n "$STEPS_IN" ]; then export STEPS="$(echo "$STEPS_IN" | tr ';' '\n')"; fi; bash .github/phone/drive.sh
+      - name: What the bot and the server did
+        if: always()
+        run: |
+          mkdir -p shots; cp /tmp/gbot.log shots/bot.log; cp /tmp/rv.log shots/server.log
+          grep -v -E 'Peer updated|Retransmit|settled|CERTIFICATE' /tmp/gbot.log | cut -c1-260 | tail -120
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phone-shots
+          path: shots
   release:
-    needs: [tests, apk, phone, phone-again]
-    if: ${{ always() && needs.tests.result == 'success' && needs.apk.result == 'success' && needs.phone.result == 'success' && (needs.phone.outputs.reached == 'true' || needs.phone-again.result == 'success') }}
+    needs: [tests, apk, phone]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
