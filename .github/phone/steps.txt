@@ -1,0 +1,49 @@
+freshbot ci-bot 30
+tap 540 1335
+wait 3
+tap 540 1428
+wait 12
+mykey
+waitaccept ci-bot
+bot ci-bot
+tapt 10 =Settings
+wait 2
+tapt 10 =Accept a device
+wait 3
+paste botlink.txt
+wait 2
+shot linktyped
+tapt 10 =Send
+wait 3
+text Chess bot
+wait 1
+shot naming
+tapt 10 =Save
+wait 2
+reach
+tapt 10 =Home
+wait 2
+shot home1
+answer 60 - | =Yes
+shot home2
+tapt 10 =People
+require 240 =Chess bot
+shot people
+tapt 10 =Chess bot
+wait 4
+shot bot
+tapt 10 =Chess
+wait 15
+shot chessapp
+require 30 =Yes
+shot welcome
+answer 900 Game | =Yes | =yes | =Accept
+shot started
+tapt 10 Game
+wait 8
+shot game1
+e2e4
+wait 8
+shot moved
+verdict 120 White to move · move 2
+shot answered

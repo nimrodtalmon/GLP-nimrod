@@ -145,7 +145,7 @@ while read -r p; do
   printf '%s\t%s\n' "$name" "$p" >> "$OUT/manifest.txt"
 done < <(cd "$OUT" && find programs servers store -type f | sort)
 
-for a in pingapp currency denominated dated gsg gsn chess; do
+for a in pingapp currency denominated dated gsg gsn chess tictactoe; do
   test -s "$DST/social/graph/core/$a.glpw" \
     || { echo "sync_glp_assets: $a.glpw was not written" >&2; exit 1; }
 done

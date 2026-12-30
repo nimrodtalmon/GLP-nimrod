@@ -11,4 +11,6 @@ GeneratedPluginRegistrant.java
 # See https://flutter.dev/to/reference-keystore
 key.properties
 **/*.keystore
+# The one debug key every test build is signed with, public on purpose (app/build.gradle.kts).
+!app/debug.keystore
 **/*.jks

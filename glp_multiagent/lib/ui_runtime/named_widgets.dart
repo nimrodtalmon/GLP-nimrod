@@ -311,7 +311,9 @@ Widget approvalSentence(
       Text(parts.sentence, key: sentenceKey(construct.id), style: theme.textTheme.titleMedium),
       for (final v in parts.values)
         Padding(padding: const EdgeInsets.only(top: 4), child: Text(v, style: theme.textTheme.bodyLarge)),
-      for (final q in parts.quotes) quote(q.text, q.byline),
+      // A speech act the platform's question holds is one text, its signers on its last line.
+      for (final q in parts.quotes)
+        if (ctorArgs(view).$2.length == 3) quote([q.text, if (q.byline != null) q.byline].join('\n')) else quote(q.text, q.byline),
       for (final n in parts.notes) Padding(padding: const EdgeInsets.only(top: 4), child: Text(n, style: small)),
       if (parts.question case final q?)
         Padding(padding: const EdgeInsets.only(top: 12), child: Text(q, style: theme.textTheme.bodyLarge)),

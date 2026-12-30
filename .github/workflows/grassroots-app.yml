@@ -1,0 +1,154 @@
+# The Grassroots App, built, tested and driven at each push to the branch grassroots-app of Nimrod's fork
+# (GRASSROOTS-APP.md); not for EShapiro2/GLP.
+#
+#   tests    the app's tests, the networking layer's, and a person and the bot over the layer on one machine
+#   apk      the app for a phone (artifact grassroots-app-apk) and for the emulator
+#   bot      the Grassroots Bot (nimrodtalmon/grassroots-bots) on this commit, on a machine of its own while phone runs
+#   phone    the app on an Android emulator (phone.yml), by the steps of .github/phone/steps.txt: it meets the bot
+#            over the Internet by its link, befriends it, takes Chess from it and plays; each step's screenshot is in
+#            the artifact phone-shots.  From some machines the bot is never answered (their NATs): phone-again is a
+#            second try, on another
+#   release  where all passed, the APK as the fork's release app-test, whose address stays
+name: Grassroots App
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: 'The id of an earlier run whose app to drive again, without building it; empty: build it'
+        default: ''
+      steps:
+        description: 'Steps for the emulator, separated by ";" (.github/phone/drive.sh); empty: .github/phone/steps.txt'
+        default: ''
+  push:
+    branches: [grassroots-app]
+    paths-ignore: ['**.md']
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: grassroots-app-${{ github.event_name }}
+  cancel-in-progress: true
+env:
+  FLUTTER: '3.47.9'
+jobs:
+  tests:
+    if: ${{ !github.event.inputs.run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { repository: nimrodtalmon/grassroots-bots, path: bots }
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '${{ env.FLUTTER }}', channel: stable, cache: true }
+      - run: sudo apt-get update -qq && sudo apt-get install -y libsodium23 && sudo mkdir -p /private/tmp && sudo chmod 777 /private/tmp
+      - name: The networking layer, core
+        if: always()
+        working-directory: networking/core
+        run: dart pub get >/dev/null && dart test
+      - name: The networking layer on a phone, and its glue to GLP
+        if: always()
+        run: (cd networking && flutter pub get >/dev/null && flutter test) && (cd networking/glue && flutter pub get >/dev/null && flutter test)
+      - name: The packages
+        if: always()
+        working-directory: packages
+        run: dart pub get >/dev/null && dart test
+      - name: The app
+        if: always()
+        working-directory: glp_multiagent
+        run: flutter pub get >/dev/null && bash tool/sync_glp_assets.sh && flutter test
+      - name: A person and the bot over the layer, on this machine
+        if: always()
+        run: |
+          rm -rf /tmp/w && mkdir /tmp/w && cp -r glp_runtime glp_multiagent packages networking programs servers /tmp/w && cp -r bots/overlay/. /tmp/w/
+          cd /tmp/w/glp_runtime && dart pub get >/dev/null
+          for p in chess/chess tictactoe/tictactoe; do printf ':artefact ../programs/gce/%s ../programs/social/graph/core\n:quit\n' $p | bin/glpc | grep Wrote; done
+          cd ../servers/gbot && dart pub get >/dev/null
+          for a in "" --restart-bot --tictactoe --save; do
+            echo "== e2e $a"; timeout 400 dart run bin/e2e.dart --programs ../../programs $a > e2e.txt 2>&1 || { tail -60 e2e.txt; exit 1; }; tail -1 e2e.txt | cut -c1-200
+          done
+  apk:
+    if: ${{ !github.event.inputs.run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '${{ env.FLUTTER }}', channel: stable, cache: true }
+      - name: The GLP bundle and the certified mini-apps
+        working-directory: glp_multiagent
+        run: flutter pub get && bash tool/sync_glp_assets.sh
+      - name: The APK
+        working-directory: glp_multiagent
+        run: flutter build apk --release --target-platform android-arm64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: grassroots-app-apk
+          path: glp_multiagent/build/app/outputs/flutter-apk/app-release.apk
+      - name: The APK for the emulator
+        working-directory: glp_multiagent
+        run: flutter build apk --release --target-platform android-x64 --dart-define=SEMANTICS=true && cp build/app/outputs/flutter-apk/app-release.apk ../app-x64.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: grassroots-app-apk-x64
+          path: app-x64.apk
+  # The bot on a machine of its own, its page (key and link) on the branch ci-bot while it runs.
+  bot:
+    needs: apk
+    if: ${{ always() && (needs.apk.result == 'success' || needs.apk.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: glp }
+      - uses: actions/checkout@v4
+        with: { repository: nimrodtalmon/grassroots-bots, path: bots }
+      - run: cp -r bots/overlay/. glp/
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '${{ env.FLUTTER }}', channel: stable, cache: true }
+      - run: sudo apt-get update -qq && sudo apt-get install -y libsodium23 jq
+      - name: The apps, compiled for the bot
+        working-directory: glp/glp_runtime
+        run: |
+          dart pub get >/dev/null
+          for p in chess/chess tictactoe/tictactoe; do printf ':artefact ../programs/gce/%s ../programs/social/graph/core\n:quit\n' "$p" | bin/glpc | grep Wrote; done
+      - name: The bot, until the phone is done
+        working-directory: glp/servers/gbot
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: bash ../../.github/phone/bot.sh
+      - name: What the bot did
+        if: always()
+        run: grep -v -E 'Peer updated|Retransmit|settled|CERTIFICATE' /tmp/gbot.log | cut -c1-260 | tail -300 || true
+  phone:
+    needs: apk
+    if: ${{ always() && (needs.apk.result == 'success' || needs.apk.result == 'skipped') }}
+    uses: ./.github/workflows/phone.yml
+    with:
+      run: ${{ github.event.inputs.run || github.run_id }}
+      steps: ${{ github.event.inputs.steps || '' }}
+      shots: phone-shots
+  phone-again:
+    needs: phone
+    if: ${{ always() && needs.phone.outputs.reached == 'false' }}
+    uses: ./.github/workflows/phone.yml
+    with:
+      run: ${{ github.event.inputs.run || github.run_id }}
+      steps: ${{ github.event.inputs.steps || '' }}
+      shots: phone-again-shots
+      last: true
+  release:
+    needs: [tests, apk, phone, phone-again]
+    if: ${{ always() && needs.tests.result == 'success' && needs.apk.result == 'success' && needs.phone.result == 'success' && (needs.phone.outputs.reached == 'true' || needs.phone-again.result == 'success') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: grassroots-app-apk }
+      - env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          mv app-release.apk GrassrootsApp-test.apk
+          sha=$(sha256sum GrassrootsApp-test.apk | cut -d' ' -f1)
+          gh release delete app-test -R $GITHUB_REPOSITORY --yes --cleanup-tag 2>/dev/null || true
+          gh release create app-test GrassrootsApp-test.apk -R $GITHUB_REPOSITORY --target $GITHUB_SHA --prerelease --title "Grassroots App, test build" \
+            --notes "The Grassroots App for Android (64-bit ARM), from the branch grassroots-app at ${GITHUB_SHA::9}: all its tests and the emulator check passed. A test build, not a release: signed with the repository's public debug key. SHA-256 $sha. See GRASSROOTS-APP.md on the branch."

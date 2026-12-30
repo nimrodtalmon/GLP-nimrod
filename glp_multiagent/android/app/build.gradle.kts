@@ -40,10 +40,22 @@ android {
     // names this app's own, com.eshapiro.grassapp.MainActivity.
     sourceSets["main"].java.srcDir("../../../networking/android/app/src/main/kotlin")
 
+    // Every build, whoever makes it, is signed with the one debug key of this directory (its password, android, is
+    // every debug key's): a new build then installs over the last with the person's key and friends kept, where a
+    // machine's own debug key would have the phone refuse it.  It is public, so it vouches for no one: a release is
+    // to have a key of its own.
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
+            // The test build: the debug key above.
             signingConfig = signingConfigs.getByName("debug")
         }
     }

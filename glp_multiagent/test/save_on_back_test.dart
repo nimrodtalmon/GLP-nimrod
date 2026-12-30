@@ -70,6 +70,26 @@ void main() {
     expect(did, ['end']);
   });
 
+  testWidgets('Back goes back within the app where there is a page to go back from, the innermost screen\'s first, '
+      'and saves and ends the app only where there is none', (tester) async {
+    await show(tester, () async {
+      did.add('save');
+      return true;
+    });
+    var shell = 1, app = 1;
+    final noShell = BackSteps.add(() => shell > 0 && --shell >= 0);
+    final noApp = BackSteps.add(() => app > 0 && --app >= 0);
+    await back(tester);
+    expect((shell, app), (1, 0));
+    await back(tester);
+    expect((shell, app), (0, 0));
+    expect(did, isEmpty);
+    await back(tester);
+    expect(did, ['save', 'end']);
+    noApp();
+    noShell();
+  });
+
   testWidgets('Back on a dialog closes the dialog, and saves nothing',
       (tester) async {
     await show(tester, () async {

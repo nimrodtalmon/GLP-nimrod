@@ -22,6 +22,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:glp_runtime/vglp/canonical.dart' show ActCondition, DeclaredAct, DeclaredField;
 
+import '../save_on_back.dart' show BackSteps;
 import 'app_screen.dart';
 import 'named_widgets.dart';
 import 'picture_box.dart';
@@ -1299,6 +1300,7 @@ class _DescribedScreenState extends State<DescribedScreen> {
   @override
   void initState() {
     super.initState();
+    _noBack = BackSteps.add(_goBack);
     widget.host?.focus?.addListener(_focused);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _focused();
@@ -1363,6 +1365,7 @@ class _DescribedScreenState extends State<DescribedScreen> {
 
   @override
   void dispose() {
+    _noBack();
     _rules.removeListener(_rulesChanged);
     widget.host?.focus?.removeListener(_focused);
     for (final c in _fields.values) {
@@ -1372,6 +1375,26 @@ class _DescribedScreenState extends State<DescribedScreen> {
       t.cancel();
     }
     super.dispose();
+  }
+
+  late final VoidCallback _noBack;
+
+  /// One screen back, as the header's arrow goes: off a sheet or a screen to the one under it, off a landmark to the
+  /// start screen.  False on the start screen.
+  bool _goBack() {
+    final start = widget.ui.start;
+    if (_stack.isEmpty || (_stack.length == 1 && _stack.last.$1 == start && _stack.last.$2 == null)) return false;
+    setState(() {
+      if (_stack.length > 1) {
+        _stack.removeLast();
+      } else {
+        _stack
+          ..clear()
+          ..add((start, null));
+      }
+      _glow = null;
+    });
+    return true;
   }
 
   SocialState get s => widget.state;
@@ -2384,18 +2407,7 @@ class _DescribedScreenState extends State<DescribedScreen> {
     // start screen, among its icons; a landmark goes back to it).
     final marks = ui.landmarks.isEmpty || ui.look['landmarks'] == 'icons' ? const <String>[] : [ui.start, ...ui.landmarks];
     final placed = ui.look['landmarks'] ?? 'top';
-    void back() => setState(() {
-          if (sheet) {
-            _stack.removeLast();
-          } else if (isLandmark) {
-            _stack
-              ..clear()
-              ..add((ui.start, null));
-          } else {
-            _stack.removeLast();
-          }
-          _glow = null;
-        });
+    void back() => _goBack();
     final canBack = sheet || depth > 0 || isLandmark;
     final exit = !canBack && host?.exit != null ? host!.exit : null;
     // Where the person is: the host's names, then the screens she came through, each a step back, then this one.

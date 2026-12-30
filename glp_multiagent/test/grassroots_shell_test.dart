@@ -6,6 +6,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glp_multiagent/grassroots_shell.dart';
+import 'package:glp_multiagent/save_on_back.dart';
 import 'package:glp_multiagent/ui_runtime/manifest.dart';
 import 'package:glp_multiagent/ui_runtime/pictures.dart';
 import 'package:glp_multiagent/ui_runtime/runtime.dart';
@@ -62,6 +63,13 @@ void main() {
     await tester.tapAt(const Offset(150, 64 + 72 + 36));
     await tester.pumpAndSettle();
     expect(find.text('the screen of Chess'), findsOneWidget);
+    // Android's Back goes up a page at a time, and leaves the app only from Home.
+    expect(BackSteps.take(), isTrue);
+    await tester.pumpAndSettle();
+    expect(find.text('the screen of Chess'), findsNothing);
+    expect(BackSteps.take(), isTrue);
+    await tester.pumpAndSettle();
+    expect(BackSteps.take(), isFalse);
   });
 
   test("a pick of the package as the super-app's request, on its request form", () {
@@ -79,6 +87,20 @@ void main() {
     home.handle(GStruct('draw', [GInt(3), GStruct('input_box', [GStruct('menu', [GList([])])]), GStruct('input', [GList([])])]));
     expect(requestOf(home, requestOfPick('invite:chess:bob')!), isTrue);
     expect(sent.map(formatTerm), ['input(3, [], invite(chess, bob))']);
+  });
+
+  test('People holds her friends: one told connected, and no longer one told unfriended after it', () {
+    final home = screen('home');
+    GTerm told(String f, String k) =>
+        GStruct('msg', [const GAtom('agent'), const GAtom('person'), GStruct(f, [GAtom(k)])]);
+    void show(List<GTerm> notices) => home.handle(GStruct('draw',
+        [const GInt(0), GStruct('thread', [const GAtom('shown')]), GStruct('output', [GList(notices)])]));
+    show([told('connected', 'bob'), told('connected', 'carol')]);
+    expect(connectedOf(home), ['bob', 'carol']);
+    show([told('connected', 'bob'), told('connected', 'carol'), told('unfriended', 'bob')]);
+    expect(connectedOf(home), ['carol']);
+    show([told('connected', 'bob'), told('unfriended', 'bob'), told('connected', 'bob')]);
+    expect(connectedOf(home), ['bob']);
   });
 
   test('the world: no one yet, two contracts, nothing waiting', () {

@@ -14,6 +14,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:glp_packages/glp_packages.dart';
 
+import 'save_on_back.dart' show BackSteps;
 import 'ui_runtime/bridge.dart' show questionAt;
 import 'ui_runtime/display_list.dart';
 import 'ui_runtime/runtime.dart';
@@ -26,7 +27,8 @@ typedef ShellApp = ({String name, String title, String icon, UiRuntime screen});
 int waitingOn(UiRuntime screen) =>
     [for (final c in screen.bridge.constructs) if (c.id != 0 && ctorArgs(c.view).$1 == 'approval') c].length;
 
-/// The persons the super-app's program told the person she is connected to, `connected(K)` on its thread.
+/// The persons who are the person's friends, as the super-app's program told her on its thread: `connected(K)`, and
+/// no longer from an `unfriended(K)` after it.
 List<String> connectedOf(UiRuntime home) {
   final v = home.bridge.construct(0)?.view;
   final out = <String>[];
@@ -38,6 +40,8 @@ List<String> connectedOf(UiRuntime home) {
       if (f == 'connected' && xs.length == 1) {
         final k = displayText(xs.single);
         if (!out.contains(k)) out.add(k);
+      } else if (f == 'unfriended' && xs.length == 1) {
+        out.remove(displayText(xs.single));
       }
     }
   }
@@ -438,6 +442,31 @@ class _GrassrootsShellState extends State<GrassrootsShell> {
   int _scroll = 0;
   int _most = 0;
 
+  late final VoidCallback _noBack;
+
+  @override
+  void initState() {
+    super.initState();
+    _noBack = BackSteps.add(_up);
+  }
+
+  @override
+  void dispose() {
+    _noBack();
+    super.dispose();
+  }
+
+  /// One page up; false on the page the app opens on.
+  bool _up() {
+    if (_at == 'home') return false;
+    setState(() {
+      final up = _at.split('/')..removeLast();
+      _at = up.isEmpty ? 'home' : up.join('/');
+      _scroll = 0;
+    });
+    return true;
+  }
+
   void _tap(String world, int w, int h, Offset p) {
     final TapResult r;
     try {
@@ -502,11 +531,7 @@ class _GrassrootsShellState extends State<GrassrootsShell> {
             width: s.w.toDouble(),
             height: s.h.toDouble(),
             child: ShellBack(
-                back: () => setState(() {
-                      final up = _at.split('/')..removeLast();
-                      _at = up.isEmpty ? 'home' : up.join('/');
-                      _scroll = 0;
-                    }),
+                back: _up,
                 child: widget.slot(s.index)),
           ),
       ]);

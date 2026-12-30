@@ -124,7 +124,7 @@ void main() {
     // The person interface asks its question as soon as it runs, before the
     // person has done anything: the stream of her requests, one construct,
     // drawn as the default widget of Stream(Request)? --- an input box of a
-    // menu of the eleven alternatives of Request ::= trust(CompilerKey) ;
+    // menu of the thirteen alternatives of Request ::= trust(CompilerKey) ;
     // install(AppName, Artefact) ; invite(AppName, Friend) ; open_place ;
     // close_place ; ..., the forms each field labelled by the name of its
     // declared type, a Key a peer field and a String a text field, and the
@@ -139,6 +139,7 @@ void main() {
     const requestForm = "input_box(menu([form(trust, [field('CompilerKey', peer)]), "
         "form(install, [field('AppName', text), field('Artefact', text)]), "
         "form(invite, [field('AppName', text), field('Friend', peer)]), "
+        "form(offer, [field('AppName', text), field('Friend', peer)]), "
         "button(open_place), "
         "button(close_place), "
         "button(invite_link), "
@@ -146,7 +147,8 @@ void main() {
         "form(list, [field('Email', text), field('Name', text)]), "
         "form(list_unlisted, [field('Email', text), field('Name', text)]), "
         "button(unlist), "
-        "form(acquaint, [field('Person', peer)])]))";
+        "form(acquaint, [field('Person', peer)]), "
+        "form(vouch, [field('Person', peer)])]))";
     // What the super-app tells its person reaches her only as the thread of
     // construct 0, each notice by the widget of the reserved type Output ::=
     // Notice; the questions are numbered from 1 (vGLP 169b008, Definition
@@ -214,7 +216,7 @@ void main() {
       await act(find.byKey(submitKey(form.id, const [])));
     }
 
-    // The form offers the eleven acts of the person's own super-app, a menu of
+    // The form offers the thirteen acts of the person's own super-app, a menu of
     // their forms and buttons, and only those: the alternatives of Request
     // (programs/social/graph/core/home.vglp): trust and install (GAS), invite
     // (GPE), the place (GPE:1), the links (GRV:2), the listings (GDS:2) and
@@ -226,7 +228,7 @@ void main() {
     ]) {
       expect(inForm(find.widgetWithText(ChoiceChip, label)), findsOneWidget);
     }
-    expect(inForm(find.byType(ChoiceChip)), findsNWidgets(11));
+    expect(inForm(find.byType(ChoiceChip)), findsNWidgets(13));
     await _shot(tester, '$shotsDir/superapp-forms.png');
 
     // --- Trust the compiler that certified the mini-app: its key, a Key and

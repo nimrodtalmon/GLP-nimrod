@@ -16,7 +16,30 @@ library;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-/// [child], the app's screen, on which Back saves the agent's state by [save]
+/// The steps back within the app, the innermost last: Android's Back takes one of these where one is to be taken,
+/// as the arrow in the header does, and ends the app only from the page it opens on.  A screen with pages of its own
+/// (the shell, a mini-app's described screens) adds its step while it is shown.
+class BackSteps {
+  BackSteps._();
+  static final List<bool Function()> _steps = [];
+
+  /// Adds [step], which goes one page back and says whether there was one; what this returns takes it out again.
+  static VoidCallback add(bool Function() step) {
+    _steps.add(step);
+    return () => _steps.remove(step);
+  }
+
+  /// One page back, the innermost screen's that has one; false where the app is on the page it opens on.
+  static bool take() {
+    for (final step in _steps.reversed.toList()) {
+      if (step()) return true;
+    }
+    return false;
+  }
+}
+
+/// [child], the app's screen, on which Back takes a step back within the app
+/// ([BackSteps]), and where there is none saves the agent's state by [save]
 /// and, once that has ended, ends the app; with no [save], where no agent runs,
 /// Back ends the app at once.  A save that fails ends the app too, the store
 /// keeping the state saved before it: the runtime reports the failure
@@ -37,10 +60,10 @@ class _SaveOnBackState extends State<SaveOnBack> {
 
   Future<void> _end() async {
     final save = widget.save;
-    if (save == null || _ending) return;
+    if (_ending) return;
     _ending = true;
     try {
-      await save();
+      await save?.call();
     } finally {
       _ending = false;
       await SystemNavigator.pop();
@@ -49,9 +72,9 @@ class _SaveOnBackState extends State<SaveOnBack> {
 
   @override
   Widget build(BuildContext context) => PopScope<Object?>(
-        canPop: widget.save == null,
+        canPop: false,
         onPopInvokedWithResult: (popped, _) {
-          if (!popped) _end();
+          if (!popped && !BackSteps.take()) _end();
         },
         child: widget.child,
       );
