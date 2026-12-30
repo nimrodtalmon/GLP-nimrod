@@ -64,10 +64,20 @@ class ExecutionResult {
   final Map<String, rt.Term?> bindings;
   final String? error;
 
+  /// How many reductions the run made ([DrainResult.reductions]); 0 for a goal
+  /// that was refused.
+  final int reductions;
+
+  /// How many goals the run took from the queue and tried, as the cycle limit
+  /// counts them ([DrainResult.goalsRun]); 0 for a goal that was refused.
+  final int goalsRun;
+
   ExecutionResult({
     required this.status,
     this.bindings = const {},
     this.error,
+    this.reductions = 0,
+    this.goalsRun = 0,
   });
 
   bool get succeeded => status == ExecutionStatus.succeeded;
@@ -521,6 +531,11 @@ class GlpEngine {
       final TypeCheckResult typeResult;
       try {
         typeResult = checkModule(module,
+            unit: isRealFile &&
+                    File(name).absolute.path ==
+                        File(_rootSelfGlpPath).absolute.path
+                ? CheckedUnit.root
+                : CheckedUnit.module,
             transformedProcedures: transformedAst.procedures,
             ancestorScope: ancestorScope);
       } on UndefinedDeclarationTypeError catch (e) {
@@ -940,6 +955,8 @@ class GlpEngine {
       return ExecutionResult(
         status: result.status,
         bindings: bindings,
+        reductions: result.reductions,
+        goalsRun: result.goalsRun,
       );
     } catch (e) {
       return ExecutionResult(

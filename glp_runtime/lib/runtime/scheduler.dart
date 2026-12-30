@@ -21,6 +21,12 @@ class DrainResult {
   /// [Scheduler.drainAsyncWithStatus], eight bytes a try.  A caller that
   /// wants the ids hands the drain a list for them ([Scheduler.drain]).
   final int goalsRun;
+
+  /// How many reductions the drain made: a goal reduced with a clause (the GLP
+  /// paper, glp.tex, Definition "GLP Goal/Clause Reduction").  It is not
+  /// [goalsRun]: a goal taken from the queue may reduce several times, by tail
+  /// calls, and one that suspends or fails reduces not at all.
+  final int reductions;
   final ExecutionStatus status;
   final Set<HeapCell> blockingReaders;  // the readers causing suspension
 
@@ -30,12 +36,12 @@ class DrainResult {
   /// a drain whose caller does not read it formats none of them.
   late final List<String> suspendedGoals = _suspendedGoals();
 
-  DrainResult(this.goalsRun, this.status, List<String> suspendedGoals, [this.blockingReaders = const {}])
+  DrainResult(this.goalsRun, this.status, List<String> suspendedGoals, [this.blockingReaders = const {}, this.reductions = 0])
       : _suspendedGoals = (() => suspendedGoals);
 
   /// A result whose suspended goals are formatted by [suspendedGoals] when the
   /// list is first read.
-  DrainResult.deferred(this.goalsRun, this.status, List<String> Function() suspendedGoals, [this.blockingReaders = const {}])
+  DrainResult.deferred(this.goalsRun, this.status, List<String> Function() suspendedGoals, [this.blockingReaders = const {}, this.reductions = 0])
       : _suspendedGoals = suspendedGoals;
 }
 
@@ -268,6 +274,7 @@ class Scheduler {
     // Track suspended goals by ID, each with the means to its text.
     final suspendedGoals = <int, String Function()>{};
     var cycles = 0;
+    var reductions = 0;
     // F at entry: a goal that failed in an earlier drain has already been
     // counted, so only what this drain adds bears on its status.
     final failedAtEntry = rt.failedGoals.length;
@@ -342,6 +349,7 @@ class Scheduler {
       // Track if reduction occurred; a goal that reduced leaves the suspended
       // list.
       final hadReduction = cx.reduced;
+      reductions += cx.reductions;
       _returnContext(cx);
       if (hadReduction) suspendedGoals.remove(act.id);
 
@@ -422,7 +430,7 @@ class Scheduler {
         ? rt.suspended.keys.toSet()
         : <HeapCell>{};
 
-    return DrainResult.deferred(cycles, status, suspendedList, blockingReaders);
+    return DrainResult.deferred(cycles, status, suspendedList, blockingReaders, reductions);
   }
 
   /// Reduce until quiescent: the queue empty and nothing runnable.
@@ -439,6 +447,7 @@ class Scheduler {
   /// fails the whole, whatever the last drain returned.
   DrainResult drainToQuiescence({int maxCycles = 1000000, int chunk = 1000, bool debug = false, bool debugOutput = false}) {
     var run = 0;
+    var reductions = 0;
     final failedAtEntry = rt.failedGoals.length;
     var last = DrainResult(0, ExecutionStatus.succeeded, const []);
 
@@ -450,28 +459,29 @@ class Scheduler {
         debugOutput: debugOutput,
       );
       run += result.goalsRun;
+      reductions += result.reductions;
       last = result;
       if (result.status != ExecutionStatus.capped) break;
       // A capped drain that ran nothing cannot be resumed — the queue reports
       // work it will not hand over — and looping on it would never end.
       if (result.goalsRun == 0) break;
     }
-    return _cumulativeResult(run, failedAtEntry, last);
+    return _cumulativeResult(run, reductions, failedAtEntry, last);
   }
 
   /// The result of a run made of several drains, the last of them [last]:
-  /// [run] goals tried; capped while the queue holds a goal or a goal waits
+  /// [run] goals tried and [reductions] made; capped while the queue holds a goal or a goal waits
   /// on when_idle on an idle machine, failed where F has grown since
   /// [failedAtEntry], and otherwise the last drain's status; the last
   /// drain's suspended goals and blocking readers.
-  DrainResult _cumulativeResult(int run, int failedAtEntry, DrainResult last) {
+  DrainResult _cumulativeResult(int run, int reductions, int failedAtEntry, DrainResult last) {
     final status = rt.gq.length > 0 || (rt.hasIdleWaits && rt.isIdle)
         ? ExecutionStatus.capped
         : (rt.failedGoals.length > failedAtEntry
             ? ExecutionStatus.failed
             : last.status);
     return DrainResult.deferred(
-        run, status, () => last.suspendedGoals, last.blockingReaders);
+        run, status, () => last.suspendedGoals, last.blockingReaders, reductions);
   }
 
   /// One event's cycle at a madGLP agent (IGLP, Implementation Notes,
@@ -487,9 +497,14 @@ class Scheduler {
   /// the agents ran an event until 2026-10-02, left such a goal waiting for
   /// the agent's next incoming message.
   ///
-  /// [maxCycles] bounds the goals the whole cycle runs, as it bounds
-  /// [drainToQuiescence]'s: a program that goes on idling and sending never
-  /// quiesces, and the cycle then returns `capped`.  F is cumulative across
+  /// The run goes on until it is quiescent, however many goals it takes, and
+  /// gives [turn] to the host's event loop each time it has run for [slice]:
+  /// the yield "to the host event loop, so timers, I/O, and the UI stay live"
+  /// (the same note), made by the clock and not at each exhausted tail budget,
+  /// whose goal goes to the end of the queue.  [turn] is given the goals run so
+  /// far.  Where it answers false, the agent having ended, the run stops there
+  /// with no Send, and is `capped`.  [maxCycles], where given, bounds the goals
+  /// of the whole cycle, which is then `capped` too.  F is cumulative across
   /// the drains, so a goal that failed in any of them fails the whole.
   ///
   /// The Sends complete when the layer has answered each message they hand
@@ -497,19 +512,39 @@ class Scheduler {
   /// "the runtime waits for its answer and, on a refusal, keeps the message"
   /// (IGLP b014a9e, Implementation Notes, "Networking Seam", The contract).
   Future<DrainResult> drainAndSend(FutureOr<void> Function() send,
-      {int maxCycles = 1000000, bool debug = false}) async {
+      {int? maxCycles,
+      Future<bool> Function(int goalsRun)? turn,
+      Duration slice = const Duration(milliseconds: 8),
+      bool debug = false}) async {
     var run = 0;
+    var reductions = 0;
     final failedAtEntry = rt.failedGoals.length;
+    final sinceTurn = Stopwatch()..start();
     DrainResult last;
     while (true) {
-      last = drainToQuiescence(maxCycles: maxCycles - run, debug: debug);
+      final left = maxCycles == null ? 1000 : maxCycles - run;
+      last = drainWithStatus(maxCycles: left < 1000 ? left : 1000, debug: debug);
       run += last.goalsRun;
+      reductions += last.reductions;
+      // A capped drain has goals still queued: the run goes on.  One that ran
+      // nothing cannot be resumed ([drainToQuiescence]).
+      if (last.status == ExecutionStatus.capped &&
+          last.goalsRun > 0 &&
+          (maxCycles == null || run < maxCycles)) {
+        if (turn != null && sinceTurn.elapsed >= slice) {
+          if (!await turn(run)) {
+            return _cumulativeResult(run, reductions, failedAtEntry, last);
+          }
+          sinceTurn.reset();
+        }
+        continue;
+      }
       await send();
       if (last.status == ExecutionStatus.capped) break;
       if (!(rt.hasIdleWaits && rt.isIdle)) break;
-      if (run >= maxCycles) break;
+      if (maxCycles != null && run >= maxCycles) break;
     }
-    return _cumulativeResult(run, failedAtEntry, last);
+    return _cumulativeResult(run, reductions, failedAtEntry, last);
   }
 
   /// Async drain that waits for pending timers to fire.  [goalIds], when
@@ -526,6 +561,7 @@ class Scheduler {
   Future<DrainResult> drainAsyncWithStatus({int maxCycles = 1000, bool debug = false, bool debugOutput = false, List<int>? goalIds, FutureOr<void> Function()? send}) async {
     final failedAtEntry = rt.failedGoals.length;
     var totalCycles = 0;
+    var reductions = 0;
     ExecutionStatus lastStatus = ExecutionStatus.succeeded;
     List<String> Function() lastSuspended = () => [];
     Set<HeapCell> lastBlockingReaders = {};
@@ -539,6 +575,7 @@ class Scheduler {
         goalIds: goalIds,
       );
       totalCycles += result.goalsRun;
+      reductions += result.reductions;
       lastStatus = result.status;
       lastSuspended = () => result.suspendedGoals;
       lastBlockingReaders = result.blockingReaders;
@@ -578,7 +615,7 @@ class Scheduler {
     final status = rt.failedGoals.length > failedAtEntry
         ? ExecutionStatus.failed
         : lastStatus;
-    return DrainResult.deferred(totalCycles, status, lastSuspended, lastBlockingReaders);
+    return DrainResult.deferred(totalCycles, status, lastSuspended, lastBlockingReaders, reductions);
   }
 }
 

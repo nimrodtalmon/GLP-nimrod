@@ -837,6 +837,22 @@
     "x"
    ]
   },
+  "permission_of": {
+   "phrase": "z reads n as a permission of y at d",
+   "vars": [
+    "z",
+    "n",
+    "y",
+    "d"
+   ]
+  },
+  "recipient": {
+   "phrase": "x is the recipient of n",
+   "vars": [
+    "x",
+    "n"
+   ]
+  },
   "directory": {
    "phrase": "d is a directory",
    "vars": [
@@ -991,7 +1007,8 @@
       "creator",
       "address",
       "holds_link",
-      "presented",
+      "permission",
+      "permission_received",
       "registered",
       "spent",
       "lists_shown",
@@ -1370,6 +1387,21 @@
      "important": false
     },
     {
+     "kind": "list",
+     "title": "Links",
+     "items": {
+      "facts": "link",
+      "keep": null
+     },
+     "with": [],
+     "opens": null,
+     "starts": null,
+     "empty": "No invitation links yet.",
+     "look": null,
+     "order": null,
+     "told": false
+    },
+    {
      "kind": "action",
      "schema": "permit",
      "button": "Permit",
@@ -1388,19 +1420,20 @@
       },
       "3": {
        "typed": true,
-       "look": null,
-       "name": "Dave"
+       "look": {
+        "label": "Permission"
+       },
+       "name": "Perm"
       },
       "4": {
-       "typed": true,
-       "look": null,
-       "name": "Perm"
+       "from": "knows",
+       "name": "Dave"
       }
      },
      "covers": true,
      "where": null,
-     "label": null,
-     "under": null,
+     "label": "Let someone find my new address",
+     "under": "Being found",
      "important": false
     },
     {
@@ -1419,36 +1452,23 @@
       },
       "3": {
        "typed": true,
-       "look": null,
+       "look": {
+        "label": "Permission"
+       },
        "name": "Perm"
       }
      },
      "covers": true,
      "where": null,
-     "label": null,
-     "under": null,
+     "label": "Withdraw a permission to find me",
+     "under": "Being found",
      "important": false
     },
     {
      "kind": "list",
-     "title": "Links",
+     "title": "Withdrawn",
      "items": {
-      "facts": "link",
-      "keep": null
-     },
-     "with": [],
-     "opens": null,
-     "starts": null,
-     "empty": "No invitation links yet.",
-     "look": null,
-     "order": null,
-     "told": false
-    },
-    {
-     "kind": "list",
-     "title": "Expired",
-     "items": {
-      "facts": "expired",
+      "facts": "permission_withdrawn",
       "keep": null
      },
      "with": [],
@@ -1571,12 +1591,22 @@
      "then": null,
      "thenIt": null,
      "me": 2,
-     "arity": 2,
+     "arity": 4,
      "places": {
       "1": {
        "typed": true,
        "look": null,
        "name": "Dora"
+      },
+      "3": {
+       "typed": true,
+       "look": null,
+       "name": "Mail"
+      },
+      "4": {
+       "typed": true,
+       "look": null,
+       "name": "Name"
       }
      },
      "covers": true,
@@ -1593,12 +1623,22 @@
      "then": null,
      "thenIt": null,
      "me": 2,
-     "arity": 2,
+     "arity": 4,
      "places": {
       "1": {
        "typed": true,
        "look": null,
        "name": "Dora"
+      },
+      "3": {
+       "typed": true,
+       "look": null,
+       "name": "Mail"
+      },
+      "4": {
+       "typed": true,
+       "look": null,
+       "name": "Name"
       }
      },
      "covers": true,
@@ -2084,7 +2124,8 @@
       "creator",
       "address",
       "holds_link",
-      "presented",
+      "permission",
+      "permission_received",
       "program",
       "installed",
       "participant"
@@ -2232,6 +2273,38 @@
     },
     {
      "kind": "action",
+     "schema": "permit",
+     "button": "Permit",
+     "sentence": "Alice may give Bob Perm that names Dave",
+     "then": null,
+     "thenIt": null,
+     "me": 2,
+     "arity": 4,
+     "places": {
+      "1": {
+       "subject": null,
+       "name": "Bob"
+      },
+      "3": {
+       "typed": true,
+       "look": {
+        "label": "Permission"
+       },
+       "name": "Perm"
+      },
+      "4": {
+       "from": "knows",
+       "name": "Dave"
+      }
+     },
+     "covers": false,
+     "where": null,
+     "label": "Let them find my new address",
+     "under": "More",
+     "important": false
+    },
+    {
+     "kind": "action",
      "schema": "reach",
      "button": "Reach",
      "sentence": "Alice may present Perm of Bob to Dave as a permission",
@@ -2241,7 +2314,7 @@
      "arity": 4,
      "places": {
       "1": {
-       "from": "knows",
+       "from": "permission",
        "name": "Dave"
       },
       "3": {
@@ -2249,15 +2322,14 @@
        "name": "Bob"
       },
       "4": {
-       "typed": true,
-       "look": null,
+       "from": "permission",
        "name": "Perm"
       }
      },
      "covers": true,
      "where": null,
-     "label": null,
-     "under": null,
+     "label": "Find their new address",
+     "under": "More",
      "important": false
     },
     {
@@ -2678,27 +2750,20 @@
   ]
  },
  "complete": true,
- "visible": false,
+ "visible": true,
  "warnings": [
-  "permit: not in the platform",
-  "withdraw: not in the platform",
   "lookup: Alice is no place of the request",
   "lookup: Mail is no place of the request",
   "lookup: Name is no place of the request",
   "lookup_by_address: Alice is no place of the request",
   "lookup_by_address: Mail is no place of the request",
   "lookup_by_address: Name is no place of the request",
-  "delist_me: Mail is no place of the request",
-  "delist_me: Name is no place of the request",
-  "delist_me_unshown: Mail is no place of the request",
-  "delist_me_unshown: Name is no place of the request",
   "make_guardian: Codecider is no place of the request",
   "end_guardian: Codecider is no place of the request",
   "ward_acquaint: Alice is no place of the request",
   "wards_acquaint: Alice is no place of the request",
   "wards_acquaint: Bob is no place of the request",
   "leave: Carol is no place of the request",
-  "reach: not in the platform",
   "ward_end: G1 is no place of the request",
   "retire: Codecider is no place of the request"
  ]

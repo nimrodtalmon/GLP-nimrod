@@ -13,6 +13,7 @@ import 'package:grassroots_networking_core/src/models/identity.dart';
 import 'package:grassroots_networking_core/src/models/packet.dart';
 import 'package:grassroots_networking_core/src/models/peer.dart';
 import 'package:grassroots_networking_core/src/models/underlay.dart';
+import 'package:grassroots_networking_core/src/protocol/layer_versions.dart';
 import 'package:grassroots_networking_core/src/protocol/protocol_handler.dart';
 import 'package:grassroots_networking_core/src/session/noise_session_manager.dart';
 import 'package:grassroots_networking_core/src/store/store.dart';
@@ -62,6 +63,10 @@ class _Relay {
   int get port => _socket.port;
   String get address => '127.0.0.1:$port';
 
+  /// Where a handshake envelope's kind stands in a packet: after the packet's
+  /// header and the sender's version declaration.
+  static const int _kindAt = GrassrootsPacket.headerSize + LayerVersions.length;
+
   void _relay(Datagram d) {
     final fromCallee = d.port == _calleePort &&
         d.address.address == InternetAddress.loopbackIPv4.address;
@@ -69,8 +74,8 @@ class _Relay {
     carried.add((
       fromCaller: !fromCallee,
       type: data.isEmpty ? -1 : data[0],
-      kind: data.length > 7 && data[0] == PacketType.noiseHandshake.value
-          ? data[7]
+      kind: data.length > _kindAt && data[0] == PacketType.noiseHandshake.value
+          ? data[_kindAt]
           : null,
     ));
     _carriedEvents.add(null);
@@ -152,6 +157,7 @@ void main() {
       store: store,
       sodium: sodium,
       localHostAddressReader: hosts.call,
+      localNetworkReader: () async => loopbackIsLocal,
       config: const GrassrootsNetworkConfig(
         // Long enough that no tick re-reads the local network and replaces
         // the injected prefixes inside the test window.
@@ -161,9 +167,13 @@ void main() {
     hostReaders[network] = hosts;
     addTearDown(network.dispose);
     expect(await network.initialize(), isTrue);
+    // The local network is injected, not read from the machine: a host with
+    // only loopback and link-local addresses has no fingerprint (Dan,
+    // 2026-12-20), and a wait on one would never end there.  Until
+    // 2026-12-20 the machine's own read was waited on by its fingerprint.
     // Wait for the construction-time read of the local network, which would
     // otherwise overwrite the injection (see the LAN trust test).
-    await stateWhere(store, (s) => s.localNetwork.networkId != null);
+    await network.debugLocalNetworkRead;
     store.dispatch(LocalNetworkChangedAction(loopbackIsLocal));
     return network;
   }
@@ -256,20 +266,51 @@ void main() {
   }, timeout: Timeout.none);
 
   /// Send [datagram] to [layer] from a socket of our own; answer whether
-  /// anything came back, and the socket's address.
+  /// anything came back from the layer, and the socket's address.
+  ///
+  /// No clock decides that nothing came.  After [datagram], another socket
+  /// sends the IK first message of [witness], whom the layer knows and so
+  /// answers.  The layer takes the datagrams of its port in their order, and
+  /// the handshakes of one underlay one after the other, so once the witness
+  /// has its answer, any answer to [datagram] is at our socket.  A datagram
+  /// from any other port is not the layer's: the test files run side by side
+  /// on the one loopback, and a layer of another file may still dial the port
+  /// this socket was given.
   Future<(bool, String)> answered(GrassrootsNetwork layer, Uint8List datagram,
-      {Duration wait = const Duration(seconds: 3)}) async {
+      {required GrassrootsIdentity witness}) async {
+    final port = int.parse((await listeningAddress(layer)).split(':').last);
+    layer.putKnownPeer(witness.publicKey);
+    final ik1 = (await NoiseSessionManager(identity: witness, sodium: sodium)
+        .startHandshake(PeerTransport.lan, layer.getIdentity(),
+            pattern: NoisePattern.ik))!;
+
     final socket =
         await RawDatagramSocket.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(socket.close);
-    var replies = 0;
-    socket.listen((event) {
-      if (event == RawSocketEvent.read && socket.receive() != null) replies++;
+    final other =
+        await RawDatagramSocket.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(other.close);
+    final witnessed = Completer<void>();
+    other.listen((event) {
+      if (event != RawSocketEvent.read) return;
+      if (other.receive()?.port == port && !witnessed.isCompleted) {
+        witnessed.complete();
+      }
     });
-    final port = int.parse((await listeningAddress(layer)).split(':').last);
+
     socket.send(datagram, InternetAddress.loopbackIPv4, port);
-    await Future<void>.delayed(wait);
-    return (replies > 0, '127.0.0.1:${socket.port}');
+    other.send(
+        GrassrootsPacket(type: PacketType.noiseHandshake, payload: ik1)
+            .serialize(),
+        InternetAddress.loopbackIPv4,
+        port);
+    await witnessed.future;
+
+    var replied = false;
+    for (var d = socket.receive(); d != null; d = socket.receive()) {
+      if (d.port == port) replied = true;
+    }
+    return (replied, '127.0.0.1:${socket.port}');
   }
 
   test(
@@ -289,7 +330,8 @@ void main() {
     final (xxAnswered, _) = await answered(
         callee,
         GrassrootsPacket(type: PacketType.noiseHandshake, payload: xx1)
-            .serialize());
+            .serialize(),
+        witness: await identityFromSeed(0x87));
     expect(xxAnswered, isFalse);
 
     final record = GrassrootsPacket(
@@ -297,7 +339,8 @@ void main() {
       payload: ProtocolHandler(identity: knownId, sodium: sodium)
           .createAnnouncePayload(),
     ).serialize();
-    final (announceAnswered, from) = await answered(callee, record);
+    final (announceAnswered, from) = await answered(callee, record,
+        witness: await identityFromSeed(0x88));
     expect(announceAnswered, isFalse);
     expect(callee.debugUdpPeerIdForAddress(from), isNull,
         reason: 'the connection is dropped');

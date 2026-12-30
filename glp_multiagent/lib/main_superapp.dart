@@ -27,15 +27,13 @@
 /// the link, as if the person had entered its text (IGLP, Implementation
 /// Notes, "Boot"; invitation_link.dart).  A scripted build's person is its
 /// script, and it takes no such act.
-///
-/// The demonstration with scripted peers in one heap, `superapp_ui/4`, is
-/// `main_superapp_ui.dart`.
 library;
 
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'app_cards.dart';
 import 'app_identity.dart' show installedApp;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -49,6 +47,8 @@ import 'grassroots_shell.dart';
 import 'invitation_link.dart';
 import 'manifests/superapp_ui.dart';
 import 'phone_network.dart';
+import 'save_on_back.dart';
+import 'saved_identity.dart';
 import 'scripted_person.dart';
 import 'superapp_apps.dart';
 import 'superapp_host.dart';
@@ -132,11 +132,10 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
   /// The look of the Grassroots App's contract, once read; null until then.
   ContractLook? _look;
 
-  /// The mini-apps drawn from a description of their screens, by the name the person reads
-  /// (programs/gce/ui/<Title>.ui.json), and the device's UI packages, which a description names
-  /// (superapp_apps.dart, [describedScreen]).
-  Map<String, UiDescription> _described = const {};
+  /// The device's UI packages, which the UI styles name; the cards the mini-apps' screens are drawn by
+  /// (app_cards.dart), once read.
   Pictures? _pictures;
+  AppCards? _cards;
 
   /// The standard UI package, which draws the app's own screens (grassroots_shell.dart), where the device holds
   /// it; the looks of the contracts, whose icons it shows.
@@ -218,15 +217,17 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
       // The look the person's screen is drawn in, its contract's
       // ([superappContract]); a fault in reading it leaves the screen in the
       // plain theme and is reported, and the agent starts all the same.
+      Looks? looks;
       try {
-        _look = (await Looks.read(glp.rootSelfGlp)).of(superappContract);
+        looks = await Looks.read(glp.rootSelfGlp);
+        _look = looks.of(superappContract);
       } catch (e, stack) {
         _caught(e, stack);
       }
-      // The descriptions of the mini-apps' screens the app carries, and the device's UI packages.
+      // The device's UI packages, and the cards of the mini-apps' screens.
       try {
-        _described = describedApps(glp.rootSelfGlp);
         if (glp.storeDir != null) _pictures = Pictures(glp.storeDir!);
+        _cards = AppCards.readSync(glp.rootSelfGlp, pictures: _pictures, looks: looks, onFault: _caught);
         _storeDir = glp.storeDir;
         _settings = ShellSettings(File('${(await getApplicationSupportDirectory()).path}/shell.json'));
         _standard = _pictures?.of(_settings!.layout) ?? _pictures?.of('standard-ui');
@@ -235,7 +236,7 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
         if (_settings!.linked.isNotEmpty) {
           _watchJoining();
         }
-        _looks = Looks.readSync(glp.rootSelfGlp);
+        _looks = looks;
         final about = File('${File(glp.rootSelfGlp).parent.path}/gce/ui/about.txt');
         if (about.existsSync()) _about = about.readAsLinesSync();
         final catalog = File('${File(glp.rootSelfGlp).parent.path}/gce/ui/catalog.json');
@@ -247,7 +248,9 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
       }
       final reporter = debugLogOn ? _reporter : null;
       final net = await PhoneNetwork.open(
-          persona: _persona, middleware: debugLogOn && reporter != null ? [layerActions(reporter)] : const []);
+          persona: _persona,
+          askNewIdentity: _askNewIdentity,
+          middleware: debugLogOn && reporter != null ? [layerActions(reporter)] : const []);
       _net = net;
       _key = net.key.hex;
       if (debugLogOn) reporter?.setPhone(net.key.hex);
@@ -258,7 +261,8 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
       // keeps its agent's state apart, one store for each scripted person.
       final support = await getApplicationSupportDirectory();
       final kept = script == null ? _persona : '$_persona-${script.mode}';
-      final store = FileAgentStateStore('${support.path}/agents/$kept.state');
+      final store = FileAgentStateStore(
+          '${agentsDirectory(support).path}/$kept.state');
       // The app installed, as the platform names it, which the runtime keeps
       // with the program and self_app/2 assigns (app_identity.dart).  On a
       // phone an app always names its identity: where the platform names
@@ -305,8 +309,11 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
         _setStatus(net.transports ? 'Ready' : 'Ready, with neither Bluetooth nor the local network');
       });
       // The agent's state is saved when the app goes to the background, and
-      // at no other time (IGLP d70ec2e, Implementation Notes, "Persistence";
-      // [SuperAppHost.save]); a crash loses what the agent did since.
+      // at no other time: a phone ends an application in the background with
+      // no notice, so the save there makes the end a graceful exit (IGLP
+      // eb40e65, Implementation Notes, "Persistence", When; [SuperAppHost.save]).
+      // A crash erases the local state: the agent restarts afresh, under the
+      // same key pair, in the next incarnation (Persistence, Restart).
       _background = AppLifecycleListener(onStateChange: (state) {
         if (state == AppLifecycleState.paused) {
           host.save().catchError((Object e, StackTrace stack) {
@@ -331,6 +338,9 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
       }
       if (mounted) setState(() {});
       _screenChanged();
+    } on SavedIdentityRefused catch (e, stack) {
+      _caught(e, stack);
+      if (mounted) setState(() => _setStatus('$e'));
     } catch (e, stack) {
       _caught(e, stack);
       if (mounted) setState(() => _setStatus('Error: $e'));
@@ -393,14 +403,15 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
         // The app's own header goes back to the shell: its start screen's back arrow is the shell's back.  Its
         // screens are drawn by the same UI package as the shell's, in the colours the person chose.
         return Builder(
-            builder: (ctx) => describedScreen(
-                _described[a.title], _pictures, AgentSurface(agentId: host.agentId, runtime: a.screen),
-                host: DescribedHost(
-                    exit: ShellBack.of(ctx),
-                    drawer: AppDrawer(standard, colourStyle(_settings?.colour ?? 'night')),
-                    friends: () => connectedOf(host.ui)),
-                where: [a.title],
-                rules: _settings?.rules));
+            builder: (ctx) =>
+                _cards?.drawn(a.name, AgentSurface(agentId: host.agentId, runtime: a.screen),
+                    host: DescribedHost(
+                        exit: ShellBack.of(ctx),
+                        drawer: AppDrawer(standard, colourStyle(_settings?.colour ?? 'night')),
+                        friends: () => connectedOf(host.ui)),
+                    where: [a.title],
+                    rules: _settings?.rules) ??
+                AgentSurface(agentId: host.agentId, runtime: a.screen));
       },
       onPick: (pick) {
         _pick(host, pick);
@@ -665,6 +676,11 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
             ));
   }
 
+  /// The person's answer where the app refuses the saved identity
+  /// (saved_identity.dart); false where the screen is gone.
+  Future<bool> _askNewIdentity() async =>
+      mounted && await askNewIdentity(context);
+
   @override
   Widget build(BuildContext context) {
     final host = _host;
@@ -686,7 +702,9 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
         colorScheme: ColorScheme.fromSeed(seedColor: seed, brightness: dark ? Brightness.dark : Brightness.light));
     return Theme(
       data: theme,
-      child: Scaffold(
+      child: SaveOnBack(
+        save: host?.save,
+        child: Scaffold(
         backgroundColor: back,
         body: SafeArea(
           child: host == null
@@ -704,17 +722,14 @@ class _GrassrootsScreenState extends State<GrassrootsScreen> {
                         // Home, and each mini-app the person installed on a screen of its own
                         // (superapp_apps.dart).
                         child: _standard == null
-                            ? SuperAppScreens(
-                                host: host,
-                                appScreen: (app, title, surface) =>
-                                    describedScreen(_described[title], _pictures, surface),
-                                home: _homeSurface(host))
+                            ? SuperAppScreens(host: host, appScreen: _cards?.screen, home: _homeSurface(host))
                             : _shell(host, _standard!),
                       ),
                     ),
                   ],
                 ),
         ),
+      ),
       ),
     );
   }

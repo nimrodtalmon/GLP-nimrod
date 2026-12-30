@@ -7,7 +7,7 @@ Udi asked for it on 2026-12-14 (05:14 UTC: "the startup cost of a session is way
 - `claude.md` is the start file.  Until 2026-12-14 a session read `claude.md`, `writing-style-guide.md` and `claudese.md` at its start, 148 KB.
 - `udi.md`, `papers.md`, `contracts.md`, `code.md`, `mail.md`, `sessions.md` and `repos.md` hold the rules that `claude.md` held, by the act they bind.
 - `writing-style-guide.md` keeps its section numbers.  Its part "Talking to Udi" is in `udi.md` and `claude.md`.
-- `claudese.md` and Section 41 of the style guide are unchanged.  They are the lists of the text check.
+- `claudese.md` and Section 41 of the style guide are unchanged.  The text check tests every text against them.
 
 ## Cut
 
@@ -35,7 +35,7 @@ Udi asked for it on 2026-12-14 (05:14 UTC: "the startup cost of a session is way
 ## New
 
 1. A session reads one file at its start, and the file of an act before that act (Udi, 2026-12-14 05:16 to 05:19 UTC, to the coordinator's proposal).
-2. A handover has at most 4 KB, and the coordinator's 8 KB (Coordination T22, 2026-12-14).  This is not Udi's rule; it waits for his yes.
+2. A handover has at most 4 KB, and the coordinator's 8 KB (Coordination T22, 2026-12-14; Udi, 2026-12-19 18:25 UTC: "yes" to the marked item, claude.md, "Start, compaction and handover").
 3. "A text that passes may still be Claudese": on 2026-12-13 Udi called Claudese a text that had passed the check (Grassroots-Project-Overview, `docs/handover-coordinator-2026-12-13.md`).
 
 ## Not resolved

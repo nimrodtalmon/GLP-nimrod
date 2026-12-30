@@ -77,11 +77,29 @@ class SavedStateFormatException implements Exception {
 /// (the GLP paper f265fec, "Networking seam": public_address(S) and
 /// network(S); IGLP 07a2b00, "Persistence", What is saved: "the nearby,
 /// reachable, public-address and network declarations"); a version-7 state is
-/// not read.  A state of an earlier version is
+/// not read.  Version 9 (2026-12-26) writes, with each stream of the seam, the
+/// agents it was given and that were not taken off it since
+/// ([PlaceStreams.present]; audit issue 339); a version-8 state is read, with
+/// none.  Version 10 (2026-12-29) writes, with each goal waiting on a timer,
+/// the deadline of its wait on the machine's clock, or none where the timer
+/// had fired and its firing was not yet applied, so that a restart sets the
+/// timer again (audit issue 287; [GlpRuntime.rearmRestoredWaits]); a state of
+/// version 8 or 9 is read, and each wait in it is due at the restart, since
+/// its deadline was not kept.  Version 11 (2026-12-29) holds messages of
+/// code-format version 5, which name the incarnation of the receiver they are
+/// addressed to, and with each requester recorded for a link the incarnation
+/// its request carried (IGLP 0e14c4a, "madGLP Local States and Transitions"); a
+/// message of a state before it is read as addressed to none.  In a state of version 11
+/// the reachable stream was given `lost(K)` for each declared peer without a
+/// session; a restart from an earlier one gives it them
+/// ([MadContext.takeOffPresent]; audit issue 305).  A state of an earlier version is
 /// lost at the restart, and the agent starts afresh (IGLP db0a117,
 /// "Persistence", Failure; [SavedStateFormatException]).
 const List<int> savedStateMagic = [0x47, 0x4C, 0x50, 0x53];
-const int savedStateVersion = 8;
+const int savedStateVersion = 11;
+
+/// The earliest format version still read.
+const int earliestSavedStateVersion = 8;
 
 // Term tags.
 const int _tVar = 0;
@@ -149,6 +167,23 @@ class _Out {
   Uint8List take() => _b.takeBytes();
 }
 
+/// Takes what is written and keeps none of it: the output of a scan, which
+/// reads which cells the state reaches and saves nothing ([StateWriter.scan]).
+class _NoOut extends _Out {
+  @override
+  void u8(int v) {}
+  @override
+  void uint(int v) {}
+  @override
+  void sint(int v) {}
+  @override
+  void f64(double v) {}
+  @override
+  void bytes(List<int> raw) {}
+  @override
+  void str(String s) {}
+}
+
 /// Bytes read in sequence.
 class _In {
   final Uint8List _d;
@@ -210,8 +245,8 @@ class _In {
 /// writes every cell, record, module constant and mutual reference those parts
 /// reached, and returns the bytes.
 class StateWriter {
-  final _Out _roots = _Out();
-  final _Out _cells = _Out();
+  final _Out _roots;
+  final _Out _cells;
 
   final Uint8List programIdentity;
   final String agentName;
@@ -235,33 +270,42 @@ class StateWriter {
     required this.agentName,
     required this.agentKey,
     this.appModule,
-  })  : _occurred = null,
+  })  : _roots = _Out(),
+        _cells = _Out(),
+        _sought = null,
+        _occurred = null,
         exceptGoal = null;
 
-  /// A writer that saves nothing and records which cells the state reaches by
-  /// an occurrence ([occurrences]): every cell a root or a term names, a cell
-  /// a bound writer's chain or value reaches, and none reached by pairing
-  /// alone --- a writer's paired reader, an unbound writer's pointer to it,
-  /// and an unbound reader's pointer to its writer.  `widowed_writer/1 and widowed_reader/1` asks it
-  /// whether a variable's pair occurs in the agent's state
-  /// ([GlpRuntime.cellOccurs]); [exceptGoal], the goal being reduced, is left
-  /// out of the scan ("the goal being reduced not counted", the GLP paper
-  /// f577e20, appendix-guards.tex, the guard table).
-  StateWriter.scan({this.exceptGoal})
-      : programIdentity = Uint8List(0),
+  /// A writer that saves nothing and records which cells of [sought] the
+  /// state reaches by an occurrence ([occurrences]): every cell a root or a
+  /// term names, a cell a bound writer's chain or value reaches, and none
+  /// reached by pairing alone --- a writer's paired reader, an unbound
+  /// writer's pointer to it, and an unbound reader's pointer to its writer.
+  /// `widowed_writer/1 and widowed_reader/1` asks it whether a variable's pair
+  /// occurs in the agent's state ([GlpRuntime.cellOccurs]); [exceptGoal], the
+  /// goal being reduced, is left out of the scan ("the goal being reduced not
+  /// counted", the GLP paper f577e20, appendix-guards.tex, the guard table).
+  StateWriter.scan(Set<HeapCell> sought, {this.exceptGoal})
+      : _roots = _NoOut(),
+        _cells = _NoOut(),
+        programIdentity = Uint8List(0),
         agentName = '',
         agentKey = Uint8List(0),
         appModule = null,
+        _sought = sought,
         _occurred = <HeapCell>{};
+
+  /// The cells a scan looks for, or null in a writer that saves a state.
+  final Set<HeapCell>? _sought;
 
   final Set<HeapCell>? _occurred;
 
   /// The goal a scan leaves out, or null.
   final int? exceptGoal;
 
-  /// The cells the roots written reach by an occurrence, in a writer made by
-  /// [StateWriter.scan]: every cell they reach is visited, as [finish] visits
-  /// it, and nothing is saved.
+  /// The cells looked for that the roots written reach by an occurrence, in a
+  /// writer made by [StateWriter.scan]: every cell they reach is visited, as
+  /// [finish] visits it, and nothing is saved.
   Set<HeapCell> occurrences() {
     final occurred = _occurred;
     if (occurred == null) {
@@ -273,12 +317,17 @@ class StateWriter {
     return occurred;
   }
 
-  /// A cell written by its pairing: reached, as [cell] reaches it, and no
-  /// occurrence of it in a scan.
-  void pairedCell(HeapCell c) => _cellRef(_roots, c, pairing: true);
+  /// The cell a wait watches: written as [cell] writes it, and in a scan
+  /// neither an occurrence nor a way to one, the wait being no goal and no
+  /// link end.  Bound since, it leads to its value, which would then occur in
+  /// a wait that nothing else holds.
+  void watchedCell(HeapCell c) {
+    if (_occurred == null) _cellRef(_roots, c, pairing: true);
+  }
 
   void u8(int v) => _roots.u8(v);
   void uint(int v) => _roots.uint(v);
+  void sint(int v) => _roots.sint(v);
   void boolean(bool v) => _roots.u8(v ? 1 : 0);
   void str(String s) => _roots.str(s);
   void optStr(String? s) {
@@ -296,6 +345,11 @@ class StateWriter {
     if (c != null) cell(c);
   }
 
+  void optSint(int? v) {
+    boolean(v != null);
+    if (v != null) sint(v);
+  }
+
   void term(Term t) => _term(_roots, t);
 
   void goalRef(GoalRef g) {
@@ -311,7 +365,7 @@ class StateWriter {
 
   void _cellRef(_Out o, HeapCell c, {bool pairing = false}) {
     o.uint(c.id);
-    if (!pairing) _occurred?.add(c);
+    if (!pairing && _sought != null && _sought.contains(c)) _occurred!.add(c);
     if (_reached.add(c)) _pending.add(c);
   }
 
@@ -522,6 +576,9 @@ class StateWriter {
 class StateReader {
   final _In _in;
 
+  /// The format version the state was written under.
+  late final int version;
+
   late final Uint8List programIdentity;
   late final String agentName;
   late final Uint8List agentKey;
@@ -547,10 +604,10 @@ class StateReader {
         throw SavedStateFormatException('no saved agent state (bad magic)');
       }
     }
-    final version = _in.u8();
-    if (version != savedStateVersion) {
-      throw SavedStateFormatException(
-          'saved state version $version; this runtime reads $savedStateVersion');
+    version = _in.u8();
+    if (version < earliestSavedStateVersion || version > savedStateVersion) {
+      throw SavedStateFormatException('saved state version $version; this '
+          'runtime reads $earliestSavedStateVersion to $savedStateVersion');
     }
     programIdentity = _in.bytes();
     agentName = _in.str();
@@ -746,6 +803,8 @@ class StateReader {
 
   int u8() => _in.u8();
   int uint() => _in.uint();
+  int sint() => _in.sint();
+  int? optSint() => boolean() ? sint() : null;
   bool boolean() => _in.u8() == 1;
   String str() => _in.str();
   String? optStr() => boolean() ? str() : null;

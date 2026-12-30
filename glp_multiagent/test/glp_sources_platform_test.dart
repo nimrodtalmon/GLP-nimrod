@@ -68,6 +68,7 @@ void main() {
       'coreDir': glp.coreDir,
       'pingappDir': glp.pingappDir,
       'bondsDir': glp.bondsDir,
+      'testerDir': glp.testerDir,
     };
     returned.forEach((name, p) {
       expect(p, startsWith('${docs.path}/'),
@@ -135,23 +136,27 @@ void main() {
     // a file of the repository the app reads when it is built"), which the
     // asset sync stages and SuperAppHost reads.
     expected.add('programs/social/graph/core/services.json');
+    // The cards the mini-apps' screens are drawn by (lib/app_cards.dart).
+    for (final f in Directory('$programs/gce/ui').listSync().whereType<File>()) {
+      if (f.path.endsWith('.json')) expected.add(rel(f.path));
+    }
     // The look of each app, which the asset sync stages where the site's
     // build reads it (lib/ui_runtime/look.dart): the families' colours,
     // every contract's NAME.txt, a .txt with a "% Owner:" line, and the
     // site's about.json beside programs/.
     expected.add('programs/apps/look.json');
     for (final f in Directory(programs).listSync(recursive: true).whereType<File>()) {
+      // A tree that another test makes under programs/tests while it runs, as superapp_update_test does, is no
+      // tree of the app's.
+      if (rel(f.path).startsWith(RegExp(r'programs/tests/glp_\w+_\w{6}/'))) continue;
       if (f.path.endsWith('.txt') &&
           f.readAsLinesSync().any((l) => l.startsWith('% Owner:'))) {
         expected.add(rel(f.path));
       }
     }
     expected.add('servers/peoplesweb/web/about.json');
-    // The compiled UI descriptions of the mini-apps (programs/gce/ui/<Title>.ui.json), which the app draws
-    // their screens from.
-    for (final f in Directory('$programs/gce/ui').listSync().whereType<File>()) {
-      if (f.path.endsWith('.ui.json') || f.path.endsWith('/about.txt') || f.path.endsWith('/catalog.json')) expected.add(rel(f.path));
-    }
+    // What the app says of itself, its About page.
+    expected.add('programs/gce/ui/about.txt');
     // The packages the programs pin, each program's store/, which seed the
     // device's store (GPM): one file per hash.
     for (final f in Directory(programs).listSync(recursive: true).whereType<File>()) {
@@ -160,6 +165,13 @@ void main() {
       }
     }
     final sources = bundled.keys.where((p) => !p.endsWith('.glpw')).toSet();
+    // The tester's harness (programs/phones/harness, Phones') is staged only
+    // by `tool/sync_glp_assets.sh --tester`, for the tester's build
+    // (lib/main_tester.dart): the default bundle, the released app's and the
+    // one the suite's asset step stages, carries none of it.
+    expect(bundled.keys.where((p) => p.startsWith('programs/phones/')), isEmpty,
+        reason: 'the default bundle holds the tester\'s harness; '
+            'only tool/sync_glp_assets.sh --tester stages it');
     expect(sources, contains('programs/social/graph/ui/self.glp'));
     expect(sources.difference(expected), isEmpty,
         reason: 'the bundle holds sources no tree the app loads holds');

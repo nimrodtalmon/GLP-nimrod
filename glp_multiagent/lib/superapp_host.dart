@@ -23,8 +23,7 @@
 /// graph with the operating system's Nearby, its invitation links and its
 /// listing with the directory around it (place.glp, os_phone/8; links.glp)
 /// and home, the Grassroots App's own person interface, on the person
-/// channel.  Another entry, `superapp_ui`, the
-/// demonstration in one heap, has no network and takes `superapp_ui(Me, [])`.
+/// channel.
 ///
 /// The agent runs over the [GlpNetwork] it is given ([AgentRuntime]; IGLP,
 /// Implementation Notes, "Networking Seam", One interface: "transport
@@ -93,9 +92,6 @@ class SuperAppHost {
   /// The network the agent runs over.
   final GlpNetwork network;
 
-
-  /// The entry the person's first act names ([superappEntry]).
-  final String entry;
 
   /// The services the app is configured with, which the first act of
   /// [superappEntry] names (GSA paper, Appendix "The Operating System",
@@ -188,7 +184,6 @@ class SuperAppHost {
     required this.rootSelfGlpPath,
     required this.network,
     required this.manifest,
-    this.entry = superappEntry,
     this.services = const [],
     this.firstAct,
     this.stateStore,
@@ -239,10 +234,10 @@ class SuperAppHost {
     await agent.initialize();
     if (agent.firstStart) {
       await act(firstAct?.call(key) ??
-          rt.StructTerm(entry, [
+          rt.StructTerm(superappEntry, [
             rt.ConstTerm(key),
             rt.ConstTerm(rt.nil),
-            if (entry == superappEntry) _services(),
+            _services(),
           ]));
     }
   }
@@ -257,11 +252,15 @@ class SuperAppHost {
   Future<void> get idle => _acts;
 
   /// Save the agent's local state in the [stateStore]: the app calls it when
-  /// it goes to the background, which the platform announces before it may
-  /// kill the app, and at no other time (IGLP d70ec2e, Implementation Notes,
-  /// "Persistence"; [AgentRuntime.save]).  True where the state is kept;
-  /// false where the save failed, the store keeping the state saved before
-  /// it, or there is no store.
+  /// it goes to the background, and at no other time (IGLP eb40e65,
+  /// Implementation Notes, "Persistence", When: "The host saves the state at
+  /// a graceful exit of the application, and at no other time.  A phone ends
+  /// an application in the background with no notice, so on a phone the host
+  /// saves the state when the application goes to the background";
+  /// [AgentRuntime.save]).  True where the state is kept; false where there
+  /// is no store, or the save failed: then the running mark stays set, so the
+  /// next start follows a crash, and the failure is reported (Persistence,
+  /// Failure).
   Future<bool> save() => agent.save();
 
   /// The app resumed from the background: the agent takes events again, and

@@ -34,6 +34,16 @@ OUT=assets/glp
 DST=$OUT/programs
 # The trees the app loads: GlpPaths's directories, with the root self.glp.
 TREES="social/graph cssn currencies/bonds"
+# With --tester, the tester's build's bundle (lib/main_tester.dart;
+# phones/tools/build.sh, mode tester): the tester's harness, Phones'
+# programs/phones/harness, staged too.  The default bundle, the released
+# app's and the one the suite stages, has none of it
+# (test/glp_sources_platform_test.dart).
+case "${1:-}" in
+  "") ;;
+  --tester) TREES="$TREES phones/harness" ;;
+  *) echo "usage: sync_glp_assets.sh [--tester]" >&2; exit 2 ;;
+esac
 rm -rf "$OUT"
 mkdir -p "$DST"
 
@@ -104,11 +114,12 @@ fi
   done ) | grep -E '(✓ Wrote|Artefact failed|Error:)' || true
 
 # The UI structures and styles of the mini-apps that have them, compiled
-# (programs/gce/ui/<Title>.ui.json; the UI layer): the app draws a mini-app's
-# screens from its description where it carries one (superapp_apps.dart); and
+# (programs/gce/ui/<Title>.ui.json; the UI layer), and apps.json, which names
+# each app's: the app draws a mini-app's screens by its card (app_cards.dart);
+# catalog.json, the apps its store offers; and
 # the app's About page, what this build is and what in it is grassroots
 # (grassroots_shell.dart).
-for f in "$SRC"/gce/ui/*.ui.json "$SRC"/gce/ui/about.txt "$SRC"/gce/ui/catalog.json; do
+for f in "$SRC"/gce/ui/*.json "$SRC"/gce/ui/about.txt; do
   [ -f "$f" ] && stage "${f#"$SRC"/}"
 done
 

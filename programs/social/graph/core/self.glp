@@ -27,16 +27,21 @@
 %% sent, its text.
 RvServer ::= rendezvous(Key, String).
 
-%% The reconnection of a friend channel through a rendezvous server
-%% (reconnect.glp; GSA paper, Section 4.2, "Reconnection"): a friend's
-%% signature over attest(PkA, PkB), which the operating system keeps,
-%% sig(Friend, Sig); what the reconnection process reads, each friend's
-%% signature as it is given and the peers the layer connects to and loses
-%% over the WAN, connected(K) and lost(K) (the root's Reach); and the
-%% signature held for a friend, found(Sig), or none.
-FriendSig ::= sig(Key, SignedTerm).
-RcEvent   ::= sig(Key, SignedTerm) ; Reach.
-SigLookup ::= found(SignedTerm) ; none.
+%% The permissions of Rendezvous:4 and the reconnection of a friend channel
+%% through a rendezvous server (reconnect.glp; GSA paper 977f9eb, Section
+%% 4.2, "Reconnection"; GNA, Section 6, "Reconnection"): a fact of the Logic pragmas' predicate
+%% permission(x, y, n, d), "x holds n of y that names d" (GLP 382927ac7),
+%% that the person is party to, n the signed term permission(B, A, Rv,
+%% RvAddr, Serial); what the reconnection process reads: a friend's
+%% permission as the friend sent it, perm(F, P), a permission the person
+%% gave, permission(Q, Me, P, Rv), each friendship ended, unfriended(F), a
+%% rendezvous server's punch(K, A) over the person's session with it,
+%% punch(Rv, K, A), each new public address of the person, address(A), and
+%% the peers the layer connects to and loses, connected(K) and lost(K) (the
+%% root's Reach).
+PermFact ::= permission(Key, Key, SignedTerm, Key).
+RcEvent  ::= perm(Key, SignedTerm) ; PermFact ; unfriended(Key)
+           ; punch(Key, Key, String) ; address(String) ; Reach.
 
 %% A service the app is configured with, which the person's first act names
 %% (GSA paper, Appendix "The Operating System", "Boot", 1d430b6: "the
@@ -120,7 +125,9 @@ shown_superapp(Id, Known, Services, Grants, AppGrants, AppActs, NetIn) :-
 
 %% An installed mini-app's screen, and the person's grants on it: the mini-app
 %% opened, with the person's end of its person channel, and a grant of the
-%% person's on one of its constructs, under its name.
+%% person's on one of its constructs, under its name; and refresh, which the
+%% runtime grants in the person's place at a restart (IGLP, after Definition
+%% "Restart"), an event of every mini-app's screen.
 AppEvent ::= opened(Constant, Channel(PersonOut(Opaque), PersonIn(Opaque)))
            ; app(Constant, Input(Opaque))
            ; refresh.
@@ -145,7 +152,9 @@ hold_opened([]).
 %% under its name, and the grants after it under that name taken off the
 %% events by a filter of its own, which writes them to the mini-app
 %% (app_filter/4); a grant under a name no mini-app was opened with is
-%% dropped.
+%% dropped.  A refresh goes to each mini-app opened before it, of which the
+%% person is told again, opened(App), and on which every construct of the
+%% mini-app draws again what it last drew.
 procedure app_screens(Stream(AppEvent)?).
 app_screens([opened(App, ch(Ds, Gs?)) | Es]) :-
     ground(App?) |
@@ -162,8 +171,7 @@ app_draws(App, [D | Ds], [app(App?, D?) | Out?]) :- ground(App?) | app_draws(App
 
 procedure app_filter(Constant?, Stream(AppEvent)?, PersonIn(Opaque), Stream(AppEvent)).
 app_filter(App, [app(B, G) | Es], [G? | Gs?], Es1?) :- App? =?= B? | app_filter(App?, Es?, Gs, Es1).
-%% refresh: to this mini-app, and on to those opened before it.
-app_filter(App, [refresh | Es], [refresh | Gs?], [refresh | Es1?]) :- app_filter(App?, Es?, Gs, Es1).
+app_filter(App, [refresh | Es], [refresh | Gs?], [refresh | Es1?]) :- ground(App?) | send_to_user([opened(App?)]), app_filter(App?, Es?, Gs, Es1).
 app_filter(App, [E | Es], Gs?, [E? | Es1?]) :- otherwise | app_filter(App?, Es?, Gs, Es1).
 app_filter(_, [], Gs?, []) :- new_channel(A, B), hold_app_grants(A?, B?, Gs).
 
@@ -176,7 +184,8 @@ hold_app_grants(ch([_ | Ds], Gs?), B, Ps?) :- hold_app_grants(ch(Ds?, Gs), B?, P
 %% the layer (place.glp, os_phone/8), with the services Services, as the
 %% super-app's first act names them, and a
 %% scripted person on home (picking_home/6, picking none): yes on each card
-%% of a request to connect or an introduction, and, as the person's acts,
+%% of a request to know each other, a request to connect or an introduction,
+%% and, as the person's acts,
 %% the requests Invite by link, the opening of a link, List, List unlisted
 %% and Unlist as they come on the person's grants, input(_, _, Request);
 %% every notice goes to the person, the link made among them,
@@ -229,14 +238,13 @@ directory_of([], none).
 %% the pending value of a befriending or an introduction holds the agent's
 %% consent writer, which home's card answers, and which one reader alone may
 %% hold; until it is answered the message is not ground, so a copy of it
-%% would wait for the very answer it carries the card for.  superapp/4 above
-%% and superapp_ui/4 (home_ui.glp) reach it by scope.
+%% would wait for the very answer it carries the card for.
 procedure split_out(AgentToUserStream?, Stream(Output), AgentToUserStream).
 split_out([M | Ms], [N? | Ns?], [M1? | Seen?]) :- notice(M?, N, M1), split_out(Ms?, Ns, Seen).
 split_out([], [], []).
 
 %% A scripted person on the super-app's person interface (home.vglp), for
-%% the plays (superapp_plays.glp, home_ui.glp, ../play_ui_boot.glp): what the
+%% the plays (superapp_plays.glp, ../play_ui_boot.glp): what the
 %% agent tells the person is split by split_out/3, each message whole to home,
 %% which raises the card of a friend's request to connect and of an
 %% introduction, and its notice to the person's script; the script's commands
@@ -272,7 +280,7 @@ yes_person([_ | Ds], Gs?) :- otherwise | yes_person(Ds?, Gs).
 
 %% scripted_home/5 with a person who also befriends by picking a person in
 %% Nearby (GSA paper, Appendix "The Operating System", "Nearby": "the person
-%% befriends one by picking them there"; home.vglp, befriend_card/3), for the
+%% befriends one by picking them there"; home.vglp, befriend_card/4), for the
 %% plays of physical encounters (superapp_plays.glp, nearby_phone/4): under
 %% Pick first the person picks befriend on the first card of a person nearby
 %% that home draws, and on none after it; under none on none.  The person
@@ -292,11 +300,14 @@ picking_home(Id, Pick, Out, Notices?, ScriptCmds, In?) :-
     picking_person(Pick?, Draws?, Grants),
     merge(ScriptCmds?, Home?, In).
 
-%% The person: yes on each card of a friend's request or an introduction;
-%% befriend on the first card of a person nearby, under first.  The person
-%% channel never closes, so the person holds its grant writer for good.
+%% The person: yes on each card of a request to know each other (Knowledge:2),
+%% a friend's request or an introduction; befriend on the first card of a
+%% person nearby, under first.  The person channel never closes, so the person
+%% holds its grant writer for good.
 procedure picking_person(PickMode?, PersonOut(Drawn)?, PersonIn(Drawn)).
 picking_person(P, [draw(N, _, friendRequest_w(from(_, input(Q)))) | Ds], [input(N?, Q?, yes) | Gs?]) :-
+    ground(N?), ground(Q?) | picking_person(P?, Ds?, Gs).
+picking_person(P, [draw(N, _, acquaintRequest_w(approval(_, _, input(Q)))) | Ds], [input(N?, Q?, yes) | Gs?]) :-
     ground(N?), ground(Q?) | picking_person(P?, Ds?, Gs).
 picking_person(P, [draw(N, _, introRequest_w(approval(_, _, input(Q)))) | Ds], [input(N?, Q?, yes) | Gs?]) :-
     ground(N?), ground(Q?) | picking_person(P?, Ds?, Gs).
@@ -373,7 +384,7 @@ NoticeContent ::= befriend(Key)
 Output ::= Notice.
 
 %% The notices, onto the program's output to the person; the person's input
-%% other than grants is not read.  superapp_ui/4 reaches it by scope.
+%% other than grants is not read.
 procedure show_notices(Channel(Stream(Input(Drawn)), Stream(Output))?, Stream(Output)?).
 show_notices(ch(_, Out?), Shown) :- relay(Shown?, Out).
 
@@ -458,12 +469,6 @@ route_to(K, [msg(D, C) | Ms], Mine?, [msg(D?, C?) | Rest?]) :-
     otherwise | route_to(K?, Ms?, Mine, Rest).
 route_to(_, [], [], []).
 
-%% The super-app as a play, the person with a scripted peer for each key the
-%% person knows: what the Flutter agent runtime starts (home_ui.glp).
-imported procedure home_ui#superapp_ui(Key?, List(Key)?, PersonIn(Drawn)?, NetInStream?).
-exported procedure superapp_ui(Key?, List(Key)?, PersonIn(Drawn)?, NetInStream?).
-superapp_ui(Id, Peers, Grants, NetIn) :- home_ui # superapp_ui(Id?, Peers?, Grants?, NetIn?).
-
 %% The plays of superapp_plays.glp, each given the keys of its two agents,
 %% the first the inviter's or the caller's and the second the other's.
 imported procedure superapp_plays#play_invite(Key?, Key?, Stream(Opaque), Stream(Opaque)).
@@ -525,27 +530,136 @@ play_link_expired(Out?) :-
 
 %% The plays of the operating system's reconnection (reconnect.glp) under the
 %% plain REPL, no layer bound, the seam doing nothing (IGLP, "One
-%% interface"): play_reconnect/3 runs the reconnection process on the events
-%% Es with the servers Ss; play_reconnect_answered/0 has the server answer
-%% the present with the friend's key and address, on which the process
-%% declares the address and punches towards it.
-imported procedure reconnect#reconnect(Key?, List(RvServer)?, List(FriendSig)?, Stream(RcEvent)?, NetOutStream).
-exported procedure play_reconnect(List(RvServer)?, Stream(RcEvent)?, NetOutStream).
-play_reconnect(Ss, Es, Net?) :-
+%% interface"), the REPL's one key K both the person and the friend:
+%% play_reconnect/2 runs the reconnection process on the events Es;
+%% play_reconnect_lost/1 gives it K's permission naming K and the server rv
+%% with the serial 1, made by sign/3, a peer connected, a peer lost whose
+%% permission is not held, and K lost, on which the permission is presented
+%% to rv, reach(K, Signed, Reply); play_reconnect_unfriended/1 the same with
+%% the friendship ended before the loss, so that nothing is presented;
+%% play_reconnect_answered/0 has the server answer the Reach with the
+%% friend's key and address, on which the process declares the address and
+%% punches towards it; play_reconnect_withdrawn/1 gives it the permission
+%% the person gave bob at rv, and then the friendship with bob ended, on
+%% which it is withdrawn with rv, withdraw(K, Signed, Reply); and
+%% play_reconnect_punched/0 gives it that permission, and the punches of rv
+%% giving carol's address, to whom the person gave none, of rv2 giving
+%% bob's, at which the person gave bob none, and of rv giving bob's, the one
+%% taken.
+imported procedure reconnect#reconnect(Key?, List(PermFact)?, Stream(RcEvent)?, NetOutStream).
+exported procedure play_reconnect(Stream(RcEvent)?, NetOutStream).
+play_reconnect(Es, Net?) :-
     self_key(K),
-    reconnect # reconnect(K?, Ss?, [], Es?, Net).
+    reconnect # reconnect(K?, [], Es?, Net).
+
+exported procedure play_reconnect_lost(NetOutStream).
+play_reconnect_lost(Net?) :-
+    self_key(K),
+    own_permission(K?, K?, P),
+    reconnect_on(K?, P?, lost, Net).
+
+exported procedure play_reconnect_unfriended(NetOutStream).
+play_reconnect_unfriended(Net?) :-
+    self_key(K),
+    own_permission(K?, K?, P),
+    reconnect_on(K?, P?, unfriended, Net).
 
 exported procedure play_reconnect_answered.
 play_reconnect_answered :-
     self_key(K),
-    reconnect # reconnect(K?, [rendezvous(rv, rv_addr)], [], [sig(bob, "sig_b"), lost(bob)], Net),
-    answer_present(Net?).
+    own_permission(K?, K?, P),
+    reconnect_on(K?, P?, lost, Net),
+    answer_reach(Net?).
 
-%% answer_present(Net): the server's answer to the one present on Net, the friend's key and an address.
-procedure answer_present(NetOutStream?).
-answer_present([msg(_, present(_, B, _, R?)) | _]) :- ground(B?) | punch_reply(B?, R).
-answer_present([_ | _]) :- otherwise | true.
-answer_present([]).
+%% play_address_passed(Events): the channels alone (channels.glp), no person
+%% known, given the person's public address as the layer gives it, none and
+%% then two addresses: each address is passed to the reconnection,
+%% address(A), and none is not.  The agent's stream ends once the two have
+%% come.
+imported procedure channels#channels(Key?, Integer?, List(Key)?, List(RvServer)?, OsStream?, NetInStream?, Stream(PeerAddress)?, Stream(Key)?, NetInStream, NetOutStream, Stream(RcEvent)).
+exported procedure play_address_passed(Stream(RcEvent)).
+play_address_passed(Es?) :-
+    self_key(K),
+    channels # channels(K?, 1, [], [], Os?, [], [none, address("1.1.1.1:1"), address("2.2.2.2:2")], [], _, _, Es0),
+    first_two(Es0?, Es, Os).
+
+%% first_two(Es0, Es, Os): the first two events of Es0, and then the end of the agent's stream Os.
+procedure first_two(Stream(RcEvent)?, Stream(RcEvent), OsStream).
+first_two([E | Es0], [E? | Es?], Os?) :- one_more(Es0?, Es, Os).
+first_two([], [], []).
+
+procedure one_more(Stream(RcEvent)?, Stream(RcEvent), OsStream).
+one_more([E | _], [E?], []).
+one_more([], [], []).
+
+exported procedure play_reconnect_withdrawn(NetOutStream).
+play_reconnect_withdrawn(Net?) :-
+    self_key(K),
+    own_permission(K?, bob, P),
+    reconnect_on(K?, P?, withdrawn, Net).
+
+exported procedure play_reconnect_punched.
+play_reconnect_punched :-
+    self_key(K),
+    own_permission(K?, bob, P),
+    reconnect_on(K?, P?, punched, _).
+
+%% A new address of the person, address(A), after K's permission: presented,
+%% the layer having not connected K (play_reconnect_address/1); not, the layer
+%% having connected K (play_reconnect_connected/1); and on K's loss, and again
+%% at each of two addresses after it (play_reconnect_lost_address/1).
+exported procedure play_reconnect_address(NetOutStream).
+play_reconnect_address(Net?) :-
+    self_key(K),
+    own_permission(K?, K?, P),
+    reconnect_on(K?, P?, address, Net).
+
+exported procedure play_reconnect_connected(NetOutStream).
+play_reconnect_connected(Net?) :-
+    self_key(K),
+    own_permission(K?, K?, P),
+    reconnect_on(K?, P?, connected, Net).
+
+exported procedure play_reconnect_lost_address(NetOutStream).
+play_reconnect_lost_address(Net?) :-
+    self_key(K),
+    own_permission(K?, K?, P),
+    reconnect_on(K?, P?, lost_address, Net).
+
+%% own_permission(K, Q, P): K's permission naming Q and the server rv at rv_addr, of serial 1, signed under K.
+procedure own_permission(Key?, Key?, SignedTerm).
+own_permission(K, Q, P?) :- ground(K?), ground(Q?) | sign(permission(K?, Q?, rv, rv_addr, 1), K?, P).
+
+%% reconnect_on(K, P, How, Net): the reconnection of K given the permission P and then the events How names.
+procedure reconnect_on(Key?, SignedTerm?, Constant?, NetOutStream).
+reconnect_on(K, P, lost, Net?) :-
+    ground(K?) |
+    reconnect # reconnect(K?, [], [perm(K?, P?), connected(K?), lost(carol), lost(K?)], Net).
+reconnect_on(K, P, unfriended, Net?) :-
+    ground(K?) |
+    reconnect # reconnect(K?, [], [perm(K?, P?), unfriended(K?), lost(K?)], Net).
+reconnect_on(K, P, withdrawn, Net?) :-
+    ground(K?) |
+    reconnect # reconnect(K?, [], [permission(bob, K?, P?, rv), unfriended(bob)], Net).
+reconnect_on(K, P, punched, Net?) :-
+    ground(K?) |
+    reconnect # reconnect(K?, [], [permission(bob, K?, P?, rv), punch(rv, carol, "9.9.9.9:9"), punch(rv2, bob, "1.1.1.1:1"), punch(rv, bob, "5.6.7.8:9")], Net).
+
+reconnect_on(K, P, address, Net?) :-
+    ground(K?) |
+    reconnect # reconnect(K?, [], [perm(K?, P?), address("1.1.1.1:1")], Net).
+reconnect_on(K, P, connected, Net?) :-
+    ground(K?) |
+    reconnect # reconnect(K?, [], [perm(K?, P?), connected(K?), address("1.1.1.1:1")], Net).
+reconnect_on(K, P, lost_address, Net?) :-
+    ground(K?) |
+    reconnect # reconnect(K?, [], [perm(K?, P?), connected(K?), lost(K?), address("1.1.1.1:1"), address("2.2.2.2:2")], Net).
+
+%% answer_reach(Net): the server's answer to the one Reach on Net, the friend's key and an address.
+procedure answer_reach(NetOutStream?).
+answer_reach([msg(_, reach(_, P, R?)) | _]) :- ground(P?) | self_key(K), punch_reply(K?, R).
+answer_reach([_ | _]) :- otherwise | true.
+answer_reach([]).
 
 procedure punch_reply(Key?, RvReply).
 punch_reply(B, punch(B?, "1.2.3.4:5")).
@@ -629,14 +743,6 @@ imported procedure superapp_plays#play_activate(Key?, Key?, Stream(Opaque), Stre
 exported procedure play_activate(Key?, Key?, Stream(Opaque), Stream(Opaque)).
 play_activate(P, Q, A?, B?) :- superapp_plays # play_activate(P?, Q?, A, B).
 
-imported procedure superapp_plays#play_cssn(Key?, Key?, Stream(Opaque), Stream(Opaque)).
-exported procedure play_cssn(Key?, Key?, Stream(Opaque), Stream(Opaque)).
-play_cssn(P, Q, A?, B?) :- superapp_plays # play_cssn(P?, Q?, A, B).
-
-imported procedure superapp_plays#play_both(Key?, Key?, Stream(Opaque), Stream(Opaque), Stream(Opaque), Stream(Opaque)).
-exported procedure play_both(Key?, Key?, Stream(Opaque), Stream(Opaque), Stream(Opaque), Stream(Opaque)).
-play_both(P, Q, A?, B?, C?, D?) :- superapp_plays # play_both(P?, Q?, A, B, C, D).
-
 imported procedure superapp_plays#play_reinvite(Key?, Key?, Stream(Opaque), Stream(Opaque)).
 exported procedure play_reinvite(Key?, Key?, Stream(Opaque), Stream(Opaque)).
 play_reinvite(P, Q, A?, B?) :- superapp_plays # play_reinvite(P?, Q?, A, B).
@@ -662,16 +768,14 @@ play_sovereign(P, Q, A?, B?) :- superapp_plays # play_sovereign(P?, Q?, A, B).
 %% phone the rendezvous servers the app is configured with (GSA paper,
 %% Appendix "The Operating System", "Boot"), and, for a boot's phone, the
 %% person's part in its script: superapp/5 (the super-app on a phone, its
-%% person live and its network the layer's), superapp_ui/4 (the super-app
-%% with a live person and its peers scripted in one heap, for demonstration),
+%% person live and its network the layer's),
 %% link_phone/5 (the operating system on the layer with a scripted person,
 %% for the tests of invitation links over the WAN), sg_init/4 (the boots of
 %% programs/social), and the smartphone of each app's boot (programs/apps).
 %% The person's acts after the first are the grants of the super-app's
-%% person channel, which superapp/5, superapp_ui/4 and link_phone/5 read; a
+%% person channel, which superapp/5 and link_phone/5 read; a
 %% boot's person closes the stream after the first act.
 CoreAct ::= superapp(Key, List(Key), List(Service))
-          ; superapp_ui(Key, List(Key))
           ; link_phone(Key, List(Key), List(Service))
           ; sg_init(Key, Constant, List(Key))
           ; gsg_phone(Constant, Key, List(Key))
@@ -681,6 +785,7 @@ CoreAct ::= superapp(Key, List(Key), List(Service))
           ; gai_phone(Constant, Key, List(Key))
           ; gc_phone(Constant, Key, List(Key))
           ; gb_phone(Constant, Key, List(Key))
+          ; dgc_phone(Constant, Key, List(Key))
           ; coins_phone(Constant, Key, List(Key))
           ; dated_phone(Constant, Key, List(Key))
           ; sovereign_phone(Constant, Key, List(Key)).
@@ -706,6 +811,7 @@ imported procedure gsnp_phone#gsnp_phone(Constant?, Key?, List(Key)?, NetInStrea
 imported procedure gai_phone#gai_phone(Constant?, Key?, List(Key)?, NetInStream?).
 imported procedure gc_phone#gc_phone(Constant?, Key?, List(Key)?, NetInStream?).
 imported procedure gb_phone#gb_phone(Constant?, Key?, List(Key)?, NetInStream?).
+imported procedure dgc_phone#dgc_phone(Constant?, Key?, List(Key)?, NetInStream?).
 imported procedure coins_phone#coins_phone(Constant?, Key?, List(Key)?, NetInStream?).
 imported procedure dated_phone#dated_phone(Constant?, Key?, List(Key)?, NetInStream?).
 imported procedure sovereign_phone#sovereign_phone(Constant?, Key?, List(Key)?, NetInStream?).
@@ -719,8 +825,6 @@ core_start([superapp(P, Qs, Ss) | Gs], N) :-
     split_grants(Gs?, Grants, AppGrants, AppActs), shown_superapp(P?, Qs?, Ss?, Grants?, AppGrants?, AppActs?, N?).
 core_start([link_phone(P, Qs, Ss) | Gs], N) :-
     link_phone(P?, Qs?, Ss?, Gs?, N?).
-core_start([superapp_ui(P, Qs) | Gs], N) :-
-    person_grants(Gs?, Grants), superapp_ui(P?, Qs?, Grants?, N?).
 core_start([sg_init(P, M, Qs) | _], N) :-
     ground(Qs?) | known_peers(Qs?), sg_init(P?, M?, Qs?, N?).
 core_start([gsg_phone(R, P, Qs) | _], N) :-
@@ -737,6 +841,8 @@ core_start([gc_phone(R, P, Qs) | _], N) :-
     ground(Qs?) | known_peers(Qs?), gc_phone # gc_phone(R?, P?, Qs?, N?).
 core_start([gb_phone(R, P, Qs) | _], N) :-
     ground(Qs?) | known_peers(Qs?), gb_phone # gb_phone(R?, P?, Qs?, N?).
+core_start([dgc_phone(R, P, Qs) | _], N) :-
+    ground(Qs?) | known_peers(Qs?), dgc_phone # dgc_phone(R?, P?, Qs?, N?).
 core_start([coins_phone(R, P, Qs) | _], N) :-
     ground(Qs?) | known_peers(Qs?), coins_phone # coins_phone(R?, P?, Qs?, N?).
 core_start([dated_phone(R, P, Qs) | _], N) :-
@@ -763,27 +869,16 @@ known_peers([]).
 %% channel, which never closes (vGLP, Section 6.3): where the person's stream
 %% closes, no grant comes again, and the channel's grants are held for good,
 %% on a fresh channel nothing writes, as hold_person/1 holds a person channel.
-procedure person_grants(Grants?, PersonIn(Drawn)).
-person_grants(Gs, Ps?) :- split_grants(Gs?, Ps, As, Xs), drop_app_grants(As?), drop_app_acts(Xs?).
-
-%% split_grants(Grants, Ps, As): the person's grants on home's constructs, onto
-%% the super-app's person channel, and those on a mini-app's, under its name.
+%%
+%% split_grants(Grants, Ps, As, Xs): the person's grants on home's constructs, onto
+%% the super-app's person channel, and those on a mini-app's, under its name, onto
+%% As, a refresh onto both, and the person's acts on her mini-apps onto Xs.
 procedure split_grants(Grants?, PersonIn(Drawn), Stream(AppEvent), Stream(AppAct)).
 split_grants([input(I, P, R) | Gs], [input(I?, P?, R?) | Ps?], As?, Xs?) :- split_grants(Gs?, Ps, As, Xs).
-%% refresh, which the runtime grants in the person's place at a restart (IGLP 7a25ff8, the paragraph after
-%% Definition "Restart"): to home and to every installed mini-app, so that each draws again what it last drew.
 split_grants([refresh | Gs], [refresh | Ps?], [refresh | As?], Xs?) :- split_grants(Gs?, Ps, As, Xs).
 split_grants([app(App, G) | Gs], Ps?, [app(App?, G?) | As?], Xs?) :- split_grants(Gs?, Ps, As, Xs).
 split_grants([activate(App) | Gs], Ps?, As?, [activate(App?) | Xs?]) :- split_grants(Gs?, Ps, As, Xs).
 split_grants([], Ps?, [], []) :- new_channel(A, B), hold_grants(A?, B?, Ps).
-
-procedure drop_app_grants(Stream(AppEvent)?).
-drop_app_grants([_ | As]) :- drop_app_grants(As?).
-drop_app_grants([]).
-
-procedure drop_app_acts(Stream(AppAct)?).
-drop_app_acts([_ | Xs]) :- drop_app_acts(Xs?).
-drop_app_acts([]).
 
 %% app_acts(Id, Acts, Cmds): the person's acts on her mini-apps, each the act
 %% it puts on her stream to the agent.

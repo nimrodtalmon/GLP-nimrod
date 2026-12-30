@@ -5,17 +5,18 @@ A session reads this file before it names, starts, refreshes or retires a sessio
 ## Threads and Cowork sessions
 
 - Each project has a thread, which the coordinator starts.  A thread named `<Project> #n` until 2026-11-29 20:16 UTC keeps its number as `Tn`.
-- A Cowork session is named by its discussion; the discussions are in `docs/discussions/index.md` of Grassroots-Project-Overview.  A Cowork session named by its project takes the name of its discussion, as Calculus #20 would be Mathematics #20.  It keeps its number, its project's inbox and its record.
+- A Cowork session is named by its discussion; the discussions are in `docs/discussions/index.md` of Grassroots-Project-Overview.  A Cowork session named by its project takes the name of its discussion, as Calculus #20 would be Maths #20.  It keeps its number, its project's inbox and its record.
 - A session's number is one more than the largest on record, across Udi's accounts: "Check the handover to decide; and write your name when you produce a handover".
-- Threads run on Fable 5.2.
+- Threads run on Opus 5.6, at high effort (Udi, 2026-12-28 18:56 UTC: "use Opus 5.6, Fable is too expensive").
 - Work delegated to another project runs in parallel: the coordinator starts the owner's thread at once.
-- When a Cowork session retires, the coordinator starts at once the thread of its project, if it does not run.
+- When a Cowork session retires, the coordinator starts at once the thread of its project, if it does not run.  The coordinator of Papers Grassroots starts the heir of its discussion.
 - Coordination and Code may send a project's thread a proposal, written "Coordination proposes X; Udi supports my sending it", never as a ruling of his.  The thread discusses it with him and proposes back.
 
 ## The discussions
 
 - Threads handle the discussions.  Udi holds the deep discussion with ChatGPT.
-- ChatGPT writes each point as an issue of udi-shapiro/Grassroots-Audit, marked with its discussion, as Mathematics.  Audit passes it at once to the project's thread.  The thread answers in the issue, where ChatGPT reads it.
+- ChatGPT reviews a paper in a pull request of udi-shapiro/Grassroots-Audit, which Audit opens, with the paper, the commit and "Udi's chat" in its title.  ChatGPT is addressed there as "Udi's chat", and its verdict begins with "From Udi's chat".  It does not read an issue that stands without a pull request (the coordinator, 2026-12-30 05:55 UTC).
+- Audit passes the verdict to Papers at once.  After a correction, Audit writes the new commit in a comment of the pull request, and ChatGPT starts again (`paper-approval.md`; Udi, 2026-12-30 05:53 UTC).
 
 ## The audit and pull requests
 
@@ -36,3 +37,14 @@ A session reads this file before it names, starts, refreshes or retires a sessio
 - Then it commits its work, writes its handover into its repo's `docs/`, pushes, sends the coordinator the commit, and retires.
 - Then the coordinator writes its handover, with the handover commit of each thread.  Coordination, the last thread to retire, pushes it as `docs/handover-coordinator-<date>.md` of Grassroots-Project-Overview, and the coordinator retires.
 - Then Udi starts a new project, with the same instructions and the same repos.  Its coordinator reads that handover first and starts the threads, and each thread does its handover's next step.
+
+## The birth of a coordination project
+
+- A new coordination project starts work when it has its startup instructions, its repos and its folder.
+- The startup instructions are in the project's instructions.
+- They name the project's role, the session it is the heir of, its inbox and the files to read first.
+- They have Udi's rule: "If you cannot read `Grassroots/claude.md`, say so and stop.  Do nothing else."
+- The repos are those of the project's entry in `projects.md`.
+- The folder is Grassroots on Udi's Mac, and Udi approves it for the project.  Papers Grassroots has no folder.  Optimisation Grassroots has none (Udi, 2026-12-29 22:04 UTC).
+- A coordinator that retires writes the startup instructions of its heir in its handover.
+- The instructions of a co-work project are in `cowork-instructions.md`.

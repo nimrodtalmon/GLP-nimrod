@@ -8,13 +8,10 @@
 /// respond_invite/4), drawn with the rest of home.
 library;
 
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 
 import 'superapp_host.dart';
 import 'ui_runtime/agent_surface.dart';
-import 'ui_runtime/described.dart';
 
 /// The mini-apps the app carries, by the name the person installs them under (home.vglp,
 /// install), and the name the person reads.
@@ -26,30 +23,9 @@ const Map<String, String> carriedTitles = {
   'tictactoe': 'Tic-Tac-Toe'
 };
 
-/// The mini-apps whose screens the app draws from a description, the UI structure and UI style compiled
-/// (programs/gce/ui/<Title>.ui.json; the UI layer), by the title the person reads: Chess, whose board its UI
-/// style draws by a UI package.  Every other mini-app draws its own screens.
-const Set<String> describedTitles = {'Chess', 'Tic-Tac-Toe'};
-
-/// The descriptions of [describedTitles] beside the root [rootSelfGlp], those the app carries.
-Map<String, UiDescription> describedApps(String rootSelfGlp) {
-  final programs = File(rootSelfGlp).parent.path;
-  return {
-    for (final t in describedTitles)
-      if (File('$programs/gce/ui/$t.ui.json').existsSync())
-        t: UiDescription.parse(File('$programs/gce/ui/$t.ui.json').readAsStringSync()),
-  };
-}
-
-/// A mini-app's [surface] drawn from its description [ui], with the device's UI packages, where it has one.
-/// [rules], the person's routing rules where the host keeps them, are given every app alike.
-Widget describedScreen(UiDescription? ui, Pictures? pictures, Widget surface,
-        {DescribedHost? host, List<String> where = const [], ValueNotifier<Map<String, bool>>? rules}) =>
-    ui == null ? surface : DescribedUi(ui: ui, pictures: pictures, host: host, where: where, rules: rules, child: surface);
-
-/// How a mini-app's screen is drawn: its surface, which a host may wrap, as with a description of
-/// its screens; by default the surface as it is.
-typedef AppScreenBuilder = Widget Function(String app, String title, Widget surface);
+/// How a mini-app's screen is drawn: its surface, which a host may wrap, as with the app's card
+/// (app_cards.dart), and the way back to home; by default the surface as it is.
+typedef AppScreenBuilder = Widget Function(String app, String title, Widget surface, VoidCallback home);
 
 class SuperAppScreens extends StatefulWidget {
   final SuperAppHost host;
@@ -122,7 +98,15 @@ class _SuperAppScreensState extends State<SuperAppScreens> {
             ? widget.home
             : ui.bridge.constructs.isEmpty
                 ? Center(child: Text('Opening ${_title(at)}…', style: const TextStyle(color: Colors.grey)))
-                : (widget.appScreen ?? (a, t, surface) => surface)(at, _title(at), AgentSurface(agentId: host.agentId, runtime: ui)),
+                // Each mini-app's screen has a key of its own, so that where the person is in one is not kept in another.
+                : KeyedSubtree(
+                    key: ValueKey('superapp:screen:$at'),
+                    child: (widget.appScreen ?? (a, t, surface, home) => surface)(
+                        at,
+                        _title(at),
+                        AgentSurface(agentId: host.agentId, runtime: ui),
+                        () => setState(() => _at = null)),
+                  ),
       ),
     ]);
   }

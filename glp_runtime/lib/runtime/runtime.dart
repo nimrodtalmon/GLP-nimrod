@@ -34,12 +34,18 @@ class GoalRecord {
 
   /// The timer of the wait the goal began ([waitReader]), while it has not
   /// fired; null once it has, where the goal began none, and for a wait
-  /// restored from a saved state, whose timer did not survive.
+  /// restored from a saved state, whose timer did not survive, until the
+  /// restart arms it again ([GlpRuntime.rearmRestoredWaits]).
   Timer? waitTimer;
 
   /// The time on the machine's clock at which the wait the goal began ends,
   /// and what its timer does when it fires; both null where [waitTimer] is.
-  /// set_clock/1 arms the timer again by them ([GlpRuntime.setClock]).
+  /// set_clock/1 arms the timer again by them ([GlpRuntime.setClock]).  But
+  /// for a wait restored from a saved state, the deadline is the one saved
+  /// with it, or null where its timer had fired and its firing was not yet
+  /// applied, until the restart arms its timer again
+  /// ([GlpRuntime.rearmRestoredWaits]; GLP Task 5a, requirement 5,
+  /// 2026-12-17).
   int? waitDeadline;
   void Function()? waitFire;
 
@@ -103,6 +109,41 @@ class GlpRuntime {
   void incrementPendingTimers() => _pendingTimers++;
   void decrementPendingTimers() => _pendingTimers--;
 
+  /// Where set, the host's: a wait's timer that fired is handed to it as an
+  /// event of the agent's own, [apply] being the firing --- the binding of
+  /// the wait's reader, which re-enqueues the goal waiting on it --- and the
+  /// event's cycle applies it, reduces until quiescent and performs its
+  /// Sends, as a delivered message's does.  IGLP, Implementation Notes,
+  /// "Event-driven execution", lists an agent's events as the start, a
+  /// delivered message, the person's act and a place event; a fired timer is
+  /// one more, a point for the paper's owner (GLP Task 5a, 2026-12-17).
+  /// Where it is not set, the firing is applied as the timer fires: the
+  /// REPL's one machine, whose run waits on its queue while a timer is
+  /// pending ([Scheduler.drainAsyncWithStatus]).  Until 2026-12-17 it was
+  /// always applied so, and in an agent the goal it woke waited in the queue
+  /// for the agent's next event: in a simulation none might come, and the
+  /// boot settled with the goal unrun.
+  void Function(void Function() apply)? waitFiredSink;
+
+  /// The records of the goals whose wait's timer is armed and has not fired
+  /// ([GoalRecord.waitTimer]), for [nextWaitFiring].
+  final Set<GoalRecord> _armedWaits = {};
+
+  /// The time on the system clock, in milliseconds since the epoch, at which
+  /// the earliest armed wait's timer fires; null where none is armed.  A
+  /// harness that waits for the timers due within a horizon reads it
+  /// ([IsolateManager.settle]).  A wait's deadline is on the machine's clock
+  /// ([machineNow]), which set_clock/1 may have put ahead of the system
+  /// clock.
+  int? get nextWaitFiring {
+    int? next;
+    for (final rec in _armedWaits) {
+      final at = rec.waitDeadline! - _clockAhead;
+      if (next == null || at < next) next = at;
+    }
+    return next;
+  }
+
   // Wait state tracking for wait() guards: the reader the timer will signal
   // is the goal's record's ([GoalRecord.waitReader]); when the goal resumes,
   // it checks whether that reader is bound (the timer fired).
@@ -144,11 +185,16 @@ class GlpRuntime {
   /// whether a networking layer is bound or none is.
   late final PlaceStreams nearbyStreams = PlaceStreams(this);
 
+  /// The format version of the saved state this machine was restored from, and
+  /// the present version where it was restored from none.
+  int restoredStateVersion = savedStateVersion;
+
   /// The reachable declaration and its stream, under the one key `wan`: the
   /// runtime's bookkeeping behind declare(reachable(S)) and remove(reachable),
-  /// fed and closed as a place's stream (GLP-Spec cb9df43, appendix-guards,
-  /// "Networking seam"; IGLP 0c77e47, Definition "Seam Predicates" and the
-  /// paragraph after it), kept whether a networking layer is bound or none is.
+  /// fed and closed as a place's stream (IGLP 7a3a34b, Definition "Seam
+  /// Predicates" and the paragraph after it), kept whether a networking layer
+  /// is bound or none is.  The key is that of the saved states, from the time
+  /// when the stream had the sessions over the WAN alone.
   late final PlaceStreams reachableStreams = PlaceStreams(this);
 
   /// The public-address declaration and its stream, under the one key
@@ -271,6 +317,94 @@ class GlpRuntime {
     rec.waitDeadline = deadline;
     rec.waitFire = fire;
     rec.waitTimer = _waitTimer(deadline, fire);
+    _armedWaits.add(rec);
+  }
+
+  /// Arm the timer of the wait of the goal [goalId], on the reader [reader]
+  /// whose writer is [writer], to fire when the machine's clock reads
+  /// [deadline], at once where it reads that or later: the time guards'
+  /// suspension does (runner.dart, `_waitOnTimer`), and the restart, for a
+  /// wait it restored ([rearmRestoredWaits]).  The timer is pending until its
+  /// firing is applied.  Until 2026-12-17 the guards' suspension armed it
+  /// itself, and nothing armed a restored wait.
+  void armWait(int goalId, int deadline, HeapCell writer, HeapCell reader) {
+    // Track pending timer
+    incrementPendingTimers();
+
+    // Start timer that binds writer when it fires.  The goal's record keeps
+    // it while it has not fired, so that a goal reduced with another clause,
+    // or ended, cancels it ([Runtime.releaseWait]).
+    startWaitTimer(goalId, deadline, () {
+      waitTimerFired(goalId);
+      // The firing: bind the writer, which re-enqueues the goal waiting on the
+      // reader, and the timer is no longer pending.  An agent's host applies it
+      // as an event of the agent's own, in a cycle of its own after the events
+      // before it ([GlpRuntime.waitFiredSink]; IGLP, Implementation Notes,
+      // "Event-driven execution", where a fired timer is one more event, a
+      // point for the paper's owner); with no host it is applied now.  A goal
+      // whose wait is over by the time it is applied --- reduced with another
+      // clause, or ended, after the timer fired and before the host's cycle
+      // came --- is not woken by it: its record no longer holds this reader
+      // ([Runtime.releaseWait]), as a cancelled timer would not have woken it.
+      // Until 2026-12-17 the firing was always applied as the timer fired, and
+      // in an agent the goal it woke waited in the queue for the agent's next
+      // event.
+      void apply() {
+        if (getWaitReader(goalId) == reader) {
+          // Bind writer to 0 (any value works)
+          final reactivated = heap.bindVariableConst(writer, 0);
+          // Enqueue reactivated goals and clean up suspended map
+          for (final goalRef in reactivated) {
+            enqueueReactivatedGoal(goalRef);
+          }
+        }
+        // Decrement pending timer count
+        decrementPendingTimers();
+      }
+
+      final sink = waitFiredSink;
+      if (sink == null) {
+        apply();
+      } else {
+        sink(apply);
+      }
+    });
+  }
+
+  /// At a restart, arm again the timer of every restored goal that waits on
+  /// one, in the order the waits began (GLP Task 5a, requirement 5, Dan,
+  /// 2026-12-17: "upon restart and rearm the timers compare the last time
+  /// they fired, with the current time, and if they should fire (current time
+  /// >= last fire + time left or interval) they should fire").  A wait holds
+  /// its deadline T, the machine's clock's time it ends at, saved with it:
+  /// where the machine's clock, as wait_until/1 reads it ([machineNow]), is
+  /// at or past T, the timer fires at once, and its firing is an event of the
+  /// agent's as any fired timer's ([waitFiredSink]); otherwise it is armed
+  /// for the time left, T minus now.  A wait saved with its timer fired and
+  /// its firing not yet applied --- the application suspended when the timer
+  /// fired, and the state saved again before it resumed --- holds no
+  /// deadline ([waitTimerFired] cleared it) and is due: it fires at once.  A
+  /// wait whose reader is bound is over, its goal woken, and is not armed.
+  /// So a recurring timer, as a guardian's renewal, fires once at a restart
+  /// that comes after its deadline, and its program arms the next as usual.
+  /// The host calls it in the restart's cycle (AgentRuntime, `_Resume`).
+  /// Until 2026-12-17 a restored goal waited on its timer's reader for ever:
+  /// its timer did not survive the termination, and nothing armed it again.
+  void rearmRestoredWaits() {
+    final restored = [
+      for (final g in _goals.values)
+        if (g.waitReader != null && g.waitTimer == null) g
+    ]..sort((a, b) => a.waitSeq.compareTo(b.waitSeq));
+    for (final rec in restored) {
+      final reader = rec.waitReader!;
+      if (heap.isFullyBound(reader)) continue;
+      final writer = heap.tryWriterForReader(reader);
+      if (writer == null) {
+        throw StateError('goal ${rec.id} waits on a timer whose reader has no '
+            'writer');
+      }
+      armWait(rec.id, rec.waitDeadline ?? machineNow, writer, reader);
+    }
   }
 
   /// The timer of [goalId]'s wait fired.
@@ -280,6 +414,7 @@ class GlpRuntime {
     rec.waitTimer = null;
     rec.waitDeadline = null;
     rec.waitFire = null;
+    _armedWaits.remove(rec);
   }
 
   /// The wait of the goal [goalId] is over though its timer has not fired:
@@ -303,6 +438,7 @@ class GlpRuntime {
       rec.waitTimer = null;
       rec.waitDeadline = null;
       rec.waitFire = null;
+      _armedWaits.remove(rec);
       decrementPendingTimers();
     }
     rec.waitReader = null;
@@ -364,6 +500,12 @@ class GlpRuntime {
   final Map<int, ({HeapCell writer, HeapCell reader, HeapCell watched})>
       _widowWaits = {};
 
+  // The cell that [wakeWidowed] found to occur nowhere, by the goal it put
+  // back in the queue for it, until the goal has passed the guard or ended.
+  // What occurs nowhere never occurs again, the guard being monotonic.  It is
+  // no part of the saved state: a goal restored is tried by a scan.
+  final Map<int, HeapCell> _widowed = {};
+
   /// Whether [cell], a writer or a reader, occurs in the agent's state: in a
   /// goal of the resolvent, queued or suspended, other than [exceptGoal], the
   /// goal being reduced, or in a link end the agent holds --- the roots the
@@ -371,12 +513,21 @@ class GlpRuntime {
   /// and every cell they reach by an occurrence, a pairing being none
   /// ([StateWriter.scan]).  A variable sent to another agent occurs in the
   /// global_send goal, the record or the table entry of its link, until the
-  /// end is retired.
+  /// end is retired.  A reader some goal is suspended on occurs, every key of
+  /// [suspended] being a root of the scan, so the state is scanned only for a
+  /// cell no goal is suspended on: as a rule a question's reader has the goal
+  /// that waits for the answer.
+  /// A cell the scan at quiescence found to occur nowhere, for which goal
+  /// [exceptGoal] is re-tried, occurs nowhere still, and is not scanned for
+  /// again ([_widowed]).
   bool cellOccurs(HeapCell cell, {int? exceptGoal}) =>
-      _occurrences(exceptGoal: exceptGoal).contains(cell);
+      suspended.containsKey(cell) ||
+      (!identical(_widowed[exceptGoal], cell) &&
+          _occurrences({cell}, exceptGoal: exceptGoal).isNotEmpty);
 
-  Set<HeapCell> _occurrences({int? exceptGoal}) {
-    final w = StateWriter.scan(exceptGoal: exceptGoal);
+  /// The cells of [sought] that occur in the agent's state.
+  Set<HeapCell> _occurrences(Set<HeapCell> sought, {int? exceptGoal}) {
+    final w = StateWriter.scan(sought, exceptGoal: exceptGoal);
     saveState(w);
     final ctx = madContext;
     if (ctx is MadContext) ctx.saveState(w, scanning: true);
@@ -395,7 +546,10 @@ class GlpRuntime {
   }
 
   /// Goal [goalId] has passed widowed_writer/1 and widowed_reader/1: it no longer waits on it.
-  void clearWidowWait(int goalId) => _widowWaits.remove(goalId);
+  void clearWidowWait(int goalId) {
+    _widowWaits.remove(goalId);
+    _widowed.remove(goalId);
+  }
 
   /// Some goal may be waiting on widowed_writer/1 and widowed_reader/1.
   bool get hasWidowWaits => _widowWaits.isNotEmpty;
@@ -403,16 +557,23 @@ class GlpRuntime {
   /// At quiescence, re-try every goal waiting on widowed_writer/1 and widowed_reader/1 whose watched cell
   /// now occurs nowhere in the agent's state: bind the writer of the reader
   /// it suspended on, which puts it back in the queue.  One scan of the state
-  /// serves every wait.  True if a goal was re-tried.  An entry whose goal
-  /// was re-tried by another of its readers wakes nothing and is dropped.
+  /// serves every wait, and none is made while a goal is suspended on each
+  /// watched cell ([cellOccurs]).  True if a goal was re-tried.  An entry whose
+  /// goal went on by another of its readers has no goal suspended on its
+  /// reader, and is dropped first.
   bool wakeWidowed() {
-    if (_widowWaits.isEmpty) return false;
-    final occurring = _occurrences();
+    _widowWaits.removeWhere((_, w) => !suspended.containsKey(w.reader));
+    if (_widowWaits.values.every((w) => suspended.containsKey(w.watched))) {
+      return false;
+    }
+    final occurring =
+        _occurrences({for (final w in _widowWaits.values) w.watched});
     var woke = false;
     for (final goalId in _widowWaits.keys.toList()) {
       final w = _widowWaits[goalId]!;
       if (occurring.contains(w.watched)) continue;
       _widowWaits.remove(goalId);
+      _widowed[goalId] = w.watched;
       final reactivated = heap.bindVariableConst(w.writer, 0);
       for (final goalRef in reactivated) {
         enqueueReactivatedGoal(goalRef);
@@ -523,6 +684,7 @@ class GlpRuntime {
   /// of the 5 GB live at the end of a year of sGLP's 100-agent social graph.
   void goalEnded(GoalId g) {
     releaseWait(g);
+    if (_widowed.isNotEmpty) _widowed.remove(g);
     _goals.remove(g);
   }
 
@@ -580,7 +742,8 @@ class GlpRuntime {
   /// registers, its program and module and its tail budget; the suspended
   /// goals S, by reader and by goal, in the order they suspended (the
   /// suspension lists themselves are on the writer cells the state writes);
-  /// the goals waiting on a timer or on when_idle; and the declared places.
+  /// the goals waiting on a timer, each with its wait's deadline, or on
+  /// when_idle; and the declared places.
   /// Written at the end of an event cycle, when no goal is being reduced.
   void saveState(StateWriter w) {
     w.uint(nextGoalId);
@@ -666,6 +829,10 @@ class GlpRuntime {
     for (final g in withWait) {
       w.uint(g.id);
       w.cell(g.waitReader!);
+      // The wait's deadline, which a restart re-arms its timer from; none
+      // where the timer fired and its firing is not yet applied
+      // ([rearmRestoredWaits]; GLP Task 5a, requirement 5, 2026-12-17).
+      w.optSint(g.waitDeadline);
     }
     w.uint(_idleWaits.length);
     for (final MapEntry(key: id, value: pair) in _idleWaits.entries) {
@@ -674,13 +841,14 @@ class GlpRuntime {
       w.cell(pair.reader);
     }
     // The goals waiting on widowed_writer/1 and widowed_reader/1, each with the cell it watches, which
-    // is written as a pairing: the wait is no occurrence of it.
+    // is written as a pairing: the wait is no occurrence of it, nor of what
+    // it was bound to since.
     w.uint(_widowWaits.length);
     for (final MapEntry(key: id, value: wait) in _widowWaits.entries) {
       w.uint(id);
       w.cell(wait.writer);
       w.cell(wait.reader);
-      w.pairedCell(wait.watched);
+      w.watchedCell(wait.watched);
     }
     placeStreams.saveState(w);
     nearbyStreams.saveState(w);
@@ -693,8 +861,12 @@ class GlpRuntime {
   /// Read back what [saveState] wrote, into this runtime, fresh from its
   /// engine's construction: nothing queued, held or suspended.  A goal that
   /// waits on a timer (wait/1, wait_until/1) is restored suspended on its
-  /// timer's reader; the timer itself did not survive the termination.
+  /// timer's reader; the timer itself did not survive the termination.  The
+  /// wait's deadline is restored with it, and the host's restart arms the
+  /// timer again from it ([rearmRestoredWaits]; GLP Task 5a, requirement 5,
+  /// 2026-12-17).
   void restoreState(StateReader r) {
+    restoredStateVersion = r.version;
     if (gq.length != 0 || _goals.isNotEmpty || suspended.isNotEmpty) {
       throw StateError('an agent\'s state is restored into a runtime that '
           'already holds goals');
@@ -742,6 +914,8 @@ class GlpRuntime {
       final id = r.uint();
       _goal(id)
         ..waitReader = r.cell()
+        // A state of version 8 or 9 kept no deadline: its waits are due.
+        ..waitDeadline = r.version < 10 ? null : r.optSint()
         ..waitSeq = ++_goalSeq;
     }
     for (var i = r.uint(); i > 0; i--) {

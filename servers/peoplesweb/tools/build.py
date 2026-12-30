@@ -28,7 +28,7 @@ BUILD_DIR where the site is written, and SITE_TEST=1 says that the build
 writes no world, the test pages using the live server's worlds, and that the
 pages are served one level below the site's root, where the API is.
 """
-import ast, json, os, re, shutil, subprocess, sys
+import ast, hashlib, json, os, re, shutil, subprocess, sys
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # servers/peoplesweb
 GLP = os.environ.get('GLP_ROOT') or os.path.dirname(os.path.dirname(HERE))   # the repository
@@ -73,7 +73,7 @@ WORLDS, WWW = os.path.join(GLP, 'programs', 'vglp', 'cva', 'web_worlds'), os.pat
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(HERE, 'tools'))
 from menu_spec import spec   # noqa: E402
-from papers import cite_of, foundational, key_of, load_state, paper_of  # noqa: E402
+from papers import BRANCH_ONLY, cite_of, foundational, key_of, load_state, paper_of  # noqa: E402
 import directories  # noqa: E402
 import certify  # noqa: E402
 
@@ -143,7 +143,7 @@ def parse_rules(text):
             if not body:
                 body, g = cur['body'].strip(), ''
             cur['needs'] = split_top(body)
-            cur['guarded'] = [x.strip() for x in g.split(',') if x.strip()]
+            cur['guarded'] = split_top(g)
             cur['guard'] = g.strip()
         else:
             header.append(line.strip())
@@ -189,7 +189,7 @@ def parse_calculus(text):
                     'adds': [h for h in heads if not h.startswith('~')],
                     'removes': [h[1:] for h in heads if h.startswith('~')],
                     'body': body.strip(), 'needs': ['not ' + n[1:] if n.startswith('~') else n for n in needs],
-                    'guarded': [x.strip() for x in g.split(',') if x.strip()], 'guard': g.strip()})
+                    'guarded': split_top(g), 'guard': g.strip()})
     return header, out
 
 
@@ -263,7 +263,7 @@ def contract_text(path):
             # guide, 23 and 36; Udi, 2026-11-09, to GO #2).
             preamble.append(l.strip())
     return {'id': name, 'name': shown, 'title': title, 'preamble': '\n'.join(preamble), 'clauses': clauses,
-            'pragmas': [l for l in body[end:] if l.strip() != 'Pragmas'], 'meta': meta}
+            'pragmas': [l for l in body[end:] if l.strip() != 'Pragmas'], 'logic': body[box:end], 'meta': meta}
 
 
 # The names of the contracts (calculus/NAMES.txt, Calculus #8, Udi approving
@@ -584,7 +584,7 @@ synced = os.environ.get('PAPERS_DIR') or ''
 pdfs = {}
 if synced and os.path.isdir(synced):
     for f in os.listdir(synced):
-        if f.endswith('.pdf'):
+        if f.endswith('.pdf') and f[:-4] not in BRANCH_ONLY:
             pdfs[f] = os.path.join(synced, f)
 served = {f[:-4] for f in pdfs}
 paper_state = load_state(synced) if synced else {}
@@ -777,7 +777,7 @@ for f in os.listdir(os.path.join(HERE, 'web')):
 # The page an invitation link opens, peoplesweb.org/i (GNA, Section 6,
 # Invitation links), and the file that names the Grassroots App to iOS as the
 # app that opens such a link.
-for d in ('i', '.well-known', 'katex'):
+for d in ('i', '.well-known', 'katex', 'inter'):
     shutil.copytree(os.path.join(HERE, 'web', d), os.path.join(WWW, d), dirs_exist_ok=True)
 # The Villagers site's link preview says what it is (Udi, 2026-11-25: "link
 # preview of villagers should reflect what it is"): its title, line, address
@@ -829,6 +829,9 @@ if served:
     os.makedirs(os.path.join(WWW, 'papers'), exist_ok=True)
     for f, path in pdfs.items():
         shutil.copy(path, os.path.join(WWW, 'papers', f))
+    # Which papers failed to build, so that a check from outside the server sees a PDF older than its source; the error itself, lines of a private source, stays on the server.
+    with open(os.path.join(WWW, 'papers', 'state.json'), 'w', encoding='utf-8') as f:
+        json.dump({k: {'changed': s.get('changed', '')[:10], **({'failing': s.get('failing', 'yes')} if s.get('error') else {})} for k, s in sorted(paper_state.items())}, f, indent=1)
 # The projects (tools/directories.py): each with its papers, each paper with
 # its citation, its contracts and its directories, and under Code the
 # directories with no paper, a tree in which each is once (Udi, 2026-11-12, to
@@ -848,8 +851,8 @@ if lost:
     print('directories: no entry answers for ' + ', '.join(lost))
 for f in faults:
     print('projects: ' + f)
-# What a contract's page shows only when asked, its speech-act schemas and its
-# full contract, is a file of its own, detail/<NAME>.json, which the page
+# What a contract's page shows only when asked, its speech-act schemas, its
+# pragmas (Udi, 2026-12-04) and its full contract, is a file of its own, detail/<NAME>.json, which the page
 # fetches then; data.js, which every page loads, keeps their counts.  With
 # them in it data.js was 3.2 MB after the Calculus migration, the full schemas
 # of GO's family being some ninety a contract, and the home page was slow
@@ -858,10 +861,11 @@ os.makedirs(os.path.join(WWW, 'detail'), exist_ok=True)
 for c in contracts:
     sch = c.pop('schemas')
     c.pop('schemaHeader', None)
-    c.pop('pragmas', None)
+    prag = '\n'.join(c.pop('logic', []) + c.pop('pragmas', []))
+    c['pragmas'] = bool(prag)
     k = c.get('calculus') or {}
     with open(os.path.join(WWW, 'detail', c['id'] + '.json'), 'w', encoding='utf-8') as f:
-        json.dump({'schemas': sch, 'fullc': k.pop('fullc', None)}, f, ensure_ascii=False)
+        json.dump({'schemas': sch, 'fullc': k.pop('fullc', None), 'pragmas': prag}, f, ensure_ascii=False)
     if c.get('calculus') is not None:
         c['calculus']['hasFull'] = os.path.exists(os.path.join(WWW, 'stack', c['id'], 'full-contract.txt'))
     c['acts'] = [len(sch), sum(1 for s in sch if s.get('from') == c['id'])]
@@ -880,4 +884,16 @@ with open(os.path.join(WWW, 'data.js'), 'w', encoding='utf-8') as f:
         data['south'], data['site'] = SOUTH, SUBSITES[SUB]['path']
         data['villagersCommit'] = subprocess.run(['git', '-C', os.path.dirname(VILLAGERS.rstrip('/')), 'log', '-1', '--format=%H %cs'], capture_output=True, text=True).stdout.split()
     f.write('window.DATA = ' + json.dumps(data, ensure_ascii=False) + ';\n')
+# Each page names data.js and nav.js by their content, data.js?v=<hash>, so that a page never runs with a copy of an earlier build that the browser kept.
+_v = {}
+for f in ('data.js', 'nav.js'):
+    with open(os.path.join(WWW, f), 'rb') as g:
+        _v[f] = hashlib.sha256(g.read()).hexdigest()[:12]
+for f in os.listdir(WWW):
+    if f.endswith('.html'):
+        t = read(os.path.join(WWW, f))
+        for s, h in _v.items():
+            t = t.replace(f'<script src="{s}">', f'<script src="{s}?v={h}">')
+        with open(os.path.join(WWW, f), 'w', encoding='utf-8') as g:
+            g.write(t)
 print(len(contracts), 'contracts:', ' '.join(c['id'] for c in contracts))

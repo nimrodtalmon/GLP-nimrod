@@ -52,6 +52,8 @@ import 'package:glp_runtime/multiagent/mad_context.dart';
 import 'package:glp_runtime/multiagent/identity.dart' show PersonIdentity;
 import 'package:glp_runtime/multiagent/simulation_network.dart';
 import 'package:glp_runtime/runtime/runtime.dart';
+import 'package:glp_runtime/runtime/body_kernels.dart' show reachableKey;
+import 'package:glp_runtime/runtime/saved_state.dart' show savedStateVersion;
 import 'package:glp_runtime/runtime/terms.dart';
 import 'package:glp_runtime/runtime/heap_fcp.dart' show HeapCell;
 
@@ -68,6 +70,13 @@ class _SeamNetwork extends GlpNetwork {
 
   /// Places removed, in order.
   final List<String> removed = [];
+
+  /// Where set, [declarePlace] throws it: a layer that cannot register a
+  /// place at all, as GrassrootsNetwork built with no geofencing binding.
+  Object? declareThrows;
+
+  /// Where set, [declarePlace]'s answer fails with it.
+  Object? declareFails;
 
   /// Addresses punched, in order.
   final List<String> punched = [];
@@ -138,6 +147,10 @@ class _SeamNetwork extends GlpNetwork {
       String place, PlaceCentre? centre, double radiusMetres) {
     declared.add((place, radiusMetres));
     centresGiven.add(centre);
+    final thrown = declareThrows;
+    if (thrown != null) throw thrown;
+    final failed = declareFails;
+    if (failed != null) return Future.error(failed);
     final at = onDeclare;
     if (at != null) fire(place, at);
     return Future.value(accepts ? (centre ?? here) : null);
@@ -439,6 +452,42 @@ void main() {
       expect(a.ctx.hasDeclaredPlace('home'), isTrue);
     });
 
+    // GLP pull request 268, expectation 5: a phone's layer built with no
+    // geofencing binding throws StateError from declarePlace, and the place
+    // notices came two minutes late.  The GLP paper 07e3b87, "Networking
+    // seam": "A place the layer cannot register ... stands declared, its
+    // stream beginning with unobservable".
+    test('a declaration the layer throws on carries unobservable at once and '
+        'stands', () {
+      final a = _agentContext();
+      a.network.declareThrows =
+          StateError('declarePlace needs a PlaceGeofenceBackend');
+      final (w, _) = a.rt.heap.allocateVariable();
+
+      a.ctx.declarePlace('home', 100.0, w);
+
+      final s = _stream(a.rt, w);
+      expect(s.events, ['unobservable'],
+          reason: 'in the cycle of the call, with no layer event awaited');
+      expect(s.closed, isFalse);
+      expect(a.ctx.hasDeclaredPlace('home'), isTrue);
+    });
+
+    test('a declaration whose answer fails carries unobservable and stands',
+        () async {
+      final a = _agentContext();
+      a.network.declareFails = StateError('the platform failed');
+      final (w, _) = a.rt.heap.allocateVariable();
+
+      a.ctx.declarePlace('home', 100.0, w);
+      await Future<void>.delayed(Duration.zero);
+
+      final s = _stream(a.rt, w);
+      expect(s.events, ['unobservable']);
+      expect(s.closed, isFalse);
+      expect(a.ctx.hasDeclaredPlace('home'), isTrue);
+    });
+
     test('observable follows a refusal when the layer begins reporting',
         () async {
       final a = _agentContext();
@@ -654,6 +703,49 @@ go :- declare(nearby(pan, S1)), watch(first, S1?), declare(nearby(pan, S2)),
   // supersedes the earlier one and closes its stream, and the removal ends the
   // declaration and closes its stream."  IGLP 07a2b00, Definition "Seam
   // Predicates".
+  group('reachable stream (Definition Seam Predicates)', () {
+    PubKey key(int seed) => PubKey.fromHex(_hex(seed));
+
+    // IGLP 7a3a34b, the paragraph after Definition "Seam Predicates": "It
+    // reports lost(K) for each peer K that the program has declared and not
+    // retired, and with which the layer has no session, once both the peer and
+    // the stream are declared"; IGLP, Implementation Notes, "Persistence",
+    // Restart: the runtime reports "each saved with the reachable declaration
+    // lost" (audit issues 305 and 339).
+    for (final (version, extra) in [
+      (savedStateVersion, <String>[]),
+      (10, ['lost(${_hex(2)})']),
+    ]) {
+      test('at a restart from a state of version $version each agent the '
+          'stream has is lost, once${extra.isEmpty ? '' : ', and a declared '
+              'peer it was never given is lost too'}', () {
+        final a = _agentContext();
+        a.rt.seamDeclarations
+          ..peer(_hex(1))
+          ..peer(_hex(2))
+          ..peer(_hex(3));
+        final (w, _) = a.rt.heap.allocateVariable();
+        // The stream as an earlier runtime left it: connected(1), and nothing
+        // for 2 and 3.
+        a.rt.reachableStreams.declare(reachableKey, w);
+        a.rt.reachableStreams.deliver(reachableKey,
+            StructTerm('connected', [ConstTerm(_hex(1))]));
+        // The new layer has reported a session with 3 already.
+        a.ctx.peerConnected(key(3), Underlay.lan, null);
+        a.rt.reachableStreams.deliver(
+            reachableKey, StructTerm('lost', [ConstTerm(_hex(3))]));
+
+        a.rt.restoredStateVersion = version;
+        a.ctx.takeOffPresent();
+        expect(_presences(a.rt, w).presences.skip(3), [
+          'lost(${_hex(1)})',
+          'connected(${_hex(3)})',
+          ...extra,
+        ]);
+      });
+    }
+  });
+
   group('public_address and network streams (the GLP paper f265fec)', () {
     test('public_address(S) begins with the present address, none where the '
         'layer knows none, then each change, none where it is lost', () {
@@ -914,8 +1006,9 @@ go :- punch_udp('203.0.113.7:41234').
       final network = _SeamNetwork()..onDeclare = PlaceEvent.entered;
       final engine = _engine(out, network);
       engine.loadSource('''
-procedure watch(_?).
+procedure watch(Stream(PlaceEvent)?).
 watch([E|_]) :- ground(E?) | send_to_user([E?]).
+watch([]).
 procedure go.
 go :- declare(place(home, 100, E)), watch(E?).
 ''');
@@ -1414,12 +1507,40 @@ emit(none) :- send_to_user([none]).
     // closing would show; a stream that carries nothing more leaves `more`
     // suspended at quiescence.
     const watchPlace = '''
-procedure watch(_?).
+procedure watch(Stream(PlaceEvent)?).
 watch([E|Es]) :- ground(E?) | send_to_user([E?]), more(Es?).
-procedure more(_?).
+watch([]).
+procedure more(Stream(PlaceEvent)?).
 more([E|_]) :- ground(E?) | send_to_user([E?]).
 more([]) :- send_to_user([closed]).
 ''';
+
+    // GLP pull request 268, expectation 5 (GLP T22, 2026-12-18): through the
+    // wrapper, over a layer that throws on the declaration, as a phone's
+    // layer built with no geofencing binding does.
+    test('declare(place(P, R, E)) over a layer that cannot register the place '
+        'assigns its stream unobservable in the run of the call, and the '
+        'declaration stands', () async {
+      final out = <String>[];
+      final network = _SeamNetwork()
+        ..declareThrows =
+            StateError('declarePlace needs a PlaceGeofenceBackend');
+      final engine = _engine(out, network);
+      engine.loadSource('''
+${watchPlace}procedure go.
+go :- declare(place(home, 100, E)), watch(E?).
+''');
+      final result = await engine.runGoal('go');
+      expect(out, ['unobservable']);
+      expect(result.suspended, isTrue);
+      expect(network.declared, [('home', 100.0)]);
+      expect(engine.madContext!.hasDeclaredPlace('home'), isTrue);
+      expect(
+          engine.runtime.seamDeclarations.standing
+              .any((d) => d.toString().contains('home')),
+          isTrue,
+          reason: 'the declaration is kept with the standing declarations');
+    });
 
     for (final mad in [false, true]) {
       final where = mad ? 'madGLP, no GlpNetwork' : 'the REPL, no MadContext';
@@ -1519,9 +1640,10 @@ go :- declare(place(home, 100, E)), watch(E?), remove(place(home)),
 ${watchPlace}procedure go.
 go :- declare(place(home, 100, E1)), watch(E1?), declare(place(home, 200, E2)),
     watch2(E2?).
-procedure watch2(_?).
+procedure watch2(Stream(PlaceEvent)?).
 watch2([E|Es]) :- ground(E?) | send_to_user([second(E?)]), more2(Es?).
-procedure more2(_?).
+watch2([]).
+procedure more2(Stream(PlaceEvent)?).
 more2([E|_]) :- ground(E?) | send_to_user([second(E?)]).
 more2([]) :- send_to_user([second(closed)]).
 ''');
@@ -1545,9 +1667,10 @@ more2([]) :- send_to_user([second(closed)]).
 ${watchPlace}procedure go.
 go :- declare(place(home, 100, E1)), declare(place(home, 200, E2)),
     watch(E1?), watch2(E2?), remove(place(home)).
-procedure watch2(_?).
+procedure watch2(Stream(PlaceEvent)?).
 watch2([E|Es]) :- ground(E?) | send_to_user([second(E?)]), more2(Es?).
-procedure more2(_?).
+watch2([]).
+procedure more2(Stream(PlaceEvent)?).
 more2([E|_]) :- ground(E?) | send_to_user([second(E?)]).
 more2([]) :- send_to_user([second(closed)]).
 ''');
@@ -1650,8 +1773,9 @@ go :- declare(rendezvous('${_hex(3)}', '198.51.100.9:7000')),
   });
 
   group(
-      'simulation realization: no peer address, hole punching or place '
-      '(Not provided), a trust level per underlay (Simulation realisation)',
+      'simulation realization: a peer address over the WAN relation, '
+      'hole punching doing nothing, no place (Not provided), a trust level '
+      'per underlay (Simulation realisation)',
       () {
     SimulationNetworkClient client() => SimulationNetworkClient(
           selfId: 'alice',
@@ -1660,11 +1784,58 @@ go :- declare(rendezvous('${_hex(3)}', '198.51.100.9:7000')),
           sendToRouter: (_, _, _) {},
         );
 
-    test('observedPeerAddress and punchUdp throw', () {
+    // IGLP, Implementation Notes, "Simulation realisation" (Udi, 2026-12-04
+    // 06:46 UTC): "peer_address(P, A) assigns A address(S), S the readable
+    // name standing for P, where the agent and P are a pair of the WAN
+    // relation, and none otherwise; punch_udp/1 does nothing".  Until
+    // 2026-12-05 both threw, the WAN underlay not provided.
+    test('observedPeerAddress answers none for a peer the agent is no WAN '
+        'pair with, and punchUdp does nothing', () {
       final c = client();
-      expect(() => c.observedPeerAddress(PubKey.fromHex(_hex(2))),
-          throwsUnsupportedError);
-      expect(() => c.punchUdp('203.0.113.7:41234'), throwsUnsupportedError);
+      expect(c.observedPeerAddress(PubKey.fromHex(_hex(2))), isNull);
+      expect(() => c.punchUdp('203.0.113.7:41234'), returnsNormally);
+    });
+
+    test('peer_address(P, A) assigns address(S), S the readable name standing '
+        'for P, where the agent and P are a pair of the WAN relation, and none '
+        'otherwise, P named by its readable name or its key', () async {
+      final directory = NetworkDirectory();
+      final bobPk = generateKeyPair().pub;
+      final carolPk = generateKeyPair().pub;
+      directory.register('bob', bobPk);
+      directory.register('carol', carolPk);
+      final network = SimulationNetworkClient(
+        selfId: 'alice',
+        directory: directory,
+        keyPair: generateKeyPair(),
+        sendToRouter: (_, _, _) {},
+      );
+      final source = '''
+procedure go.
+go :- peer_address(bob, B), peer_address('${bobPk.hex}', K),
+    peer_address(carol, C), punch_udp('203.0.113.7:41234'),
+    send_to_user([B?, K?, C?]).
+''';
+
+      final before = <String>[];
+      final engine = _engine(before, network)..loadSource(source);
+      expect((await engine.runGoal('go')).succeeded, isTrue);
+      expect(before, ['none', 'none', 'none'],
+          reason: 'the WAN relation is empty by default');
+
+      network.wanSession(bobPk, connected: true);
+      final during = <String>[];
+      final engine2 = _engine(during, network)..loadSource(source);
+      expect((await engine2.runGoal('go')).succeeded, isTrue);
+      expect(during, ['address(bob)', 'address(bob)', 'none'],
+          reason: 'alice and bob a pair of the WAN relation, carol not');
+
+      network.wanSession(bobPk, connected: false);
+      final after = <String>[];
+      final engine3 = _engine(after, network)..loadSource(source);
+      expect((await engine3.runGoal('go')).succeeded, isTrue);
+      expect(after, ['none', 'none', 'none'],
+          reason: 'the pair removed');
     });
 
     test('declarePlace and removePlace throw, and onPlaceEvent never fires', () {

@@ -174,7 +174,7 @@ def read_claudese(path):
         for m in QUOTE.finditer(before):
             q = (m.group(1) or m.group(2)).strip()
             if len(q.split()) >= 2 and not re.search(r'\bMy English\b', q):
-                fails.append(('wrong text', q, phrase_regex_literal(q), None, alt))
+                fails.append(('wrong text', q, phrase_regex_literal_words(q), None, alt))      # whole words: "read as" is not in "a thread asks"
         if line.startswith('🔴') or re.match(r'\d+\.', line):
             continue
         head = re.split(r'\s+---\s+My English:', line)[0]
@@ -377,7 +377,15 @@ INANIMATE = (r'(?:graph|definition|section|field|literature|tool|compiler|checke
 AGENTIVE = (r'(?:decides?|answers?|asks?|tells?|reveals?|captures?|wants?|knows?|sees?|supplies|supply|'
             r'makes? it precise|meets?|hands?|insists?|refuses|forgets?|remembers?|chooses|cares?|'
             r'admits?|demands?|heals?|signs? nothing|says? nothing|cannot say)')
+# The nouns of a person or of a session, who may give, start or require.
+PERSONS = (r"(?:persons?|people|part(?:y|ies)|agents?|members?|guardians?|wards?|threads?|sessions?|coordinator|owners?|issuers?|"
+           r"holders?|parents?|child|children|authors?|readers?|writers?|participants?|friends?|Udi|Code|Coordination|Audit)")
 SYNTAX = [
+    # Udi, 2026-12-29 13:46 UTC, to Maths #50 (claudese.md, 44): "NEVER say  A and B when A implies B !!!".
+    ('two counts of one thing, "has one X and one Y"', r'\b(?:has|have|with)\s+(?:exactly\s+|only\s+)?(one|a single)\s+[\w-]+\s+and\s+(?:exactly\s+|only\s+)?\1\s+[\w-]+',
+     'if the first implies the second, say the first; else two sentences (claudese.md, 44)'),
+    ('a consequence said beside its cause', r',?\s\b(?:and|but)\s+(?:so|hence|thus|therefore|consequently|accordingly|as a result|as a consequence|it follows that)\b(?!\s+(?:on|forth|far|long|much|many)\b)',
+     'say the one thing, and show it by an example (claudese.md, 44)'),
     ('a mathematical object, a text or a tool as the actor',
      r'\b(?:(?:the|a|an|this|that|its|each|every)\s+(?:[\w-]+\s+){0,2})?' + INANIMATE + r'\s+(?:does not\s+|cannot\s+|can\s+|will\s+|must\s+)?' + AGENTIVE + r'\b',
      'name who does what, with the plain verb (claudese.md, constructions 1 and 31)'),
@@ -440,11 +448,21 @@ SYNTAX = [
     ('a proof sketch', r'\bproof\s*\(?\s*sketch\b|\bit can be shown\b|\bthe proof proceeds\b', 'a complete proof, or a citation (style guide, 15)'),
     ('a revision that mentions the earlier version', r'\b(?:in the earlier version|previously|we now|this replaces|is now|are now|no longer reads)\b', 'state what is (style guide, 24)'),
     ('a hedge', r'\b(?:may allow|can support)\b', 'state what is (style guide, 17)'),
+    ('"theirs" with no one named', r'(?:^|[.;:]\s+)(?:(?!\b(?:[Pp]ersons?|[Mm]embers?|[Pp]eople|[Pp]art(?:y|ies)|[Pp]articipants?|[Ff]riends?|[Gg]uardians?|[Ww]ards?|[Oo]wners?|[Uu]sers?|[Aa]gents?|[Tt]hey|[Hh]e|[Ss]he|[Ww]ho|[A-Z][a-z]+ and [A-Z][a-z]+|Alice|Bob|Carol|Dan|Eve)\b)[^.;:])*?\btheirs\b', 'name whose: "facts of a supercontract", "an act of that supercontract" (claudese.md, 38)'),
+    ('a rule said as a restriction, "may X only as Y"', r'\bmay\s+(?:\w+\s+){1,8}?only\s+(?:as|by|through|via|in)\b', 'say what holds: "An act of G that changes a fact of a supercontract is an act of that supercontract" (claudese.md, 38)'),
+    ('a trailing clause that repeats what the sentence holds', r'\b([a-z]{4,}?)s?\b[^.;]*\b(?:while|as long as|so long as|whenever) (?:it|he|she|they|its \w+|the \w+) (?:has|have|holds|hold|is|are|keeps|keep) (?:an?|its|their|the|one) \1s?\b', 'delete it: "A ward takes an act by one of its guardians" says the ward has a guardian (claudese.md, 39)'),
+    ('a second condition joined to the first, "where X and while Y"', r'\b(?:where|when|if|once)\b[^.;]*\band (?:while|as long as|so long as|whenever|provided)\b', 'one condition, said once (claudese.md, 39)'),
+    ('"allow it the act"', r'\ballow(?:s|ed)? (?:it|him|her|them|the \w+) (?:the|an?|that|this) (?:act|acts|step|move|action)\b', 'name who may do what: "a guardian allowed the ward to take the act" (claudese.md, 39)'),
+    ('an apology for what is not, "X is not defined: ..."', r'\b(?:is|are|was|were|remains?) (?:not|never)(?: \w+ly)? (?:defined|well[- ]defined|allowed|permitted|possible|supported|valid|admitted)\b', 'delete it, or say what holds: a definition defines what it defines (claudese.md, 41)'),
+    # The subject may have a symbol and five words: "No agent of B is given to y only by a functional computable atom."
+    # (claudese.md, 43; Code T50, 2026-12-28).
+    ('a rule said as what is excluded, "No X does Y"', r"(?:^|[.;:]\s+)No (?:[\w′'-]+ ){1,5}?[a-z]+s\b", 'say what holds: "If a contract inherits from two subcontracts of a contract T\', they cite different acts of T\'." (claudese.md, 40)'),
+    ('stacked relative clauses, "that are X of a Y and cite Z of it"', r'\b(?:that|which|who) (?:[a-z]+ ){1,8}?of (?:[a-z]+ ){1,4}?and (?:[a-z]+ ){1,6}?of (?:it|them|that|this)\b', 'name the thing, then say what holds of it, one clause each (claudese.md, 40)'),
     ('"read as"', r'\b(?:read|reads) as (?:one|a|an|the)\b', 'state the fact: "holdings form a graph" (claudese.md)'),
     ('"move" for a step', r'\b(?:one|two|three|a|single|each|this|that) moves?\b', 'name the construct, the component or the step (claudese.md)'),
     ('"X is its Y"', r'\b(?:is|are) (?:its|their) (?:\w+ )?(?:life|soul|heart|essence|core|story|nature|point)\b', 'state the fact (claudese.md)'),
     ('an adjective of a relation before a plural', r'\b(?:pairwise\s+)?disjoint\s+(?!from\b|union\b|sets?\b|and\b)[a-z]\w*', '"the closures of the two transactions are disjoint" (claudese.md, construction 18)'),
-    ('"extends with changes"', r'\bextends? with changes\b|\breplaces\b(?= [A-Z])', 'the Calculus\'s relation: "Bonds extends Coins" (style guide, 36)'),
+    ('"extends with changes"', r'\bextends? with changes\b|\breplaces\b(?= (?-i:[A-Z]))', 'the Calculus\'s relation: "Bonds extends Coins" (style guide, 36)'),
     ('"of its own" as emphasis', r'\bof\s+(?:its|their)\s+own\b(?!\s+[a-z])', '"a literature", "a separate program"; "its own coins" stands (claudese.md)'),
     ('an undertaking not written with "will"', r'\b(?:[Uu]ndertakes? to|shall)\b', '"will" (the Calculus\'s revision rules)'),
     ('emphasis', r'\b(?:at any time|at face value|the sole|whether or not)\b', 'delete it (style guide, 17)'),
@@ -498,7 +516,9 @@ SYNTAX = [
     ('a question listing the mechanics after a colon', r"Q:[^?\n]*\w:\s[^?\n]*\?", 'one short question (Udi, 2026-11-26 22:06 UTC)'),
     # Udi, 2026-11-28 14:53 to 15:19 UTC, to vGLP #30, style guide 12: "Something of a certain class ... is x if
     # [certain conditions hold of x]"; never "an x is so and so".
-    ('a definition that starts with the defined term', r"(?:^|[.;:]\s+)An? [a-z]+(?: [a-z]+)?(?: [a-z])?(?: of [A-Z]\w*)? is an? [a-z]+(?: [^\s.;]+){3,}",
+    # A relative clause defines no term: "A guardian that is a ward takes its acts by its guardians in turn"
+    # (reported by Maths #50, 2026-12-28 14:58 UTC; Code T50).
+    ('a definition that starts with the defined term', r"(?:^|[.;:]\s+)An? [a-z]+(?: (?!(?:that|which|who|whose)\b)[a-z]+)?(?: [a-z])?(?: of [A-Z]\w*)? is an? [a-z]+(?: [^\s.;]+){3,}",
      'name the larger class first: "A proper ground instance a of an implication of G is an act of G" (Udi, 2026-11-28 15:18 UTC, style guide 12)'),
     ('a defined kind left as a condition', r"\bis an? [^.;]{1,60}?\bif (?:it|they) (?:is|are) (?!not\b)[a-z]+\s*(?:[.;]|$)",
      'put the kind in: "A proper ground instance a of an implication of G is an act of G" (Udi, 2026-11-28 15:06 UTC)'),
@@ -546,15 +566,67 @@ SYNTAX = [
     ('a list named by what reads it',
      r"\blists?\s+of\s+(?:the|this|that|its|our|their)\s+(?!(?:people|children|men|women|staff|data|mail|work|rest|code|content|text|material|evidence|information|software|above|following|same|latter|former)\b)[a-z]+(?<!s)(?=\s*(?:[.,;:!?)]|$)|\s+(?:and|or|but|is|are|was|were|will|would|may|must|can|stays?|remains?|has|have|in|on|at|to|by|that|which)\b)",
      'a list is "of" its entries; say who reads it, with the verb: "the list that the check reads"'),
+    # Udi, 2026-12-23 20:53 and 20:56 UTC, to Maths #43, of three sentences of a definition of the Calculus: "Claudese!";
+    # "update the program to recognise the text I stated as Claudese (for a deep reason, not just the example)".
+    # The three: "In each implication of the result and in its origin, it is in place of the predicate of its name that
+    # G or G' declares."; "In its implications and their origins, a predicate that it declares is also in place of each
+    # predicate, with the same name and origin, of a contract that it omits."; "For each implication C of a contract that
+    # it omits, it has an implication with the origin of C, its predicates so replaced, or with that origin lifted."
+    # The deep reason has two parts.  The reader cannot tell which thing each "it" and "its" is: the sentence names
+    # other things first, or has the pronoun before its noun, and names a thing by clauses hung on clauses.  And the
+    # sentence says how one symbol is put for another in a text, the mechanism, where a definition says what a thing has.
+    ('"it" after a fronted phrase that names other things',
+     r"(?:^|[.;:]\s+)(?:In|For|Of|With|By|At|On|Under|Among|From|Within)\s+(?!the future\b|the past\b|the end\b|the meantime\b|(?:this|that|each|either|every|any|such a|the first|the second|the last) case\b|general\b|practice\b|addition\b|particular\b|fact\b|turn\b|short\b|total\b|all\b|the same way\b)(?:each|every|a|an|the|its|their|any|all|this|that|these|those|some|two|both)\s[^.;:]{3,140}?,\s+it\s+(?:also\s+|then\s+)?(?:is|are|has|was|will|may|must|can|does|[a-z]+s)\b",
+     'name the thing: the reader takes "it" for a thing of the fronted phrase (claudese.md, 42)'),
+    ('a pronoun before the thing it stands for',
+     r"(?:^|[.;:]\s+)(?:In|For|Of|With|By|At|On|Under|Among|From|Within)\s+(?:each of |all of |every one of |any of )?(?:its|their)\s[^.;:,]{3,80},\s+(?:a|an|each|every|the|no|some)\s",
+     'name the thing first: "In the implications of the union, ..." (claudese.md, 42)'),
+    ('one thing said to be "in place of" another',
+     r"\b(?:is|are|was|were|be|being|stands?)\s+(?:also\s+|then\s+)?in place of\s+(?:the|each|every|a|an|its|their|that|those|any)\b",
+     'say what the thing has, never how one symbol is put for another (claudese.md, 42; claude.md, My English, 8: "never the mechanism")'),
+    ('the mechanism in place of the fact', r"\bso\s+(?:replaced|renamed|rewritten|substituted|changed|mapped|swapped)\b",
+     'say what the thing has, never how one symbol is put for another (claudese.md, 42)'),
+    ('an elided verb', r",\s+(?:its|their)\s+[\w-]+\s+(?:so\s+)?[a-z]+(?:ed|en|wn)\s*(?:[,.;]|$)",
+     'write the sentence with its verb, and name the thing (claudese.md, construction 3, and 42)'),
+    ('a noun cut from its "of" by a phrase between commas',
+     r"\b[a-z]+,\s+(?:with|in|at|by|under)\s+[^,.;]{3,50},\s+of\s+(?:a|an|the|each|every|its)\b",
+     'one clause to a noun: say the second in a sentence of its own (claudese.md, 42)'),
+    ('a relative clause inside a relative clause',
+     r"\bthat\s+(?:[\w′'-]+\s+){1,6}that\s+(?:[\w′'-]+\s+){1,4}[a-z]+s\s+(?:has|have|is|are|holds)\b",
+     'one clause to a noun: "no two of its predicates have one name" (claudese.md, 40 and 42)'),
+    # Udi, 2026-12-28 18:11 to 18:15 UTC, to Distributed #16, of five texts for one sentence (claudese.md, 43; reported
+    # by Distributed #16, mail of 2026-12-28 18:16 UTC): "why? issue and proposed solution?"; "OK, try to state it
+    # positivelyt"; "does this say: ... or what?"; "which the act requires. - huh?"; "finally!".  The five: "No agent of B
+    # is given to y only by a functional computable atom."; the account by W7, W8 and Propose; "Each agent of an atom of B
+    # that is not an agent of C occurs in a primitive atom of B_y."; "an agent that a condition of the act names, and that
+    # is not a participant of the act, is named by a fact of the guard, which the act requires."; "So the guard takes each
+    # such agent from a fact of its own, and never from a computable atom."  The constructions that a program can test
+    # (Coordination T25, mail of 2026-12-28 18:24 UTC; Code T50): what is excluded said twice, "No ... only by"; "is given
+    # to" with no person who gives; an exception inside the subject; a negative tail.  In --udi, a thing named by a letter
+    # fails, and a clause after the last comma, ", which the act requires.", is a check: both are in check(), below.
+    ('a rule said as what is excluded, twice: "No X ... only by Y"', r"(?:^|[.;:]\s+)No [^.;:?!]{1,120}?\bonly\b",
+     'say what holds, the thing named first: "Each agent that the conditions of an act name is a participant of the act, or is named by a condition on the guard." (claudese.md, 43)'),
+    ('"is given to", with no person who gives', r"\b(?:is|are|was|were|be|been|being)\s+given\s+to\b(?![^.;:?!]*\bby\s+(?:[\w'-]+\s+){0,3}?" + PERSONS + r"\b)",
+     'name who does what, with the plain verb (claude.md, My English, 2; claudese.md, 43)'),
+    ('an exception inside the subject, "Each X that is not a Y of Z ..."',
+     r"(?:^|[.;:]\s+)(?:Each|Every|An?|The|Any|All)\s+[^.;:]{1,70}?\s(?:that|which|who)\s+(?:is|are)\s+not\s+(?:an?|the)\s+[\w-]+\s+of\b[^.;:]{1,60}?\s(?:is|are|occurs?|has|have|may|must|can|[a-z]+s)\b",
+     'the two cases side by side: "is a participant of the act, or is named by a condition on the guard" (claudese.md, 43)'),
+    ('a negative tail, ", and never from X"', r",\s+(?:and|but)\s+(?:never|not)\s+(?:from|by|of|to|in|for|with|at|on|as)\b",
+     'delete it: say what holds, and stop (claude.md, My English, 3 and 4; claudese.md, 43)'),
     ('a vague abstraction for a fact', r'\b(?:in (?:effect|essence)|at (?:heart|its core)|the (?:heart|crux|essence) of|boils? down|in its own right)\b',
      'state the fact'),
 ]
-CASED = ('a fronted', 'a cleft', 'the same noun', 'an undertaking', 'a mathematical object', 'a symbol defined by', 'an equation',
+CASED = ('a rule said as what is excluded', 'an exception inside the subject', 'a fronted', 'a cleft', 'the same noun', 'an undertaking', 'a mathematical object', 'a symbol defined by', 'an equation',
          'symbols for', 'a quantifier over', 'a definition that starts', 'notation in', 'a definition by', 'a definition that', 'a supposition', '"bring', 'a question listing')
 SYNTAX = [(n, re.compile(r, 0 if n.startswith(CASED) else re.I), a) for n, r, a in SYNTAX]
 
 
 PAPER_ONLY = ('a revision that mentions the earlier version',)
+
+
+PERSON_WORD = re.compile(r"\b(?:persons?|people|part(?:y|ies)|agents?|members?|guardians?|wards?|Alice|Bob|Carol|Dave|Wendy|Will|"
+                         r"s?he|her|his|him|who|whom|whose|someone|we|our|us|you|your|Udi|threads?|sessions?|coordinator|"
+                         r"owners?|issuers?|holders?|parents?|child|children|authors?|readers?|writers?|participants?|friends?)\b")
 
 
 def syntax(line, mode='paper'):
@@ -764,7 +836,16 @@ def verify(text):
             if not hit and not github_has(repos, sha):
                 out.append((no, 'source not found', sha, 'the commit is in no clone and not on GitHub; name a commit you read from its git log'))
     commits = [(d, s) for s, ds in found.items() for d in ds]
+    fenced = False
     for no, raw in enumerate(text.split('\n'), 1):
+        # A line of a fenced code block is a command for Udi, whose paths are
+        # where it runs, on the server or the Mac, not sources read (repos.md,
+        # "Git and shell": "real absolute paths"; Website T9, 2026-12-18).
+        if raw.strip().startswith('```'):
+            fenced = not fenced
+            continue
+        if fenced:
+            continue
         if URL.search(raw):
             raw = URL.sub(' ', raw)
         # A path in double quotes is mentioned, not named as a source read: a file to be written, "docs/x.md".
@@ -806,8 +887,15 @@ def project_files():
     return _PF[0]
 
 
+# The files of /mnt/project-files that a right text of tests.tsv names, which --test takes as there: each project has
+# project files of its own, and the test is of the rules, the same in every project and on every machine.
+TEST_FILES = set()
+
+
 def path_exists(p, cs, commits):
     q = os.path.expanduser(p)
+    if q in TEST_FILES:
+        return True
     if q.startswith('/'):
         return os.path.exists(q) or os.path.exists(q.rstrip('/'))
     parts = q.split('/')
@@ -844,6 +932,10 @@ INSERTED = '\u0332'
 DELETED = re.compile(r'(?<![\w~])~~(?=[^\s~])(?:(?!~~).)*?(?<=[^\s~])~~(?![\w~])')
 
 
+# A clause of a contract in a text for Udi: its number, if it has one, and its legal modality (GGGA T6, 2026-12-29 14:11 UTC).
+CLAUSE = re.compile(r'^\s*(?:\d+[.)]\s+)?[■◆○]\s')
+
+
 def is_marked(line):
     return INSERTED in line or DELETED.search(line) is not None
 
@@ -858,6 +950,37 @@ def revised_text(text):
     return '\n'.join(revised(l) if is_marked(l) else l for l in text.split('\n'))
 
 
+def unfenced(text):
+    """The text with each line of a fenced code block, and its fences, left empty: a command for Udi is
+    one line of shell, its steps joined by ';' and its paths absolute (repos.md, "Git and shell"), not prose."""
+    out, fenced = [], False
+    for l in text.split('\n'):
+        if l.strip().startswith('```'):
+            fenced = not fenced
+            out.append('')
+        else:
+            out.append('' if fenced else l)
+    return '\n'.join(out)
+
+
+# In a message to Udi, a thing named by a letter, "No agent of B is given to y", "a primitive atom of B_y", where the
+# message has no noun before the letter, as "a contract G" (claudese.md, 43, fault 2: "name things by letters, B, C, y
+# and B_y, where each has a plain name"; Udi, 2026-12-26 15:52 UTC, style guide 41: a thing named again and again in a
+# sentence has a variable, "A name w in T").  A marked item is the paper's text and is not tested so.
+LETTER = re.compile(r"\b(?:of|to|in|from|by|for|with|on|at)\s+([B-HJ-PR-Z]|[b-hj-oq-z])(?![\w'’′-])(?!\.\w)")
+SUBSCRIPT = re.compile(r"(?<![\w/.-])[A-Za-z]_[A-Za-z0-9]+\b(?![/.]\w)")
+NOT_A_NOUN = set('of to in from by for with on at into onto over under and or but than that then when where not is are was has let'.split())
+LETTER_ALT = 'name the thing: "the conditions of the act", "the guard"; or give the letter with its noun first, as "a contract G" (claudese.md, 43)'
+
+
+def introduced(letter, text):
+    for m in re.finditer(r"([A-Za-z][\w'-]*)\s+" + re.escape(letter) + r"(?![\w'’′-])", text):
+        w = m.group(1)
+        if w == 'Let' or (len(w) >= 3 and w.lower() not in NOT_A_NOUN):
+            return True
+    return False
+
+
 def check(text, mode, fails, checks):
     out_fail, out_check = [], []
     if mode in ('udi', 'mail'):
@@ -865,13 +988,15 @@ def check(text, mode, fails, checks):
         out_fail += verify(text)
     if mode == 'mail':
         return out_fail, out_check
-    lines = text.split('\n')
+    lines = unfenced(text).split('\n')
     qcount = 0
     msg_mode = mode
+    unmarked = '\n'.join(strip_code(l) for l in lines if not (is_marked(l) or CLAUSE.match(l)))
     for no, raw in enumerate(lines, 1):
-        # A marked item is the paper's or the contract's text: it is tested as it will stand, and in --udi as a clause.
-        item = is_marked(raw)
-        if item:
+        # A marked item is the paper's or the contract's text: it is tested as it will stand, and in --udi as a clause.  So is a
+        # line that begins as a clause does, with a legal modality.
+        item = is_marked(raw) or CLAUSE.match(raw) is not None
+        if is_marked(raw):
             for m in re.finditer(r'</?\s*(?:ins|del|u|s|strike|b|i|em|strong|span|mark)\b[^>]*>', raw, re.I):
                 out_fail.append((no, 'HTML tag in the chat', m.group(0),
                                  'deleted: ~~text~~; inserted: U+0332 after every character; no tag (claude.md, Papers)'))
@@ -893,6 +1018,8 @@ def check(text, mode, fails, checks):
         for n, found, a in syntax(line, mode):
             out_fail.append((no, 'usage: ' + n, found, a))
         for h in HEDGES:
+            if h == 'possibly' and mode == 'clause':     # "Carol possibly Alice or Bob": the approved line of the persons of a contract (GFF T11, 2026-12-29)
+                continue
             for m in phrase_regex(h).finditer(line):
                 out_fail.append((no, 'hedge or apology', m.group(0), 'state what is (style guide, 8 and 17)'))
         for w, alt in WORDS.items():
@@ -908,6 +1035,13 @@ def check(text, mode, fails, checks):
         limit = 25 if mode == 'udi' else 40
         for s in sentences(line):
             n = len(s.split())
+            # Udi, 2026-12-23 20:53 UTC, to Maths #43 (claudese.md, 42): a sentence of things with three pronouns or more.
+            # Approved sentences have as many, so it is a check: the writer reads it and names each thing.
+            if not PERSON_WORD.search(s):
+                k = len(re.findall(r"\b(?:it|its|itself|they|their|them|theirs)\b", s, re.I))
+                if k >= 3:
+                    out_check.append((no, 'pronouns', '%d of "it", "its", "their" in: %s ...' % (k, ' '.join(s.split()[:8])),
+                                      'can the reader tell which thing each is?  Name the thing (claudese.md, 42)'))
             if n > limit:
                 out_fail.append((no, 'long sentence', '%d words: %s ...' % (n, ' '.join(s.split()[:8])),
                                  'split it; at most %d words (style guide, 2)' % limit))
@@ -926,6 +1060,19 @@ def check(text, mode, fails, checks):
                 elif len(re.findall(r',\s+and\s+(?:a|an|the|it|its|they|their|each|every|he|she|we|I|this|that|[A-Z]\w+)\s+(?:[\w\'-]+\s+){0,3}?(?:is|are|was|were|has|have|will|may|must|can|stays?|does|do|did)\b', s1)) >= 2:
                     out_fail.append((no, 'facts joined by "and"', s1.strip()[:60] + ' ...',
                                      'one fact a sentence, one sentence a line (claude.md, "Answering Udi")'))
+            # claude.md, My English, 4: "Delete ... the trailing clause"; claudese.md, 43: ", which the act requires."; "which
+            # the act requires. - huh?".  A check and not a failure: approved texts end sentences so, as "Each project
+            # has a thread, which the coordinator starts." (sessions.md).
+            for s1 in sentences(line):
+                t = re.search(r",\s+which\b[^,.;:?!]*[.;]?\s*$", s1)
+                if t:
+                    out_check.append((no, 'a trailing clause', t.group(0).strip(),
+                                      'can the reader tell which thing "which" is?  Delete the clause, or say it in a sentence that names the thing (claudese.md, 43)'))
+            for m in LETTER.finditer(line):
+                if not introduced(m.group(1), unmarked):
+                    out_fail.append((no, 'a letter for a thing that has a plain name', m.group(0), LETTER_ALT))
+            for m in SUBSCRIPT.finditer(line):
+                out_fail.append((no, 'a letter for a thing that has a plain name', m.group(0), LETTER_ALT))
             if '—' in line or re.search(r'\s--\s', line) or '–' in line:
                 out_fail.append((no, 'dash', '—', 'write the sentence with its verb, or two sentences'))
             # Udi, 2026-11-28 15:09 UTC: "how come a session is showing this to me?" of <ins> in the chat.
@@ -939,7 +1086,7 @@ def check(text, mode, fails, checks):
                 out_check.append((no, 'question', line.strip()[:80], 'a question for Udi is one line, ending "Q: Do you approve?"'))
     mode = msg_mode
     if mode == 'udi':
-        total = [s for l in lines if not is_marked(l) for s in sentences(re.sub(r'^\s*(\d+[.)]|[-*])\s+', '', strip_code(l)))
+        total = [s for l in lines if not (is_marked(l) or CLAUSE.match(l)) for s in sentences(re.sub(r'^\s*(\d+[.)]|[-*])\s+', '', strip_code(l)))
                  if not s.strip().startswith(('Q:', 'Request:'))]
         if len(total) > 4:
             out_fail.append((0, 'too many sentences', '%d sentences' % len(total),
@@ -951,7 +1098,9 @@ def check(text, mode, fails, checks):
 
 def run_tests():
     """tests.tsv: lines "wrong<TAB>text<TAB>source" must fail and "right<TAB>text<TAB>source" must pass,
-    under --paper.  Each text Udi calls Claudese is entered here as wrong, with its right text."""
+    under --paper.  Each text Udi calls Claudese is entered here as wrong, with its right text.
+    A right text whose commit is in no clone of this machine, nor found on GitHub, is not tested: a collaborator has no clone of a
+    private repo (Yuval, pull request 269, 2026-12-28)."""
     fails, checks = read_claudese(CLAUDESE)
     fails += read_insistence(GUIDE)
     fails += read_register(REGISTER)
@@ -959,6 +1108,7 @@ def run_tests():
     wrongs = read_guide(GUIDE)
     load_rights(wrongs)
     bad = n = 0
+    cs = clones()
     for l in open(TESTS, encoding='utf-8').read().split('\n'):
         if not l.strip() or l.startswith('#'):
             continue
@@ -966,11 +1116,18 @@ def run_tests():
         want, _, tmode = want.partition(':')
         tmode = tmode or 'paper'
         text = text.replace('\\n', '\n')
+        TEST_FILES.clear()
+        if want == 'right':
+            TEST_FILES.update(re.findall(r'/mnt/project-files/[\w./-]*\w', text))
         of, _ = check(text, tmode, fails, checks)
         # A wrong text that is itself a Wrong text of section 41 must fail by a rule or by another entry,
         # never by its own entry alone, or the test tests nothing (Code #43, 2026-11-27).
         others = [e for e in wrongs if norm(e['Wrong']) != norm(text)]
         of = list(of) + close_matches(revised_text(text), others if want == 'wrong' else wrongs)
+        if want == 'right' and of and tmode in ('udi', 'mail') and not all(
+                any(git_has(d, m.group(0)) for d in cs) for m in COMMIT.finditer(text)):
+            print('not tested here, its commit is in no clone and is not found on GitHub: %s' % text)
+            continue
         n += 1
         if (want == 'wrong') != bool(of):
             bad += 1

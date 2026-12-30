@@ -1,6 +1,6 @@
 # Ehud Shapiro (Udi) - Writing Style Guide
 
-A session reads this guide, to the heading of Section 41, before it writes or revises the text of a paper, or drafts a message that Udi will send.  It runs the text check on what it wrote, with `--paper FILE`.  My English is in `claude.md`, and the rules of talking to Udi are in `udi.md`.  The section numbers are fixed: other files cite them.  Section 41 is the text check's list of wrong and right texts, and no session reads it.
+A session reads this guide, to the heading of Section 41, before it writes or revises the text of a paper, or drafts a message that Udi will send.  It runs the text check on what it wrote, with `--paper FILE`.  My English is in `claude.md`, and the rules of talking to Udi are in `udi.md`.  The section numbers are fixed: other files cite them.  The text check tests every text against Section 41, and no session reads it.
 
 Simple is beautiful.
 
@@ -34,6 +34,7 @@ A message Udi sends in his name is his.  Write the fewest sentences that name wh
 - Short, direct statements mixed with longer explanatory sentences; a complex idea is broken into separate sentences.
 - Foundation first: the principle, then its implications; observation, challenge, proposed solution, specification.  A paper concludes with broader implications or future work.
 - His constructions: "Here we present..."; "Thus", "Hence", "Therefore"; "We note that..."; "One may conceive of..."; "Contrast this with...".
+- A sentence follows from the one before it, and says so where the reader must know it: Hence, Thus, Therefore, since.  A row of facts with no reason between them is not an explanation.  (Udi, 2026-12-30 06:35 UTC, "yes", in Papers Grassroots)
 
 ## 3. How Definitions Are Introduced
 
@@ -72,7 +73,7 @@ A complex concept is enumerated with (\ia), (\ib), (\ic), in parallel structure,
 - **NEVER do the minimal fix if it is not the correct one.  ALWAYS do the correct fix.**
 - **NEVER introduce fluff.  ALWAYS remove fluff.**
 - **NEVER use "the author" (singular).**  Always "the authors": the singular leaks single authorship in a double-blind submission.
-- **NEVER use gloss.**  Do not follow a term or statement with a restatement of it in different words.  Either the term stands, or the term needs fixing.
+- **NEVER use gloss.**  Do not follow a term or statement with a restatement of it in different words.  Either the term stands, or the term needs fixing.  One exception: the sentence after a hard definition, in Section 12.  (Udi, 2026-12-30 06:35 UTC, "yes", in Papers Grassroots)
 
 ## 9. Synthesis
 
@@ -111,6 +112,10 @@ Joined into Sections 1 to 8 on 2026-12-14.
 - 🔴 **Mathematical text never forward-references a definition.**  Move the earlier-needed material earlier; no "(defined below)" and no forward `\ref`.
 - 🔴 A term is marked `\temph` once, in the definition that defines it; a definition that uses a term defined elsewhere writes it plain.  Use `\temph` only for defined terms inside definitions; everywhere else, use `\emph`.
 - 🔴 A definition states what the thing is and nothing else: no repetition, no explanation, no consequence.
+- A definition has about 60 words, a formula counted as one word.  It defines one notion, or a few that belong together, as "Oblivious, Interactive, Grassroots".  A definition of more than 140 words is broken into several, unless it lists the transactions of one transition system.  (Udi, 2026-12-30 06:35 UTC, "yes", in Papers Grassroots)
+- Before a definition or a theorem, one sentence says why the paper needs it, as "To define the notion formally we employ the notion of projection."  (Udi, 2026-12-30 06:35 UTC, "yes", in Papers Grassroots)
+- If one line says what the paper proves, that line is the theorem.  The steps of its proof are lemmas, and its cases are corollaries.  (Udi, 2026-12-30 06:35 UTC, "yes", in Papers Grassroots)
+- After a hard definition, one sentence outside its box may say it in words, as Udi's "Namely, a federation graph is fully-defined by its members' subgraphs."  (Udi, 2026-12-30 06:35 UTC, "yes", in Papers Grassroots)
 
 ## 13. Mathematical Self-Containment
 
@@ -428,3 +433,28 @@ Wrong: Join: Alice and Bob may jointly Bob is a member of the group Grupo of Ali
 Right: Join: Alice may add Bob to Grupo, with the consent of Bob, provided Alice is the leader of Grupo, Alice and Bob are friends, and Bob is not a member of Grupo.
 Why: "expansion is terrible english"; a schema shown to a reader keeps its defined phrases and its act phrases.
 Source: Udi, 2026-11-29 15:29 and 15:30 UTC, to vGLP #33: "New English is fine, record it and make sure it is used and not the previous bad English."
+
+Wrong: A name in an act or in a citation of T has the type that the names line of T declares for the name. A name that the names line of T does not declare has the type that the name has in the first of T_1, ..., T_k that has the name. A name in an act of the full text of T_i has the same type in the full text of T.
+Right: A name w in T has the type that the names line of T declares for w, or else the type of w in the first of T_1, ..., T_k that has w. A name in an act of T_i keeps its type in the full text of T.
+Why: a thing named again and again in a sentence has a variable.
+Source: Udi, 2026-12-26 15:52 UTC, to Maths #46: "this does not fit human consumption, maybe use variables names for the names, rather than saying name 20 times in a sentence"; reported by Maths #46, mail of 2026-12-26 15:57 UTC.
+
+Wrong: No agent of B is given to y only by a functional computable atom.
+Right: Each agent that the conditions of an act name is a participant of the act, or is named by a condition on the guard.
+Why: what is excluded in place of what holds; letters, B and y, for things that have plain names, the conditions of the act and the guard; and "is given to", with no one named who gives.
+Source: Udi, 2026-12-28 18:11, 18:12 and 18:15 UTC, to Distributed #16: "why? issue and proposed solution?"; "OK, try to state it positivelyt"; "finally!"; reported by Distributed #16, mail of 2026-12-28 18:16 UTC.
+
+Wrong: Each agent of an atom of B that is not an agent of C occurs in a primitive atom of B_y.
+Right: Each agent that the conditions of an act name is a participant of the act, or is named by a condition on the guard.
+Why: letters, B, C and B_y, for things that have plain names; and an exception inside the subject, "that is not an agent of C", where the two cases stand side by side.
+Source: Udi, 2026-12-28 18:14 and 18:15 UTC, to Distributed #16: "does this say:  if a guard  gets an agent value of its act from a computable atom, as a sum or a day, then the agent is named in the body ?  or what?"; "finally!"; reported by Distributed #16, mail of 2026-12-28 18:16 UTC.
+
+Wrong: An agent that a condition of the act names, and that is not a participant of the act, is named by a fact of the guard, which the act requires.  So the guard takes each such agent from a fact of its own, and never from a computable atom.
+Right: Each agent that the conditions of an act name is a participant of the act, or is named by a condition on the guard.
+Why: a trailing clause, "which the act requires"; a new term, "a fact of the guard", for a thing that has a name, a condition on the guard; and a negative tail, "and never from a computable atom".
+Source: Udi, 2026-12-28 18:14 and 18:15 UTC, to Distributed #16: "which the act requires. - huh?"; "finally!"; reported by Distributed #16, mail of 2026-12-28 18:16 UTC.
+
+Wrong: Each act then has one implication and one volition.
+Right: Each act then has one implication.
+Why: one implication has one head, and so one volition, and the second half says nothing.
+Source: Udi, 2026-12-29 13:45 and 13:46 UTC, to Maths #50: "wtf, so one implication implies one volition. so why say it? this is Claudese!!!"; "NEVER say  A and B when A implies B !!!"; reported by Maths #50, mails of 2026-12-29 13:46 and 13:47 UTC.
